@@ -7,10 +7,11 @@
   },
   "scripts": {
     "build": "tsc -p tsconfig.json",
-    "test": "tsx --test server/*.test.ts",
-    "start": "node dist/server/main.js",
-    "worker": "node dist/server/worker.js",
-    "demo": "node scripts/demo.mjs"
+    "test": "tsx --test apps/backend/*.test.ts apps/worker/*.test.ts libs/*/*.test.ts",
+    "start": "node dist/apps/backend/main.js",
+    "worker": "node dist/apps/worker/main.js",
+    "demo": "node scripts/demo.mjs",
+    "migrate": "node dist/libs/database/migrate.js"
   },
   "dependencies": {
     "@electric-sql/pglite": "0.6.3",

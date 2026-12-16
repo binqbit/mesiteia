@@ -35,6 +35,8 @@ export interface State {
   check: 'pending' | 'wrong-build' | 'passed' // simulated only
   scheduled: boolean // owner opts into daily standup
   partnerScheduled: boolean
+  openai: boolean
+  allowance?: string
   realtime: boolean
   notice?: string
 }

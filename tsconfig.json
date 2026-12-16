@@ -13,6 +13,6 @@
     "skipLibCheck": true,
     "noEmitOnError": true
   },
-  "include": ["server/**/*.ts", "web/src/contract.ts"],
+  "include": ["apps/backend/**/*.ts", "apps/worker/**/*.ts", "libs/**/*.ts"],
   "exclude": ["**/*.test.ts"]
 }
