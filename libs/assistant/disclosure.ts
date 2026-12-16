@@ -1,4 +1,5 @@
-import { active, facts, preview, restricted } from './memory'
+import { active, facts, preview } from './memory'
+import { restricted } from './privacy'
 import type { Note, Role } from '../common/contract'
 import { invalidate, type Space } from './standup'
 

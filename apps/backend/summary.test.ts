@@ -23,7 +23,7 @@ const turns = [
   },
   {
     seq: 1,
-    text: 'synthetic text that should never be stored verbatim',
+    text: 'synthetic text about a tentative release',
     role: 'user' as const,
     interrupted: false,
   },
@@ -154,6 +154,10 @@ test('spoken no-memory requests veto the recap before admission, including acros
   const work = { ...turns[1], text: 'I am blocked.' }
   for (const veto of [
     [{ ...work, seq: 2, text: 'Do not save this.' }],
+    [
+      { ...work, seq: 3, text: 'you to save this.' },
+      { ...work, seq: 2, text: 'I don’t want…' },
+    ],
     [{ ...work, seq: 2, interrupted: true, text: 'Не зберігай це.' }],
     [
       { ...work, seq: 3, text: 'remember this.' },
@@ -195,6 +199,8 @@ test('automatic voice updates require access, uninterrupted evidence and an unch
   const input = [
     { viewer: { ...v, issues: [] } },
     { veto: { ...work, seq: 2, text: 'Keep this between us.' } },
+    { veto: { ...work, seq: 2, text: 'I don’t want this shared.' } },
+    { veto: { ...work, seq: 2, text: 'Я не хочу розкривати цю інформацію.' } },
     { veto: { ...work, seq: 2, interrupted: true, text: 'Do not share.' } },
     { veto: { ...work, seq: 2, interrupted: true, text: '' } },
     { note: true },

@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto'
+import { restricted } from './privacy'
 import type { Note, Role } from '../common/contract'
 
 // Only these literal sentences can enter the discussion. User/model strings are never copied.
@@ -19,21 +20,9 @@ export const facts = {
   risk: 'The deployed version may be wrong. Verify staging before testing.',
 } as const
 
-export function restricted(text: string) {
-  return /(?:\b(?:private|secret|confidential|off the record|between us|keep it to yourself|keep this to yourself|just for me|not for (?:the )?(?:team|sharing|standup)|no sharing|(?:never|don['’]?t|do not) (?:share|tell|mention|disclose|forward|report|publish))\b|не (?:треба |потрібно |хочу |можна )?(?:це |нікому )?(?:ділитись|ділитися|розповідати|розповідай|кажи|ділись|ділися|поширюй|передавай|розкривай|рассказывай|говори|делись)|тільки (?:для мене|між нами)|особисте|приватн|конфіденц|між нами|между нами)/iu.test(
-    text,
-  )
-}
-
 export function preview(text: string, owner: Role): string[] {
   const s = text.toLowerCase().replaceAll('’', "'")
-  if (
-    restricted(s) ||
-    /\?|\b(private|secret|confidential|maybe|might|unsure|never share|do not (share|tell)|don't (share|tell)|not sure)\b/.test(
-      s,
-    )
-  )
-    return []
+  if (restricted(s) || /\?|\b(maybe|might|unsure|not sure)\b/.test(s)) return []
   const result: string[] = []
   if (
     !/\b(?:not|never|if|maybe|would|might|isn't|will be|no longer)\b|можливо|якщо|мабуть|не буде|не готов|не (?:заверш|викон|закінч|закри|дороби|заблок|працюю)|немає блокер/iu.test(

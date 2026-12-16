@@ -8,7 +8,8 @@ import {
   type Exchange,
 } from '../common/colleagues'
 import type { Role } from '../common/contract'
-import { active, restricted } from './memory'
+import { active } from './memory'
+import { restricted } from './privacy'
 import { answerQuestion } from './answers'
 import { authorized, type Space, type Viewer } from './standup'
 

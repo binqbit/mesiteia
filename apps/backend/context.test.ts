@@ -205,6 +205,57 @@ test('automatic updates separate availability from unrelated work and respect un
     assert.deepEqual(release(text), [], text)
 })
 
+test('a conversational privacy veto overrides both local facts and a model proposal', async (t) => {
+  const db = await openDatabase('memory://')
+  t.after(() => db.close())
+  await migrate(db, 'TEST')
+  const commands = new Commands(db, cfg, async () =>
+    response({
+      note: 'Blocked by a customer report.',
+      updates: [facts.blocked],
+    }),
+  )
+  for (const text of [
+    'I’m blocked. I don’t want to share this.',
+    "I don't want you to tell my manager. I am blocked.",
+    'Please don’t ever mention this. I am blocked.',
+    'I am blocked. I do not want this shared.',
+    'Я не хочу розкривати цю інформацію. У мене блокер.',
+    'Я не хочу, щоб ти про це розповідав. У мене блокер.',
+    'Не розказуй нікому. У мене блокер.',
+    'Не говори об этом. I am blocked.',
+    'Я не хочу, чтобы ты это рассказывал. I am blocked.',
+  ]) {
+    assert.deepEqual(releaseCandidates(jo.role, text), [], text)
+    const saved = await commands.execute(space, jo, say(text))
+    assert.ok(saved.noteId, text)
+    assert.deepEqual(saved.state.notes[0].preview, [], text)
+    assert.equal(saved.state.notes[0].sharedUntil, undefined, text)
+    assert.deepEqual(saved.state.preparation?.facts, [], text)
+  }
+  const denied = await commands.execute(
+    space,
+    maya,
+    say('Ask Jo about blockers'),
+  )
+  assert.doesNotMatch(denied.reply!, /blocked|customer report/)
+  for (const text of [
+    'I don’t want you to store this. I am blocked.',
+    'I do not want this saved. I am blocked.',
+    'Не хочу, щоб ти це записував. У мене блокер.',
+    'Я не хочу, чтобы ты это сохранял. I am blocked.',
+  ]) {
+    const result = await commands.execute('declined', jo, say(text))
+    assert.equal(result.noteId, undefined, text)
+    assert.deepEqual(result.state.notes, [], text)
+    assert.deepEqual(result.state.context!.chat, [], text)
+  }
+  assert.deepEqual(
+    releaseCandidates('maya', 'I don’t want to wait. I am blocked.'),
+    [facts.blocked],
+  )
+})
+
 test('chat follows only the speaker across turns, without paying for a simple language switch', async (t) => {
   const db = await openDatabase('memory://')
   t.after(() => db.close())

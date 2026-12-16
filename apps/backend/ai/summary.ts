@@ -11,7 +11,8 @@ import {
   releaseCandidates,
   grantAutomatic,
 } from '../../../libs/assistant/disclosure'
-import { createNote, restricted } from '../../../libs/assistant/memory'
+import { createNote } from '../../../libs/assistant/memory'
+import { restricted } from '../../../libs/assistant/privacy'
 import {
   authorized,
   type Space,

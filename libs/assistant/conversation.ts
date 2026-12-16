@@ -1,5 +1,6 @@
 import type { Action, State } from '../common/contract'
 import { preview, recall } from './memory'
+import { declinesStorage } from './privacy'
 
 export type Message = Extract<Action, { type: 'message' }>
 export const localGuidance =
@@ -7,18 +8,7 @@ export const localGuidance =
 type Reply = { reply: string } | { memory: string }
 
 export function allowsMemory(message: Message) {
-  return (
-    !message.excerpt &&
-    !/off the record|no (?:notes|recording|summary|memory)\b|без запис[уи]|не роби (?:заміток|нотаток|підсумку)/iu.test(
-      message.text,
-    ) &&
-    !/не (?:треба |потрібно |надо |нужно |хочу (?:щоб ти |чтобы ты )?)?(?:це |нічого |цю розмову |це все |это |ничего |этот разговор )?(?:запам[’'ʼ]?ятовуй|зберігай|записуй|зберігати|записувати|сохраняй|запоминай|записывай|сохранять|записывать|запоминать)/iu.test(
-      message.text,
-    ) &&
-    !/\b(?:don['’]?t|do not|never) (?:ever |want you to )?(?:save|remember|record|store|keep|take notes|summari[sz]e)\b/i.test(
-      message.text,
-    )
-  )
+  return !message.excerpt && !declinesStorage(message.text)
 }
 
 function extractLines(excerpt: string, query: string) {
