@@ -39,6 +39,10 @@ export class Commands {
   ) {
     if (config?.voice) this.calls = new Calls(db, config)
   }
+  async endCall(space: string, viewer: Viewer, id: string) {
+    await this.calls?.end(space, viewer, id)
+  }
+
   async close() {
     await this.calls?.close()
   }
@@ -49,7 +53,7 @@ export class Commands {
     a?: Command,
     payerId: string = v.role,
   ): Promise<Result> {
-    if (a?.type === 'end') await this.calls?.end(space, v, a.id)
+    if (a?.type === 'end') await this.endCall(space, v, a.id)
     const next = await this.prepare(space, v, a, payerId)
     let result: Result
     switch (next.kind) {
