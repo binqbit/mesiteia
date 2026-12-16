@@ -28,6 +28,10 @@ Mesiteia sets aside $1.3312 of available allowance before connecting. This is a 
 
 Use Chat to try the same note and question. For on-device speech, check that your browser supports local English (US) recognition, has it installed and can access the microphone. A host such as Jira can restrict microphone access. Paid calls require an operator to [enable voice and fund the workspace](compose.md#enable-metered-features).
 
-The automated checks simulate the speech engine, microphone, call provider and network events. A separate OpenAI text request succeeded. Live OpenAI audio, interruption timing and microphone access inside Jira still need verification.
+## What has been checked?
+
+The automated checks simulate the speech engine, microphone and call provider. In a separate Chromium check, two local WebRTC connections exchanged generated silence in both directions. The microphone track stayed disabled until connection, mute and unmute worked, and ending the call stopped the track.
+
+One OpenAI text request succeeded. Live OpenAI audio, speech recognition quality, interruption timing and microphone access inside Jira still need verification.
 
 [How notes work](memory.md) · [Privacy](privacy.md) · [Back to Mesiteia](../README.md)
