@@ -1,0 +1,145 @@
+import { randomUUID } from 'node:crypto'
+import type { Note, Role } from '../common/contract'
+
+// Only these literal sentences can enter the discussion. User/model strings are never copied.
+export const facts = {
+  stable: 'The response format is stable.',
+  changing: 'The response format may change.',
+  fixed: 'The pagination cursor is stable.',
+  moving: 'The pagination cursor will change.',
+  mock: 'The adapter can be tested with sample responses.',
+  pending: 'The staging check is still pending.',
+  risk: 'The deployed version may be wrong. Verify staging before testing.',
+} as const
+
+export function preview(text: string, owner: Role): string[] {
+  const s = text.toLowerCase().replaceAll('’', "'")
+  if (
+    /\?|\b(private|secret|confidential|maybe|might|unsure|never share|do not (share|tell)|don't (share|tell)|not sure)\b/.test(
+      s,
+    )
+  )
+    return []
+  const result: string[] = []
+  if (owner === 'maya') {
+    const change =
+      "(?:will change|is changing|is not stable|isn't stable|may change|will move|is moving|is not fixed)"
+    const stable =
+      "(?:(?:is |looks |stays |'s )?(?:stable|settled|fixed|final|locked|ready|unchanged))"
+    for (const [subject, yes, no] of [
+      [
+        '(?:response (?:format|shape|schema)|format|schema)',
+        facts.stable,
+        facts.changing,
+      ],
+      [
+        '(?:cursor|pagination|way we get the next page)',
+        facts.fixed,
+        facts.moving,
+      ],
+    ]) {
+      const matches = (pattern: string) =>
+        new RegExp('\\b' + subject + '\\s*' + pattern + '\\b').test(s)
+      if (matches(change)) result.push(no)
+      else if (matches(stable)) result.push(yes)
+    }
+    if (
+      /\b(?:format and (?:the )?cursor|cursor and (?:the )?format) are (stable|fixed)\b/.test(
+        s,
+      )
+    )
+      result.push(facts.stable, facts.fixed)
+    if (
+      /\b(still need to test|check (?:is )?pending|waiting for (?:the )?(?:test|check)|haven't tested)\b/.test(
+        s,
+      )
+    )
+      result.push(facts.pending)
+  }
+  if (
+    owner === 'sam' &&
+    /\b(can (?:use|start with|test with|work with) (?:sample (?:data|responses)|mocks)|mocks (?:are |will work|work)|sample (?:responses|data) (?:are fine|work))\b/.test(
+      s,
+    ) &&
+    !/\b(no|not|cannot|can't|unsafe)\b/.test(s)
+  )
+    result.push(facts.mock)
+  if (
+    /\b(wrong (?:build|version)|deployment (?:problem|issue)|deployed (?:the )?wrong)\b/.test(
+      s,
+    )
+  )
+    result.push(facts.risk)
+  if (
+    /\b(away|busy|unavailable|off|out of office|can't work|cannot work|booked|on (?:vacation|leave))\b/.test(
+      s,
+    ) &&
+    !/\b(not (?:away|busy|unavailable|off)|no longer)\b/.test(s)
+  ) {
+    const days = s.match(/\b(?:mon|tues|wednes|thurs|fri|satur|sun)day\b/g)
+    if (days?.length === 1)
+      result.push(
+        'Unavailable on ' + days[0][0].toUpperCase() + days[0].slice(1) + '.',
+      )
+  }
+  return [...new Set(result)]
+}
+
+export function createNote(
+  text: string,
+  role: Role,
+  at: number,
+  source: Note['source'] = 'manual',
+): Note {
+  return {
+    id: randomUUID(),
+    source,
+    updatedAt: new Date(at).toISOString(),
+    text,
+    preview: preview(text, role),
+  }
+}
+export function active(note: Note, at: number) {
+  return !!note.sharedUntil && Date.parse(note.sharedUntil) > at
+}
+export function ownNotes(notes: Note[], at: number): Note[] {
+  return notes.map((note) =>
+    active(note, at) ? note : { ...note, sharedUntil: undefined },
+  )
+}
+
+export function recall(notes: Note[], query: string, at: number): string {
+  const q = query.toLowerCase()
+  const days = /month/.test(q)
+    ? 30
+    : /week/.test(q)
+      ? 7
+      : /today|daily/.test(q)
+        ? 1
+        : 0
+  const relevant = days
+    ? notes.filter((n) => at - Date.parse(n.updatedAt) < days * 86400000)
+    : notes
+  if (/share|tell (?:the|my)|disclose/.test(q)) {
+    const allowed = relevant
+      .filter((n) => active(n, at))
+      .flatMap((n) => n.preview)
+    return allowed.length
+      ? 'Here’s the exact wording I can use in standup. ' +
+          [...new Set(allowed)].join(' ')
+      : 'You haven’t shared any current notes. You can review the wording in My notes.'
+  }
+  if (!relevant.length)
+    return days
+      ? 'I have no notes from that period.'
+      : 'Your notebook is empty. What would you like me to remember?'
+  return (
+    'From your ' +
+    (days ? 'last ' + days + ' day' + (days > 1 ? 's' : '') : 'latest notes') +
+    ' — ' +
+    relevant
+      .slice(0, 4)
+      .map((n) => n.text.slice(0, 300))
+      .join(' · ')
+  )
+}
