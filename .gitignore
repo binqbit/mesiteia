@@ -1,0 +1,16 @@
+/private-docs/
+/.agent-workspace/
+
+# Local settings and credentials
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# Generated files and local diagnostics
+node_modules/
+dist/
+coverage/
+*.log
+.DS_Store
