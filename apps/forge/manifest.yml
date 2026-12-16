@@ -1,0 +1,34 @@
+app:
+  id: ${FORGE_APP_ID}
+  runtime:
+    name: nodejs24.x
+environment:
+  variables:
+    - FORGE_APP_ID
+    - MESITEIA_API_ORIGIN
+modules:
+  jira:globalPage:
+    - key: mesiteia
+      resource: web
+      title: Mesiteia
+      layout: blank
+      resolver:
+        function: bridge
+  function:
+    - key: bridge
+      handler: index.handler
+resources:
+  - key: web
+    path: dist
+remotes:
+  - key: mesiteia-api
+    baseUrl: ${MESITEIA_API_ORIGIN}
+    operations:
+      - compute
+      - storage
+    storage:
+      inScopeEUD: true
+permissions:
+  scopes:
+    read:jira-work:
+      allowImpersonation: true

@@ -1,0 +1,138 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { createHmac, randomBytes } from 'node:crypto'
+import { signCommand } from '../src/bridge'
+
+const context = { installationId: 'installation', cloudId: 'site', actor: 'account2' }
+const config = {
+  cloudId: 'site',
+  maya: 'account1',
+  sam: 'account2',
+  search: 'DEV-1',
+  adapter: 'DEV-2',
+  filters: 'DEV-3',
+  shortcut: 'DEV-4',
+}
+const state = { method: 'GET', path: '/api/state' }
+const secret = randomBytes(32).toString('base64')
+
+async function read(key: string, user?: string) {
+  const api = key === config.search
+  return {
+    key,
+    id: key,
+    fields: {
+      assignee: { accountId: api ? config.maya : config.sam, displayName: api ? 'Jamie' : 'Alex' },
+      summary: user ? 'Other viewer text' : key,
+      status: { name: 'In Progress' },
+      description: 'confidential',
+      issuelinks: [
+        {
+          id: 'link',
+          type: { outward: 'blocks' },
+          [api ? 'outwardIssue' : 'inwardIssue']: { id: api ? config.adapter : config.search },
+        },
+      ],
+    },
+  }
+}
+
+test('read both views and strip all private fields before signing', async () => {
+  const reads: string[] = []
+  const { json, signature } = await signCommand(
+    { ...state, actor: config.maya, issues: ['spoof'] },
+    context,
+    JSON.stringify(config),
+    secret,
+    async (key, user) => {
+      reads.push([key, user].join('/'))
+      return read(key, user)
+    },
+  )
+  assert.deepEqual(reads.sort(), [
+    'DEV-1/',
+    'DEV-1/account1',
+    'DEV-2/',
+    'DEV-2/account1',
+    'DEV-3/',
+    'DEV-4/',
+  ])
+  assert.equal(
+    signature,
+    createHmac('sha256', Buffer.from(secret, 'base64'))
+      .update('POST\n/forge/commands\n' + json)
+      .digest('base64'),
+  )
+  assert.doesNotMatch(json, /confidential|Other viewer|spoof|account1|issuelinks/)
+  const cmd = JSON.parse(json)
+  assert.equal(cmd.role, 'sam')
+  assert.deepEqual(cmd.names, { maya: 'Jamie', sam: 'Alex' })
+  assert.equal(cmd.issues.length, 4)
+})
+
+test('optional issues stay private and inaccessible alternatives are dropped', async () => {
+  const run = async (actor: string) =>
+    JSON.parse(
+      (
+        await signCommand(
+          state,
+          { ...context, actor },
+          JSON.stringify(config),
+          secret,
+          async (key, user) => {
+            if (key === config.filters) throw Error('Forbidden')
+            return read(key, user)
+          },
+        )
+      ).json,
+    ).issues.map((i: { key: string }) => i.key)
+  assert.deepEqual(await run(config.maya), ['DEV-1', 'DEV-2'])
+  assert.deepEqual(await run(config.sam), ['DEV-1', 'DEV-2', 'DEV-4'])
+})
+
+test('failed checks withhold the entire pair without blocking withdrawal', async () => {
+  const command = { method: 'POST', path: '/api/action', body: { type: 'withdraw', id: 'note-1' } }
+  for (const fault of ['forbidden', 'missing link', 'reversed', 'wrong assignee', 'moved', 'changed']) {
+    const { json } = await signCommand(
+      command,
+      context,
+      JSON.stringify(config),
+      secret,
+      async (key, user) => {
+        const item = await read(key, user)
+        if (user && key === config.search) {
+          if (fault === 'forbidden') throw Error('Denied')
+          if (fault === 'missing link') item.fields.issuelinks = []
+          if (fault === 'reversed') item.fields.issuelinks[0]!.type.outward = 'is blocked by'
+          if (fault === 'wrong assignee') item.fields.assignee.accountId = 'other'
+          if (fault === 'moved') item.key = 'OTHER-1'
+          if (fault === 'changed') item.fields.status.name = 'Done'
+        }
+        return item
+      },
+    )
+    assert.deepEqual(JSON.parse(json).issues, [], fault)
+    assert.deepEqual(JSON.parse(json).body, command.body)
+    assert.doesNotMatch(json, /Jamie|Alex/)
+  }
+})
+
+test('reject unsupported calls before Jira contact', async () => {
+  let reads = 0
+  for (const [payload, ctx, cfg] of [
+    [{ method: 'POST', path: '/api/action', body: { type: 'switch' } }, context, config],
+    [{ method: 'GET', path: '/api/state?admin' }, context, config],
+    [state, { ...context, actor: 'unknown' }, config],
+    [state, { ...context, cloudId: 'other' }, config],
+    [state, context, { ...config, search: 'X-4' }],
+    [state, context, { ...config, sam: config.maya }],
+    [state, context, { ...config, adapter: 'DEV-1' }],
+  ] as const) {
+    await assert.rejects(
+      signCommand(payload, ctx, JSON.stringify(cfg), secret, async () => {
+        reads++
+      }),
+    )
+  }
+  assert.equal(reads, 0)
+})

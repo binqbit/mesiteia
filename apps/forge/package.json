@@ -1,0 +1,27 @@
+{
+  "name": "mesiteia-forge",
+  "private": true,
+  "version": "0.1.0",
+  "engines": {
+    "node": ">=24 <25"
+  },
+  "scripts": {
+    "check": "tsc --noEmit",
+    "test": "tsx --test test/*.test.ts",
+    "build": "node scripts/build.mjs"
+  },
+  "dependencies": {
+    "@forge/api": "8.6.0",
+    "@forge/resolver": "2.0.2"
+  },
+  "devDependencies": {
+    "@forge/manifest": "13.10.0",
+    "@types/node": "24.19.5",
+    "tsx": "4.23.16",
+    "typescript": "^6.0.3"
+  },
+  "overrides": {
+    "glob": "15.0.5",
+    "css-what": "8.1.0"
+  }
+}
