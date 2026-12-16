@@ -1,0 +1,41 @@
+import { questions, type ColleagueTopic } from '../common/colleagues'
+import { facts } from './memory'
+
+const subjects: Record<Exclude<ColleagueTopic, 'availability'>, string[]> = {
+  status: Object.values(facts),
+  format: [facts.stable, facts.changing],
+  cursor: [facts.fixed, facts.moving],
+  staging: [facts.pending, facts.risk],
+  adapter: [facts.mock],
+  blockers: [facts.changing, facts.moving, facts.pending, facts.risk],
+}
+const availability =
+  /^Unavailable on (Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday)\.$/
+
+export function answerQuestion(
+  topic: ColleagueTopic,
+  allowed: ReadonlySet<string>,
+): { answer: string; followUp?: string; evidence: string[] } {
+  const matching =
+    topic === 'availability'
+      ? [...allowed].filter((f) => availability.test(f))
+      : subjects[topic].filter((f) => allowed.has(f))
+  for (const [yes, no] of [
+    [facts.stable, facts.changing],
+    [facts.fixed, facts.moving],
+  ]) {
+    if (matching.includes(no) && allowed.has(yes))
+      return {
+        answer: 'These updates conflict. Please confirm the latest position.',
+        evidence: [yes, no],
+        followUp: yes === facts.stable ? questions.format : questions.cursor,
+      }
+  }
+  if (!matching.length)
+    return {
+      answer: 'I don’t have a confirmed answer to share.',
+      evidence: [],
+      followUp: questions[topic],
+    }
+  return { answer: matching.join(' '), evidence: matching }
+}
