@@ -10,6 +10,14 @@ Wait for **Mic on** and speak first. Try saying “Remember that I still need to
 
 **Your agent can automatically share a short work update for 48 hours.** In this example, teammates can learn that the staging check is pending. The detailed call summary stays private. Say “Keep this private” in the same update to withhold it. Review the exact wording under **My notes → Shared details**. Choose **Review sharing → Withdraw sharing** to stop future use.
 
+## Which language will I hear?
+
+Start in the language you normally use. For example, you can plan your day in Ukrainian, mention a “pull request” and say “sounds good” without switching to English. You can ask for a translation and carry on in Ukrainian. Say “Let's switch to English” to change right away, or keep speaking English for a few turns.
+
+A live call starts with the main language of the current chat, if one is clear. The assistant listens for a change as you speak. Recognition can lag behind the audio. If a reply comes back in the wrong language, ask the assistant to switch. After a normal hangup, chat can follow the language you settled on during the call. **New chat** starts fresh.
+
+Local chat has built-in replies for common requests in English, Ukrainian and Russian. OpenAI handles open-ended conversation. Names, quoted notes, Jira titles and the exact wording of team updates can stay in their original language.
+
 ## During a call
 
 The badge tells you the current microphone state. The button tells you what clicking it will do.
@@ -41,7 +49,9 @@ Mesiteia asks the browser for echo cancellation, noise suppression and automatic
 
 ## What happens to my speech?
 
-**On-device speech** lets you dictate one message at a time. The browser needs English (US) recognition already installed. Mesiteia never downloads a language pack or switches to an online recognizer. You’ll see the words in Chat. If your device has a local English voice, it reads the reply aloud. Wait for **Listening** before speaking again.
+**On-device speech** lets you dictate one message at a time. The call shows the language your browser is listening for. It uses an installed speech pack for your conversation or one of your browser’s preferred languages. If you want to start in a different language, try a message in Chat first.
+
+The browser listens in one language at a time. If a new language pack is missing, the microphone keeps using the previous pack. Mesiteia never downloads a pack or switches to an online recognizer. A matching local voice reads the reply aloud when available. Otherwise, read the answer in Chat. Wait for **Listening** before speaking again.
 
 On-device speech with local chat uses rules to answer simple questions and keep private notes. Say “Remember” to dictate a note. The demo can also pick out a few facts about the sample project.
 
@@ -81,7 +91,7 @@ Mesiteia sets aside $1.3312 before connecting. This can make your available allo
 
 ## If you see Voice setup
 
-Use Chat to try the same note and question. For on-device speech, check that your browser supports local English (US) recognition, has it installed and can access the microphone. A host such as Jira can restrict microphone access. For **Compose or Jira**, an operator must [enable voice and fund the workspace](compose.md#enable-metered-features).
+Use Chat to try the same note and question. For on-device speech, check that your browser supports on-device recognition, has a speech pack installed for your language and can access the microphone. A host such as Jira can restrict microphone access. For **Compose or Jira**, an operator must [enable voice and fund the workspace](compose.md#enable-metered-features).
 
 If **Start a call** appears but connection fails, read the message above the composer. Check the browser’s microphone setting for this site, whether another app has exclusive microphone access, the server key, model access and account billing. A configured key alone cannot prove provider access. A confirmed refusal releases the unused hold. An uncertain request keeps its hold for review.
 
@@ -91,6 +101,6 @@ The browser tests use generated sound and simulated services. A local Chromium t
 
 A separate live OpenAI Realtime check used two synthetic spoken prompts in an isolated session. Chromium received and played both replies with a mute and unmute between prompts. This check did not use a physical microphone or speakers. A later check used a synthetic voice over a low hum. The assistant set reply volume to 40%, the browser opened the slider and the app saved a private summary. A spoken web request reached the worker. The live lookup had no confirmed result. A separate test with a simulated provider verified a cited result and a follow-up at a pause.
 
-Recognition quality, interruption timing and calls inside Jira still need testing with real devices.
+Mixed-language checks used simulated speech recognition, voices and OpenAI responses. They covered brief asides, translations, requests to switch, late transcripts and returning to chat. Live language switching, recognition quality, interruption timing and calls inside Jira still need testing with real devices.
 
 [How notes work](memory.md) · [Privacy](privacy.md) · [Back to Mesiteia](../README.md)

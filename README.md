@@ -25,7 +25,7 @@ Open [Mesiteia at 127.0.0.1:3180](http://127.0.0.1:3180). The first run installs
 
 Clear work updates from chat and calls can reach the team automatically for 48 hours. Include “Keep this private” in a message to withhold it. Review or withdraw an update in **My notes**. A note written directly there starts private.
 
-The demo uses a simulated board, persistent storage and real background jobs. Local rules handle common work updates, questions and dictated notes. For open-ended conversation, see [OpenAI settings](docs/run.md#enable-openai). The [Jira integration](docs/jira.md) is read-only.
+The demo uses a simulated board, persistent storage and real background jobs. Local rules handle common work updates, questions and dictated notes. You can [chat in English, Ukrainian or Russian](docs/voice.md#which-language-will-i-hear) and mix in terms from another language. For open-ended conversation, see [OpenAI settings](docs/run.md#enable-openai). The [Jira integration](docs/jira.md) is read-only.
 
 With Realtime enabled, try asking “Prepare a short test plan for staging build 184 while we talk.” Once the assistant accepts, end the call and open **Activity** to check the task and the private call summary. Mesiteia saves no audio or raw transcript.
 

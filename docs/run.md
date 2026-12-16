@@ -34,9 +34,13 @@ Try these prompts in **Assistant** with `npm run demo:offline` or a fresh checko
 | “Tell Sam I accepted the task.” | Sam’s assistant receives a short acknowledgement. Jira stays unchanged. |
 | Attach a short Markdown or text file and ask about a build | A preview lets you edit the excerpt before sending. No original file or attachment history is saved. |
 
+### Try a language change
+
+Type “Please reply in Ukrainian.” Then ask “What should I work on next?” The answer should still be in Ukrainian, with the original Jira title. Type “Switch to English” to switch back immediately. You can also start directly in Ukrainian or Russian. See [how voice follows your language](voice.md#which-language-will-i-hear) for the differences between local dictation and a live call.
+
 ### Review memory and sharing
 
-Open **My notes → Memory** after asking about your next task. **Today so far** combines short chat summaries with your notes, call summaries and assignments. Expand **Chat memory** to inspect or remove a saved entry. Removal clears the chat on screen and updates the calendar. Delete any separate note, call summary or task at its own source. **New chat** only clears the screen.
+Open **My notes → Memory** after asking about your next task. **Today so far** combines short chat summaries with your notes, call summaries and assignments. Expand **Chat memory** to inspect or remove a saved entry. Removal clears the chat on screen and updates the calendar. Delete any separate note, call summary or task at its own source. **New chat** clears the conversation and its language hint. Saved memories remain.
 
 The calendar uses the time zone your browser reported on first entry as that person. Open **Yesterday**, **This week**, **This month** or **Previous month**, or ask “Show me my weekly summary.” Weeks run Monday through Sunday. To revisit an earlier day, choose the date and press **View**. For example, selecting 31 January shows that day, the week containing it, January and the previous December. A period with no saved activity stays empty. Closed summaries can change when you correct or remove a source. **Long-term memory** appears when your agent has found lasting preferences.
 

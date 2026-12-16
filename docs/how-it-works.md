@@ -26,7 +26,7 @@ Later, Maya asks “What should I work on next?” Then she opens **My notes →
 
 The week and month update as the days fill in. Maya can ask “Show me my weekly summary” or choose an earlier date. A new conversation can start with highlights from today, yesterday, this month and last month, plus preferences she has shared. On a funded call, she can ask the assistant to look up an earlier day.
 
-After a live call, **Activity** shows the private summary when processing succeeds. If Maya delegated a task, she can check its progress there too. Mesiteia keeps no recording, raw transcript or permanent chat log. **New chat** clears the screen. To remove saved information, Maya deletes the relevant chat memory, note, summary or task. A separate record of the same fact may still exist.
+After a live call, **Activity** shows the private summary when processing succeeds. If Maya delegated a task, she can check its progress there too. Mesiteia keeps no recording, raw transcript or permanent chat log. **New chat** clears the screen and resets the conversation language. To remove saved information, Maya deletes the relevant chat memory, note, summary or task. A separate record of the same fact may still exist.
 
 ## 3. Sam asks a question before standup
 
