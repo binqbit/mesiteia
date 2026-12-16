@@ -15,7 +15,7 @@ import {
   type WorkerResponse,
 } from './response'
 import {
-  copiedNote,
+  copiedPrivateText,
   prepareAnalysis,
   prepareSearch,
   relevantNotes,
@@ -111,7 +111,14 @@ async function dispatch(
     await finish(q, job, uncertain)
     return true
   }
-  if (job.kind === 'web' && (!job.query || copiedNote(job.query, job.notes))) {
+  if (
+    job.kind === 'web' &&
+    (!job.query ||
+      copiedPrivateText(
+        job.query,
+        job.notes.map((note) => note.text),
+      ))
+  ) {
     await finish(q, job, {
       status: 'waiting',
       error:

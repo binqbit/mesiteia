@@ -6,6 +6,7 @@ import {
 } from '../../../libs/database/summaries'
 import type { Query } from '../../../libs/database/store'
 import type { VoiceTask } from '../../../libs/common/tasks'
+import { copiedPrivateText } from '../../../libs/jobs/task-agent'
 import { changeTask, listTasks } from '../../../libs/jobs/tasks'
 import type { VoiceToolArgs } from '../voice'
 import { boardContext } from './context'
@@ -56,7 +57,14 @@ export async function callContext(
     else if (data.board.length) data.board.pop()
     else throw new Refusal('The current context is too large.')
   }
-  return { context: JSON.stringify(data), tasks }
+  return {
+    context: JSON.stringify(data),
+    tasks,
+    privateExcerpts: data.previousCalls.flatMap((call) => [
+      call.topic,
+      call.context,
+    ]),
+  }
 }
 
 export async function recall(
@@ -87,7 +95,11 @@ export async function recall(
   }
 }
 
-function checkPublicQuery(query: string, viewer: Viewer) {
+function checkPublicQuery(
+  query: string,
+  viewer: Viewer,
+  privateExcerpts: string[],
+) {
   const norm = (value: string) =>
     value
       .normalize('NFKC')
@@ -101,12 +113,13 @@ function checkPublicQuery(query: string, viewer: Viewer) {
     ...viewer.issues.flatMap((i) => [i.key, i.summary]),
   ]
   if (
+    copiedPrivateText(query, privateExcerpts) ||
     privateTerms.some(
       (term) => norm(term) && words.includes(' ' + norm(term) + ' '),
     )
   )
     throw new Refusal(
-      'Use a general public topic without names, projects or Jira details.',
+      'Use a general public topic without private details, names or project information.',
     )
 }
 
@@ -116,6 +129,7 @@ export async function voiceTask(
   v: Viewer,
   args: VoiceToolArgs,
   operationId: string,
+  privateExcerpts: string[],
 ) {
   const { space, owner } = allocation
   const { action, id, version, text, kind, query } = args
@@ -131,12 +145,17 @@ export async function voiceTask(
       result: task.result,
     }
   }
-  if (query) checkPublicQuery(query, v)
-  if (
-    action === 'update' &&
-    (await listTasks(q, space, v.role)).find((t) => t.id === id)?.kind !== kind
-  )
-    throw new Refusal('Check the task kind before updating it.')
+  if (query || action === 'update') {
+    const tasks = await listTasks(q, space, v.role)
+    if (action === 'update' && tasks.find((t) => t.id === id)?.kind !== kind)
+      throw new Refusal('Check the task kind before updating it.')
+    if (query) {
+      const analysis = tasks
+        .filter((t) => t.kind === 'analysis')
+        .flatMap((t) => [t.brief, t.result ?? ''])
+      checkPublicQuery(query, v, [...privateExcerpts, ...analysis])
+    }
+  }
   const task = await changeTask(
     q,
     space,

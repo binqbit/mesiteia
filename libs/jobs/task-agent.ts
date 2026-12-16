@@ -48,17 +48,17 @@ export function relevantNotes(brief: string, notes: Note[]) {
     .map(({ note }) => note)
 }
 
-// Do not allow a generated search to reproduce phrases from the owner's notes.
+// Do not allow a generated search to reproduce phrases from the owner’s private context.
 // The search model receives only a short public query, never the task brief.
-export function copiedNote(query: string, notes: Note[]) {
+export function copiedPrivateText(query: string, excerpts: string[]) {
   const words = noteWords(query)
   if (!words.length) return true
   const phrases = new Set<string>()
   for (let i = 0; i + 3 <= words.length; i++)
     phrases.add(words.slice(i, i + 3).join(' '))
   const text = ' ' + words.join(' ') + ' '
-  return notes.some((note) => {
-    const normalized = noteWords(note.text).join(' ')
+  return excerpts.some((excerpt) => {
+    const normalized = noteWords(excerpt).join(' ')
     if (!normalized) return false
     const content = ' ' + normalized + ' '
     return (

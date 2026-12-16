@@ -35,6 +35,7 @@ interface Active {
   timer?: NodeJS.Timeout
   snapshot?: string
   requested: Map<string, number>
+  privateExcerpts: string[]
 }
 const identity = (space: string, v: Viewer) => space + '/' + v.role
 
@@ -116,8 +117,24 @@ export class Calls {
         const s = await lockSpace(q, space, viewer.mode, at)
         if (this.active.get(owner) !== context) throw Error('Call ended')
         if (name === 'task')
-          return voiceTask(q, allocation, viewer, args, operation)
-        if (name === 'recall') return recall(q, space, viewer, s, args.query)
+          return voiceTask(
+            q,
+            allocation,
+            viewer,
+            args,
+            operation,
+            context.privateExcerpts,
+          )
+        if (name === 'recall') {
+          const data = await recall(q, space, viewer, s, args.query)
+          // A deletion during the call cannot retract what the model already
+          // received. Keep guarding those phrases until this session ends.
+          context.privateExcerpts.push(
+            ...data.privateNotes.map((note) => note.text),
+            ...data.previousCalls.flatMap((call) => [call.title, call.excerpt]),
+          )
+          return data
+        }
         if (name !== 'note' || !args.text?.trim()) return { saved: false }
         if (await claim(q, space, 'tool/' + operation, at + 86400000)) {
           save(s, viewer, at, args.text.trim(), 'voice')
@@ -199,6 +216,7 @@ export class Calls {
       turns: [],
       receipts: [],
       requested: new Map(),
+      privateExcerpts: [],
     }
     this.active.set(owner, active)
     let opening = false
@@ -211,6 +229,7 @@ export class Calls {
           await lockSpace(q, allocation.space, v.mode, Date.now()),
         ),
       )
+      active.privateExcerpts = initial.privateExcerpts
       active.snapshot = JSON.stringify({ tasks: taskSnapshot(initial.tasks) })
       opening = true
       const call = await this.client.open(owner, sdp, initial.context)

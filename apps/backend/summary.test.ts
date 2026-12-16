@@ -86,8 +86,30 @@ test('voice summaries retain context, never raw speech, and respect deletion whi
   await assert.rejects(commands.execute('b', v, read))
   await db.tx(async (q) => {
     const s = await lockSpace(q, 'a', 'TEST', Date.now())
-    const { context } = await callContext(q, 'a', v, s)
+    const { context, privateExcerpts } = await callContext(q, 'a', v, s)
     assert.match(context, /Thursday is tentative/)
+    const matches = (await recall(q, 'a', v, s, 'Thursday')).previousCalls
+    for (const query of [
+      'Why Thursday is tentative?',
+      'The client still needs to confirm',
+    ]) {
+      await assert.rejects(
+        voiceTask(
+          q,
+          allocation,
+          v,
+          {
+            action: 'accept',
+            kind: 'web',
+            text: query,
+            query,
+          },
+          randomUUID(),
+          [...privateExcerpts, ...matches.map((m) => m.excerpt)],
+        ),
+        /public topic/,
+      )
+    }
     assert.equal(
       (await recall(q, 'a', v, s, 'Thursday')).previousCalls.length,
       1,
@@ -133,6 +155,7 @@ test('task receipts survive a call and status reads never start work or reveal a
           v,
           { action: 'accept', kind: 'web', text: 'Search', query },
           randomUUID(),
+          [],
         ),
       ),
     )
@@ -143,10 +166,10 @@ test('task receipts survive a call and status reads never start work or reveal a
     text: 'Check the reader library',
     query: 'What is Readium?',
   }
-  await db.tx((q) => voiceTask(q, allocation, v, args, 'original'))
+  await db.tx((q) => voiceTask(q, allocation, v, args, 'original', []))
   const task = (await commands.execute('a', v)).state.tasks![0]
   await db.tx((q) =>
-    voiceTask(q, allocation, v, { action: 'status', id: task.id }, 'check'),
+    voiceTask(q, allocation, v, { action: 'status', id: task.id }, 'check', []),
   )
   assert.equal((await commands.execute('a', v)).state.tasks?.length, 1)
   assert.equal(
