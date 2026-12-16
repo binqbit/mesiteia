@@ -1,3 +1,4 @@
+import { migrateSummaries } from './summaries'
 import { readFileSync } from 'node:fs'
 import { DataSource } from 'typeorm'
 import { invalidateTaskSources, migrateTasks } from './tasks'
@@ -84,7 +85,7 @@ export async function migrate(db: Database, m: Mode) {
     const [row] = await q<{ mode: Mode; version: number }>(
       'SELECT mode,version FROM installation',
     )
-    if (row.mode !== m || row.version > 3)
+    if (row.mode !== m || row.version > 4)
       throw Error('Incompatible database. Check MODE and storage volume.')
     if (row.version === 0) {
       await q(
@@ -121,12 +122,16 @@ export async function migrate(db: Database, m: Mode) {
       await migrateTasks(q)
       await q('UPDATE installation SET version=3')
     }
+    if (row.version < 4) {
+      await migrateSummaries(q)
+      await q('UPDATE installation SET version=4')
+    }
   })
 }
 export async function validate(db: Database, m: Mode) {
   await db.tx(async (q) => {
     const [row] = await q('SELECT mode,version FROM installation')
-    if (row?.mode !== m || row.version !== 3)
+    if (row?.mode !== m || row.version !== 4)
       throw Error('Run migrations using the configured MODE first.')
   })
 }

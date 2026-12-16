@@ -1,3 +1,10 @@
+import {
+  changeTask,
+  clearTasks,
+  forgetTask,
+  listTasks,
+} from '../../libs/jobs/tasks'
+import { conversation, history } from '../../libs/database/summaries'
 import type { Result } from '../../libs/common/contract'
 import {
   control,
@@ -21,7 +28,12 @@ import {
   type Funding,
 } from './ai/budget'
 import { Calls, callHold } from './ai/calls'
-import { completeText, contextVersion, type PendingTurn } from './ai/turn'
+import {
+  completeText,
+  contextVersion,
+  textMemory,
+  type PendingTurn,
+} from './ai/turn'
 import { prepareText } from './ai/text'
 
 type Command = ReturnType<typeof parseCommand>
@@ -80,6 +92,12 @@ export class Commands {
         break
       }
     }
+    await this.db.tx(async (q) => {
+      const tasks = await listTasks(q, space, v.role)
+      const recent = await history(q, space, v.role)
+      if (tasks.length) result.state.tasks = tasks
+      if (recent.length) result.state.history = recent
+    })
     if (this.config) await this.describeAllowance(payerId, result, this.config)
     return result
   }
@@ -113,6 +131,19 @@ export class Commands {
         state = view(s, v, at)
       if (!a || a.type === 'switch' || a.type === 'end')
         return { kind: 'local', result: { state } }
+      if (a.type === 'history')
+        return {
+          kind: 'local',
+          result: { state, history: await history(q, space, v.role, a.before) },
+        }
+      if (a.type === 'readConversation')
+        return {
+          kind: 'local',
+          result: {
+            state,
+            conversation: await conversation(q, space, v.role, a.id),
+          },
+        }
       const id = v.role + '/' + a.requestId
       if (!(await claim(q, space, id, at + 86400000)))
         return {
@@ -123,8 +154,27 @@ export class Commands {
               'This request was already received. Check your latest notes.',
           },
         }
+      if (a.type === 'deleteConversation') {
+        await q(
+          'DELETE FROM call_summaries WHERE space=$1 AND role=$2 AND id=$3',
+          [space, v.role, a.id],
+        )
+        return { kind: 'local', result: { state } }
+      }
+      if (a.type === 'cancelTask' || a.type === 'forgetTask') {
+        if (a.type === 'cancelTask')
+          await changeTask(q, space, v.role, payerId, id, {
+            action: 'cancel',
+            id: a.id,
+            version: a.version,
+          })
+        else await forgetTask(q, space, v.role, a.id, a.version)
+        return { kind: 'local', result: { state } }
+      }
       if (a.type === 'reset') {
         if (v.mode === 'LIVE') throw new Refusal('This command is unavailable.')
+        await clearTasks(q, space)
+        await q('DELETE FROM call_summaries WHERE space=$1', [space])
         const fresh = newSpace(at, v.mode)
         await persist(q, space, fresh)
         return { kind: 'local', result: { state: view(fresh, v, at) } }
@@ -157,12 +207,14 @@ export class Commands {
           at,
         )
         if (available >= 5000) {
-          const context = contextVersion(space, state)
+          const memory = await textMemory(q, space, v.role)
+          const context = contextVersion(space, state, memory)
           const request = prepareText(
             state,
             a,
             available < this.config.person / 5,
             context,
+            memory,
           )
           await reserve(q, allocation, at, available, request.reserve)
           return {

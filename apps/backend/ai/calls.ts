@@ -1,5 +1,6 @@
 import { CallControls } from './controls'
-import { boardContext } from './context'
+import { CallSummaries } from './summary'
+import { callContext, recall, taskSnapshot, voiceTask } from './voice-context'
 import type { Viewer } from '../../../libs/assistant/standup'
 import { Refusal, save } from '../../../libs/assistant/workspace'
 import {
@@ -8,11 +9,20 @@ import {
   persist,
   type Database,
 } from '../../../libs/database/store'
-import { RealtimeCalls, validateOffer, VoiceSetupError } from '../voice'
+import { listTasks } from '../../../libs/jobs/tasks'
+import {
+  RealtimeCalls,
+  validateOffer,
+  VoiceSetupError,
+  type VoiceTranscript,
+  type VoiceToolArgs,
+  type VoiceToolName,
+} from '../voice'
 import { meter, settle, type Allocation, type Funding } from './budget'
 
 const limits = { maxSeconds: 60, maxResponses: 8, maxOutputTokens: 320 }
-// Reserve eight audio-priced turns with room for history and tool results.
+// Eight audio-priced turns with room for history and tools. The reserve
+// margin also covers the short input transcription for the private recap.
 export const callHold =
   limits.maxResponses * (16000 * 10 + limits.maxOutputTokens * 20)
 interface Active {
@@ -20,17 +30,31 @@ interface Active {
   allocation: Allocation
   viewer: Viewer
   day: number
+  turns: VoiceTranscript[]
+  receipts: object[]
+  timer?: NodeJS.Timeout
+  snapshot?: string
 }
 const identity = (space: string, v: Viewer) => space + '/' + v.role
+
+function usageCost(usage: Record<string, unknown>) {
+  const input = Number(usage.input_tokens),
+    output = Number(usage.output_tokens)
+  if (!usage.transcription) return input * 10 + output * 20
+  if (typeof usage.seconds === 'number') return Math.ceil(usage.seconds * 50)
+  return input * 3 + output * 5
+}
 
 export class Calls {
   readonly controls = new CallControls()
   private readonly active = new Map<string, Active>()
   private readonly client: RealtimeCalls
+  private readonly summaries: CallSummaries
   constructor(
     private readonly db: Database,
     config: Funding,
   ) {
+    this.summaries = new CallSummaries(db, config)
     this.client = new RealtimeCalls({
       enabled: config.voice,
       apiKey: config.key,
@@ -38,56 +62,96 @@ export class Calls {
       onUsage: async (owner, _id, response, usage) => {
         const context = this.active.get(owner)
         if (!context) return false
-        const cost =
-          Number(usage.input_tokens) * 10 + Number(usage.output_tokens) * 20
         const left = await this.db.tx((q) =>
-          meter(q, context.allocation, response, cost),
+          meter(q, context.allocation, response, usageCost(usage)),
         )
         if (context.day !== Math.floor(Date.now() / 86400000) || left <= 0)
           return false
         return left < (2 * callHold) / limits.maxResponses ? 'low' : true
       },
-      onTool: async (owner, name, args, id) => {
-        const context = this.active.get(owner)
-        if (!context) throw Error('Call ended')
-        if (name === 'control' || name === 'volume')
-          return this.controls.enqueue(
-            context.id ?? '',
-            args.action,
-            args.percent,
-          )
-        if (name === 'task') return { error: 'Background work is unavailable.' }
-        return this.db.tx(async (q) => {
-          const {
-            viewer,
-            allocation: { space },
-          } = context
-          const at = Date.now(),
-            s = await lockSpace(q, space, viewer.mode, at)
-          if (this.active.get(owner) !== context) throw Error('Call ended')
-          if (name === 'recall')
-            return {
-              privateNotes: s.notes[viewer.role]
-                .slice(0, 4)
-                .map((n) => n.text.slice(0, 300)),
-            }
-          if (!args.text?.trim()) return { saved: false }
-          if (await claim(q, space, 'tool/' + id, at + 86400000)) {
-            save(s, viewer, at, args.text.trim(), 'voice')
-            await persist(q, space, s)
-          }
-          return { saved: true }
-        })
+      onTranscript: async (owner, _id, turn) => {
+        this.active.get(owner)?.turns.push(turn)
       },
-      onEnd: async (owner, _id, confirmed) => {
+      onTool: (owner, name, args, id) => this.tool(owner, name, args, id),
+      onEnd: async (owner, id, confirmed) => {
         const current = this.active.get(owner)
-        this.controls.close(_id)
+        this.controls.close(id)
         this.active.delete(owner)
-        if (confirmed && current)
-          await this.db.tx((q) => settle(q, current.allocation))
+        if (!current) return
+        clearTimeout(current.timer)
+        if (confirmed) await this.db.tx((q) => settle(q, current.allocation))
+        await this.summaries.begin(
+          current.allocation,
+          current.viewer.role,
+          id,
+          current.turns,
+          current.receipts,
+        )
       },
     })
   }
+
+  private async tool(
+    owner: string,
+    name: VoiceToolName,
+    args: VoiceToolArgs,
+    operation: string,
+  ) {
+    const context = this.active.get(owner)
+    if (!context) throw Error('Call ended')
+    if (name === 'control' || name === 'volume')
+      return this.controls.enqueue(context.id ?? '', args.action, args.percent)
+    const { viewer, allocation } = context
+    const { space } = allocation
+    try {
+      const outcome = await this.db.tx(async (q) => {
+        const at = Date.now()
+        const s = await lockSpace(q, space, viewer.mode, at)
+        if (this.active.get(owner) !== context) throw Error('Call ended')
+        if (name === 'task')
+          return voiceTask(q, allocation, viewer, args, operation)
+        if (name === 'recall') return recall(q, space, viewer, s, args.query)
+        if (name !== 'note' || !args.text?.trim()) return { saved: false }
+        if (await claim(q, space, 'tool/' + operation, at + 86400000)) {
+          save(s, viewer, at, args.text.trim(), 'voice')
+          await persist(q, space, s)
+        }
+        return { saved: true }
+      })
+      if ((name === 'task' && args.action !== 'status') || name === 'note')
+        context.receipts.push({ name, action: args.action, outcome })
+      return outcome
+    } catch (error) {
+      if (error instanceof Refusal) return { error: error.message }
+      throw error
+    }
+  }
+
+  // A task outlives the call. Read a new committed snapshot on each tick and
+  // coalesce unchanged states. Never block an audio event on worker progress.
+  private follow(owner: string, context: Active) {
+    const poll = async () => {
+      if (!context.id || this.active.get(owner) !== context) return
+      try {
+        const tasks = await this.db.tx((q) =>
+          listTasks(q, context.allocation.space, context.viewer.role),
+        )
+        const snapshot = JSON.stringify({ tasks: taskSnapshot(tasks) })
+        if (
+          this.active.get(owner) === context &&
+          context.snapshot !== snapshot &&
+          this.client.update(owner, context.id, snapshot)
+        )
+          context.snapshot = snapshot
+      } catch {
+        // Retry a read only. A missed update cannot restart a task.
+      }
+      if (this.active.get(owner) === context)
+        context.timer = setTimeout(poll, 1250)
+    }
+    context.timer = setTimeout(poll, 1250)
+  }
+
   async open(allocation: Allocation, v: Viewer, sdp: string) {
     const owner = identity(allocation.space, v)
     try {
@@ -99,22 +163,34 @@ export class Calls {
         'Start a new audio-only call after ending any active call.',
       )
     }
-    this.active.set(owner, {
+    const active: Active = {
       allocation,
       viewer: v,
       day: Math.floor(Date.now() / 86400000),
-    })
+      turns: [],
+      receipts: [],
+    }
+    this.active.set(owner, active)
+    let opening = false
     try {
-      const call = await this.client.open(
-        owner,
-        sdp,
-        JSON.stringify(boardContext(v)),
+      const initial = await this.db.tx(async (q) =>
+        callContext(
+          q,
+          allocation.space,
+          v,
+          await lockSpace(q, allocation.space, v.mode, Date.now()),
+        ),
       )
-      this.active.get(owner)!.id = call.id
+      active.snapshot = JSON.stringify({ tasks: taskSnapshot(initial.tasks) })
+      opening = true
+      const call = await this.client.open(owner, sdp, initial.context)
+      active.id = call.id
       this.controls.open(allocation.space, v.role, call.id)
+      this.follow(owner, active)
       return { ...call, controls: true as const }
     } catch (error) {
-      this.active.delete(owner)
+      if (this.active.get(owner) === active) this.active.delete(owner)
+      if (!opening) await this.db.tx((q) => settle(q, allocation))
       if (error instanceof VoiceSetupError) throw new Refusal(error.message)
       throw new Refusal(
         'I couldn’t connect to OpenAI. You can still use chat and My notes.',
@@ -124,7 +200,8 @@ export class Calls {
   async end(space: string, v: Viewer, id: string) {
     await this.client.end(identity(space, v), id)
   }
-  close() {
-    return this.client.close()
+  async close() {
+    await this.client.close()
+    await this.summaries.close()
   }
 }

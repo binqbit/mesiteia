@@ -1,0 +1,161 @@
+import { Refusal } from '../../../libs/assistant/workspace'
+import type { Space, Viewer } from '../../../libs/assistant/standup'
+import {
+  recentContext,
+  recallSummaries,
+} from '../../../libs/database/summaries'
+import type { Query } from '../../../libs/database/store'
+import type { VoiceTask } from '../../../libs/common/tasks'
+import { changeTask, listTasks } from '../../../libs/jobs/tasks'
+import type { VoiceToolArgs } from '../voice'
+import { boardContext } from './context'
+import type { Allocation } from './budget'
+
+function compact(task: VoiceTask) {
+  return {
+    id: task.id,
+    version: task.version,
+    kind: task.kind,
+    status: task.status,
+    brief: task.brief.slice(0, 120),
+    progress: task.progress?.slice(0, 120),
+    result: task.result?.slice(0, 240),
+    error: task.error?.slice(0, 100),
+  }
+}
+
+export function taskSnapshot(tasks: VoiceTask[]) {
+  const open = tasks.filter((t) =>
+    ['accepted', 'planning', 'running', 'waiting'].includes(t.status),
+  )
+  const recent = tasks.filter((t) => !open.includes(t))
+  return [...open, ...recent].slice(0, 5).map(compact)
+}
+
+// Keep the call preamble small. Full task details, matched summaries and notes
+// are retrieved only by a scoped tool when they matter for this conversation.
+export async function callContext(
+  q: Query,
+  space: string,
+  v: Viewer,
+  s: Space,
+) {
+  const tasks = await listTasks(q, space, v.role)
+  const history = await recentContext(q, space, v.role)
+  const notes = s.notes[v.role]
+  const data = {
+    ...boardContext(v),
+    now: new Date().toISOString(),
+    notes: { count: notes.length, latest: notes[0]?.updatedAt },
+    previousCalls: history,
+    tasks: taskSnapshot(tasks),
+  }
+  while (JSON.stringify(data).length > 4500) {
+    if (data.tasks.length > 1) data.tasks.pop()
+    else if (data.previousCalls.length) data.previousCalls.pop()
+    else if (data.board.length) data.board.pop()
+    else throw new Refusal('The current context is too large.')
+  }
+  return { context: JSON.stringify(data), tasks }
+}
+
+export async function recall(
+  q: Query,
+  space: string,
+  v: Viewer,
+  s: Space,
+  query?: string,
+) {
+  const words = query?.toLowerCase().split(/\s+/).filter(Boolean) ?? []
+  const notes = s.notes[v.role]
+    .map((note, index) => {
+      const lower = note.text.toLowerCase()
+      return {
+        note,
+        index,
+        score: words.filter((word) => lower.includes(word)).length,
+      }
+    })
+    .filter((entry) => !words.length || entry.score)
+    .sort((a, b) => b.score - a.score || a.index - b.index)
+  return {
+    privateNotes: notes
+      .slice(0, 4)
+      .map(({ note }) => ({
+        at: note.updatedAt,
+        text: note.text.slice(0, 300),
+      })),
+    previousCalls: await recallSummaries(q, space, v.role, query),
+  }
+}
+
+function checkPublicQuery(query: string, viewer: Viewer) {
+  const norm = (value: string) =>
+    value
+      .normalize('NFKC')
+      .toLowerCase()
+      .replace(/[^\p{L}\p{N}]+/gu, ' ')
+      .trim()
+  const words = ' ' + norm(query) + ' '
+  const privateTerms = [
+    viewer.project,
+    ...Object.values(viewer.names).flatMap((n) => n.split(/\s+/)),
+    ...viewer.issues.flatMap((i) => [i.key, i.summary]),
+  ]
+  if (
+    privateTerms.some(
+      (term) => norm(term) && words.includes(' ' + norm(term) + ' '),
+    )
+  )
+    throw new Refusal(
+      'Use a general public topic without names, projects or Jira details.',
+    )
+}
+
+export async function voiceTask(
+  q: Query,
+  allocation: Allocation,
+  v: Viewer,
+  args: VoiceToolArgs,
+  operationId: string,
+) {
+  const { space, owner } = allocation
+  const { action, id, version, text, kind, query } = args
+  if (action === 'status') {
+    const tasks = await listTasks(q, space, v.role)
+    if (!id) return { tasks: taskSnapshot(tasks) }
+    const task = tasks.find((t) => t.id === id)
+    if (!task) return { error: 'Task not found.' }
+    return {
+      ...compact(task),
+      brief: task.brief,
+      query: task.query,
+      result: task.result,
+    }
+  }
+  if (query) checkPublicQuery(query, v)
+  if (
+    action === 'update' &&
+    (await listTasks(q, space, v.role)).find((t) => t.id === id)?.kind !== kind
+  )
+    throw new Refusal('Check the task kind before updating it.')
+  const task = await changeTask(
+    q,
+    space,
+    v.role,
+    owner,
+    operationId,
+    action === 'accept' && text && kind
+      ? { action, kind, brief: text, query }
+      : action === 'update' && id && version && text
+        ? { action, id, version, brief: text, query }
+        : action === 'cancel' && id && version
+          ? { action, id, version }
+          : invalidTask(),
+  )
+  return compact(task)
+}
+
+function invalidTask(): never {
+  throw new Refusal('Check the requested task and its current version.')
+}

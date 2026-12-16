@@ -1,3 +1,7 @@
+import { recentContext } from '../../../libs/database/summaries'
+import { listTasks } from '../../../libs/jobs/tasks'
+import type { Query } from '../../../libs/database/store'
+import { taskSnapshot } from './voice-context'
 import { createHash } from 'node:crypto'
 import { allowsMemory } from '../../../libs/assistant/conversation'
 import type { State, Action, Result } from '../../../libs/common/contract'
@@ -15,12 +19,18 @@ export interface PendingTurn {
   body: string
   context: string
 }
-export function contextVersion(space: string, state: State) {
+export async function textMemory(q: Query, space: string, role: State['role']) {
+  const previousCalls = await recentContext(q, space, role)
+  const tasks = taskSnapshot(await listTasks(q, space, role))
+  if (previousCalls.length || tasks.length) return { previousCalls, tasks }
+}
+export function contextVersion(space: string, state: State, memory?: object) {
   // Do not let a late answer repopulate a forgotten note or expired plan.
   return createHash('sha256')
     .update(
       JSON.stringify([
         space,
+        memory,
         state.role,
         state.issues.map((issue) => [issue.key, issue.summary, issue.status]),
         state.notes.map((n) => [n.id, n.sharedUntil]),
@@ -55,7 +65,8 @@ export async function completeText(
     await settle(q, allocation)
     const at = Date.now(),
       state = view(s, viewer, at)
-    if (context !== contextVersion(allocation.space, state))
+    const memory = await textMemory(q, allocation.space, viewer.role)
+    if (context !== contextVersion(allocation.space, state, memory))
       return {
         state,
         reply: 'Your context changed before I could finish. Please ask again.',
@@ -76,7 +87,7 @@ export async function completeText(
     const continuation =
       action.source === 'voice'
         ? undefined
-        : contextVersion(allocation.space, updated)
+        : contextVersion(allocation.space, updated, memory)
     return { state: updated, reply: answer.reply, noteId, continuation }
   })
 }

@@ -7,6 +7,7 @@ import {
   migrate,
   validate,
 } from '../../libs/database/store'
+import { startTasks } from '../../libs/jobs/task-worker'
 import { Queue, loop } from '../../libs/jobs/queue'
 import { Commands } from './commands'
 import { demoFunding, funding } from './ai/budget'
@@ -45,9 +46,11 @@ async function start() {
   const host = embedded ? '127.0.0.1' : (process.env.HOST ?? '127.0.0.1')
   await app.listen(port, host)
   console.log('Mesiteia ' + m + ' ready at http://' + host + ':' + port)
+  const stopTasks =
+    embedded && config?.voice ? startTasks(db, config) : undefined
   const shutdown = async () => {
     await app.close()
-    await commands.close()
+    await Promise.all([commands.close(), stopTasks?.()])
     await stop?.()
     await db.close()
   }
