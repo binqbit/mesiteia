@@ -1,5 +1,6 @@
 import {
   Controller,
+  Delete,
   ForbiddenException,
   Get,
   HttpCode,
@@ -8,6 +9,7 @@ import {
   Req,
   Res,
   ServiceUnavailableException,
+  UnauthorizedException,
   UnprocessableEntityException,
   type RawBodyRequest,
 } from '@nestjs/common'
@@ -16,7 +18,6 @@ import type { NestExpressApplication } from '@nestjs/platform-express'
 import { createHash } from 'node:crypto'
 import { resolve } from 'node:path'
 import type { Request, Response, NextFunction } from 'express'
-import { sampleViewer } from '../../libs/assistant/standup'
 import { Refusal } from '../../libs/assistant/workspace'
 import { DemoSessions } from './sessions'
 import { claim, type Mode } from '../../libs/database/store'
@@ -25,21 +26,24 @@ import { Commands } from './commands'
 import { parseCommand } from './validation'
 
 export async function http(commands: Commands, m: Mode) {
-  const sessions = new DemoSessions()
-  function local(req: Request, res: Response) {
-    if (m === 'LIVE') throw new ForbiddenException()
+  const sessions = m === 'LIVE' ? undefined : new DemoSessions(commands, m)
+  function local(req: Request) {
+    if (!sessions) throw new ForbiddenException()
     sessions.checkOrigin(req)
-    const action = req.method === 'POST' ? parseCommand(req.body) : undefined
-    const role = sessions.resolve(req, res, action)
-    return commands.execute('demo', sampleViewer(role, m), action)
+    return sessions
   }
-  async function safe<T>(op: () => Promise<T>) {
+  async function safe<T>(op: () => T | Promise<T>) {
     try {
       return await op()
     } catch (err) {
       if (err instanceof Refusal)
         throw new UnprocessableEntityException(err.message)
-      if (err instanceof ForbiddenException) throw err
+      if (
+        err instanceof ForbiddenException ||
+        err instanceof UnauthorizedException ||
+        err instanceof UnprocessableEntityException
+      )
+        throw err
       throw new ServiceUnavailableException(
         'Workspace unavailable. Check the server and retry.',
       )
@@ -55,14 +59,27 @@ export async function http(commands: Commands, m: Mode) {
       if (!worker) throw new ServiceUnavailableException()
       return { ready: true }
     }
+    @Get('api/session')
+    session(@Req() req: Request) {
+      return local(req).status(req)
+    }
+    @Post('api/session')
+    @HttpCode(200)
+    signIn(@Req() req: Request, @Res({ passthrough: true }) res: Response) {
+      return safe(() => local(req).signIn(req, res))
+    }
+    @Delete('api/session')
+    signOut(@Req() req: Request, @Res({ passthrough: true }) res: Response) {
+      return safe(() => local(req).signOut(req, res))
+    }
     @Get('api/state')
     state(@Req() req: Request, @Res({ passthrough: true }) res: Response) {
-      return safe(() => local(req, res))
+      return safe(() => local(req).workspaceRequest(req, res))
     }
     @Post('api/action')
     @HttpCode(200)
     action(@Req() req: Request, @Res({ passthrough: true }) res: Response) {
-      return safe(() => local(req, res))
+      return safe(() => local(req).workspaceRequest(req, res))
     }
     @Post('forge/commands')
     @HttpCode(200)

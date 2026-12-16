@@ -18,14 +18,28 @@ const read = async (path, options = {}) => {
 }
 const health = await read('/api/health')
 assert.equal((await health.json()).ready, true)
-function participant() {
+const headers = { 'X-Mesiteia': '1', 'Content-Type': 'application/json' }
+async function participant() {
   let cookie = ''
-  return async function send(action) {
+  let role = 'maya'
+  let workspace = null
+  async function choose(next) {
+    const response = await read('/api/session', {
+      method: next ? 'POST' : 'DELETE',
+      headers: { ...headers, cookie },
+      body: next ? JSON.stringify({ workspace: next }) : undefined,
+    })
+    assert.deepEqual(await response.json(), { workspace: next })
+    workspace = next
+    cookie = response.headers.get('set-cookie').split(';')[0]
+  }
+  async function send(action) {
     const response = await read(action ? '/api/action' : '/api/state', {
       method: action ? 'POST' : 'GET',
       headers: {
-        'X-Mesiteia': '1',
-        'Content-Type': 'application/json',
+        ...headers,
+        'X-Mesiteia-Workspace': workspace,
+        'X-Mesiteia-Role': role,
         cookie,
       },
       body: action
@@ -35,13 +49,17 @@ function participant() {
     cookie = response.headers.get('set-cookie')?.split(';')[0] ?? cookie
     const { state } = await response.json()
     assert.equal(state.mode, 'TEST', 'Use a dedicated TEST instance')
+    role = state.role
     return state
   }
+  await choose('alder')
+  await send()
+  return { choose, send }
 }
-const maya = participant(),
-  sam = participant()
-await maya()
-await sam()
+const owner = await participant()
+const integrator = await participant()
+const maya = owner.send
+const sam = integrator.send
 await maya({ type: 'reset' })
 assert.equal((await sam({ type: 'switch', role: 'sam' })).role, 'sam')
 const message = {
@@ -87,6 +105,15 @@ const updated = await maya({
 })
 await maya({ type: 'share', id: updated.notes[0].id, hours: 8 })
 assert.match((await standup()).plan.title, /keyboard/)
+await integrator.choose('birch')
+const birch = await sam()
+assert.equal(birch.role, 'sam')
+assert.equal(birch.project, 'Birch')
+assert.ok(birch.issues.every((issue) => issue.key.startsWith('BIR-')))
+assert.ok(!birch.standups.some((meeting) => meeting.id === first.id))
+await integrator.choose('alder')
+assert.ok((await sam()).standups.some((meeting) => meeting.id === first.id))
+await Promise.all([owner.choose(null), integrator.choose(null)])
 console.log(
-  'Verified TEST stack with two sessions, duplicates, redaction, withdrawal and changed plan.',
+  'Verified TEST sign-in, isolated workspaces, duplicates, redaction, withdrawal, changed plan and sign-out.',
 )
