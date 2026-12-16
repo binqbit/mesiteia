@@ -71,6 +71,18 @@ export function releaseCandidates(
   )
 }
 
+// Compare against the last evidence in speech order before considering
+// any model proposal. The model can omit a correction, but cannot undo it.
+export function latestCandidates(owner: Role, statements: string[]) {
+  const latest = new Map<string, string>()
+  for (const text of statements) {
+    for (const fact of releaseCandidates(owner, text)) {
+      latest.set(category(fact), fact)
+    }
+  }
+  return [...latest.values()]
+}
+
 // A correction replaces earlier automatic projections in the same category.
 // Explicit grants stay distinct so a genuine conflict remains visible.
 export function grantAutomatic(

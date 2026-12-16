@@ -251,6 +251,49 @@ test('automatic voice updates require access, uninterrupted evidence and an unch
   assert.deepEqual(await notebook(), withdrawn)
 })
 
+test('only the last spoken correction can authorize a shared handoff, even when transcription finishes out of order', async (t) => {
+  const db = await openDatabase('memory://')
+  t.after(() => db.close())
+  await migrate(db, 'TEST')
+  const commands = new Commands(db)
+  await commands.execute('a', v)
+  const writer = new CallSummaries(db, config, async () =>
+    response([
+      facts.stable,
+      facts.fixed,
+      facts.moving,
+      facts.blocked,
+      facts.done,
+    ]),
+  )
+  const heard = (seq: number, text: string) => ({ ...turns[1], seq, text })
+  await writer.begin(
+    allocation,
+    v,
+    randomUUID(),
+    [
+      heard(3, 'Correction, the pagination cursor will change.'),
+      heard(4, 'I am blocked.'),
+      heard(2, 'The task is complete.'),
+      heard(1, 'The response format and cursor are stable.'),
+    ],
+    [],
+    notebookVersion(
+      await db.tx(
+        async (q) =>
+          (await lockSpace(q, 'a', 'TEST', Date.now())).notes[v.role],
+      ),
+    ),
+  )
+  await writer.close()
+  const { state } = await commands.execute('a', v)
+  assert.deepEqual(state.notes[0].preview, [
+    facts.stable,
+    facts.moving,
+    facts.blocked,
+  ])
+})
+
 test('task receipts survive a call and status reads never start work or reveal another owner', async (t) => {
   const db = await openDatabase('memory://')
   t.after(() => db.close())

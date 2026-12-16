@@ -8,7 +8,7 @@ import { allowsMemory } from '../../../libs/assistant/conversation'
 import {
   disclosureInstructions,
   updatesSchema,
-  releaseCandidates,
+  latestCandidates,
   grantAutomatic,
 } from '../../../libs/assistant/disclosure'
 import { createNote } from '../../../libs/assistant/memory'
@@ -187,7 +187,10 @@ export class CallSummaries {
       !receipts.some((r) => r.name === 'note') &&
       !restricted(text) &&
       !spoken.some((t) => t.interrupted || restricted(t.text))
-        ? spoken.flatMap((turn) => releaseCandidates(role, turn.text))
+        ? latestCandidates(
+            role,
+            spoken.sort((a, b) => a.seq - b.seq).map((turn) => turn.text),
+          )
         : []
     const work = this.finish(charge, id, body, role, allowed, initialNotebook)
       .catch(() => console.error('The call summary could not be saved.'))
