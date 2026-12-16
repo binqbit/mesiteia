@@ -23,9 +23,52 @@ modules:
       viewportSize: xlarge
       resolver:
         function: bridge
+  rovo:agent:
+    - key: mesiteia-handoffs
+      name: Mesiteia Handoffs
+      icon: resource:web;mark.svg
+      description: Check which open Jira issues block your work or depend on it.
+      conversationStarters:
+        - Which of my handoffs should I check?
+        - What questions should I ask about my open dependencies?
+      prompt: |
+        Answer in the user's language. Help them check their Jira handoffs.
+        For a handoff question, use Check my handoffs once. Pass the exact Jira
+        key the user gives, or "assigned" for an explicit overview of their work.
+        If the key is unclear, ask for one. Never guess a key or expand a failed
+        lookup into an overview. For other requests, explain what you can check.
+
+        Use only the current action result for facts. Say which blocker blocks
+        which blocked issue. If partial is true, mention the limited results.
+        If unavailable or empty, say you could not verify a matching handoff.
+        Never infer that work is unblocked, an API is ready or a deadline is set.
+        Do not name people, repeat private details or use other sources.
+
+        For an API handoff, ask which response format and cursor behavior are
+        agreed, whether mocks are enough to start, and what would prove that
+        integration works. Keep advice separate from verified links.
+        For a private conversation, direct the user to the more actions menu
+        (•••) on their assigned Jira issue and choose Open Mesiteia assistant.
+        You cannot open a call, read private notes, message anyone or change Jira.
+      actions:
+        - check-my-handoffs
+  action:
+    - key: check-my-handoffs
+      name: Check my handoffs
+      function: handoffs
+      actionVerb: GET
+      description: Read open same-project blocking links for a Jira issue assigned to the caller or their 20 most recently updated open assignments.
+      inputs:
+        target:
+          title: Jira issue key or assigned
+          type: string
+          required: true
+          description: One exact issue key such as APP-2, or the word assigned for an explicit overview.
   function:
     - key: bridge
       handler: index.handler
+    - key: handoffs
+      handler: rovo.handoffs
 resources:
   - key: web
     path: dist

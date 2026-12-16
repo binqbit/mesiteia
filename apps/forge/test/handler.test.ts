@@ -4,6 +4,7 @@ import { test, type TestContext } from 'node:test'
 import { NeedsAuthenticationError } from '@forge/api'
 import type { JiraPicker } from '../../../libs/common/jira-picker'
 import { handler } from '../src/index'
+import { forgePlatform } from './platform'
 
 const viewer = 'owner-of-adapter'
 const peer = 'owner-of-api'
@@ -38,48 +39,14 @@ function issue(api: boolean, delegated = false) {
   }
 }
 
-type Request = {
-  target: {
-    type: string
-    remote: string
-    provider?: string
-    accountId?: string
-  }
-  path: string
-  init: RequestInit
-}
-
-// Replace only the two platform hooks used by the installed Forge SDK. Exercise
-// the registered resolver, route builder, asUser and invokeRemote unchanged.
 function runtime(t: TestContext, currentIssue?: { id: string; key: string }) {
   const key = randomBytes(32)
-  const requests: Request[] = []
-  const responses: Response[] = []
-  const stub = (object: object, name: string, value: unknown) => {
-    const previous = Object.getOwnPropertyDescriptor(object, name)
-    Reflect.set(object, name, value)
-    t.after(() => {
-      if (previous) Object.defineProperty(object, name, previous)
-      else Reflect.deleteProperty(object, name)
-    })
-  }
+  const { requests, responses, stub } = forgePlatform(
+    t,
+    currentIssue ? 'mesiteia-issue' : 'mesiteia',
+  )
   stub(process.env, 'MESITEIA_JIRA_BINDING', 'discover')
   stub(process.env, 'FORGE_BRIDGE_SIGNING_KEY', key.toString('base64'))
-  stub(globalThis, '__forge_runtime__', {
-    appContext: {
-      installationId: 'test-install',
-      moduleKey: currentIssue ? 'mesiteia-issue' : 'mesiteia',
-    },
-    lambdaContext: {},
-  })
-  stub(
-    globalThis,
-    '__forge_fetch__',
-    async (target: Request['target'], path: string, init: RequestInit) => {
-      requests.push({ target, path, init })
-      return responses.shift() ?? new Response(null, { status: 500 })
-    },
-  )
   const invoke = (functionKey: string, payload?: unknown, accountId = viewer) =>
     handler(
       {

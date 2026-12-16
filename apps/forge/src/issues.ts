@@ -83,6 +83,13 @@ export async function readDependency(
     ),
   ])
   if (!api || !adapter) return
+  const linkId = blockingLinkId(api, adapter)
+  if (linkId) return { api, adapter, linkId }
+}
+
+type LinkedIssue = { id: string; links: unknown[] }
+export function blockingLinkId(api: LinkedIssue, adapter: LinkedIssue) {
+  if (api.id === adapter.id) return
   // Jira's outward end must say "blocks". A generic link or the reverse direction is insufficient.
   const link = api.links.find(
     (l) =>
@@ -90,6 +97,7 @@ export async function readDependency(
       isText(l.id, 64) &&
       isRecord(l.type) &&
       l.type.outward === 'blocks' &&
+      l.inwardIssue === undefined &&
       isRecord(l.outwardIssue) &&
       l.outwardIssue.id === adapter.id,
   )
@@ -99,12 +107,15 @@ export async function readDependency(
       (l) =>
         isRecord(l) &&
         l.id === link.id &&
+        isRecord(l.type) &&
+        l.type.outward === 'blocks' &&
+        l.outwardIssue === undefined &&
         isRecord(l.inwardIssue) &&
         l.inwardIssue.id === api.id,
     )
   )
     return
-  return { api, adapter, linkId: link.id }
+  return link.id
 }
 
 export function emptyBoard(roster: JiraParticipant[]) {

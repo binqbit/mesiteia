@@ -29,10 +29,8 @@ import {
   type Reader,
 } from './issues'
 import type { Context } from './bridge'
+import { assignedQuery, blockingLinks, limit } from './links'
 
-const limit = 20
-export const assignedQuery =
-  'assignee = currentUser() AND statusCategory != Done ORDER BY updated DESC'
 type Search = (jql: string, count: number) => Promise<unknown>
 type Ticket = {
   search: string
@@ -179,35 +177,8 @@ export async function discoverWork(
       (!focus || (item.choice.key === focus.key && item.id === focus.id)),
   )
   const byKey = new Map(owned.map((item) => [item.choice.key, item]))
-  const links = new Map<string, [string, string]>()
-  const related = new Set<string>()
-  let more = first.more
-  for (const { choice, links: edges } of owned) {
-    for (const link of edges) {
-      if (
-        !isRecord(link) ||
-        !isRecord(link.type) ||
-        link.type.outward !== 'blocks'
-      )
-        continue
-      const other = link.outwardIssue ?? link.inwardIssue
-      if (
-        !isRecord(other) ||
-        !sameProject(choice.key, other.key) ||
-        other.key === choice.key
-      )
-        continue
-      const pair: [string, string] = link.outwardIssue
-        ? [choice.key, other.key]
-        : [other.key, choice.key]
-      if (links.size >= limit && !links.has(pair.join('/'))) {
-        more = true
-        break
-      }
-      links.set(pair.join('/'), pair)
-      if (!byKey.has(other.key)) related.add(other.key)
-    }
-  }
+  const { links, related, more: overflow } = blockingLinks(byKey)
+  let more = first.more || overflow
   // A second, bounded read runs as the viewer, never as the assignee. An
   // embedded link preview alone does not prove access to the linked issue.
   if (related.size) {
