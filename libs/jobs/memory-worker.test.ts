@@ -164,3 +164,21 @@ test('an exhausted organizer budget leaves the local recap in place without a re
     /release checklist/,
   )
 })
+
+test('voice-only funding leaves calendar processing local', async (t) => {
+  const db = await openDatabase('memory://')
+  t.after(() => db.close())
+  await initial(db)
+  let sent = 0
+  await drain(
+    db,
+    next,
+    async () => {
+      sent++
+      return fake('Unexpected.')
+    },
+    { ...config, chat: false },
+  )
+  assert.equal(sent, 0)
+  assert.match((await context(db, next)).yesterday.summary, /release checklist/)
+})

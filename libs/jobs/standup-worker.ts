@@ -103,7 +103,7 @@ export async function runStandup(
   config: Funding | undefined,
   transport: typeof fetch,
 ) {
-  if (!config || mode === 'TEST') {
+  if (!config?.chat || mode === 'TEST') {
     return db.tx(async (q) => {
       const job = await pending(q, id, mode, at)
       return job ? complete(q, job, at) : false

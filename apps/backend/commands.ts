@@ -296,17 +296,19 @@ export class Commands {
             context,
             memory,
           )
-          await reserve(q, allocation, at, available, request.reserve)
-          await persist(q, space, s)
-          return {
-            kind: 'text',
-            turn: {
-              allocation,
-              viewer: v,
-              action: a,
-              body: request.body,
-              context,
-            },
+          if (available >= request.reserve) {
+            await reserve(q, allocation, at, available, request.reserve)
+            await persist(q, space, s)
+            return {
+              kind: 'text',
+              turn: {
+                allocation,
+                viewer: v,
+                action: a,
+                body: request.body,
+                context,
+              },
+            }
           }
         }
       }

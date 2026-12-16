@@ -91,7 +91,7 @@ if (allowAI) {
   if (
     args.includes('--openai') &&
     (!process.env.OPENAI_API_KEY ||
-      (process.env.OPENAI_CHAT !== 'true' &&
+      (process.env.OPENAI_CHAT === 'false' &&
         process.env.OPENAI_VOICE === 'false'))
   )
     throw Error('Add a server key and enable voice or chat. See docs/run.md.')

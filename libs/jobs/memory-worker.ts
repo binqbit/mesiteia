@@ -110,7 +110,7 @@ async function claim(q: Query, config: Funding | undefined, now: number) {
   )
   const owner = data.activity?.members[role]?.payer
   if (
-    !config ||
+    !config?.chat ||
     !owner ||
     !data.activity?.started ||
     row.end < localDay(data.activity.started, ownerZone(data, role))
