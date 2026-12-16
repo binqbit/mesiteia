@@ -1,5 +1,7 @@
 # How it works
 
+This story illustrates the intended working day. To try the running two-person workflow, use the [demo guide](run.md). Proactive invitations and automatic follow-up questions outside standup are design examples.
+
 Imagine a team building search. Maya owns the API, the service that sends search results to the app. Sam is writing an **adapter**, a small piece of code that turns those results into something the app can display. Jira links their two tasks. Maya’s work is still *In Progress*.
 
 ## 1. Maya calls her agent

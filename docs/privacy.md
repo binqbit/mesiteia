@@ -1,5 +1,7 @@
 # What your agent can say for you
 
+The [running workflow](architecture.md) has two participants and a fixed set of shareable statements. Owners approve the exact preview. The broader reporting arrangements below describe the product design.
+
 A useful assistant needs room to understand the whole story. A teammate often needs just enough information to make a decision. Mesiteia asks what the other person needs to know and what you’ve allowed your agent to say.
 
 ## Before you call

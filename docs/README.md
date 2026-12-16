@@ -1,5 +1,7 @@
 # A personal agent for the working day
 
+This is the product concept. The [current build](run.md) demonstrates a private notebook, two assistants and one shared dependency. The proactive calls, estimates and wider team coordination below are design goals.
+
 A daily meeting asks everyone to stop at the same time and remember what changed. The most useful part might take ten seconds. Someone has settled a detail, a teammate can start work, and neither person knew the other needed to hear about it.
 
 Mesiteia puts a personal assistant on each side of that conversation. The assistant gets to know the person over time. The agents handle the routine work of finding out what changed, checking dependencies and bringing the right question to the right person.

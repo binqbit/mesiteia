@@ -1,5 +1,7 @@
 # What does my agent know about me?
 
+The [current demo](run.md) supports private notes, time-limited sharing, correction, withdrawal and removal. Period queries read recent notes on demand. Persistent period summaries, a separate disclosure history and direct agent requests are design goals.
+
 Open **My Notes** or ask the agent directly. Two questions give you two different views.
 
 ## “What do you remember about me?”
