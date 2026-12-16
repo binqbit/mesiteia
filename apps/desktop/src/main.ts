@@ -195,7 +195,9 @@ if (!app.requestSingleInstanceLock()) {
     quitting = true
     window?.hide()
     service.postMessage('shutdown')
-    setTimeout(() => service?.kill(), 15000).unref()
+    // Hangup can start a final paid recap. Let the outstanding API request,
+    // hangup and 20-second recap settle before the last-resort kill.
+    setTimeout(() => service?.kill(), 60000).unref()
   })
   void app.whenReady().then(boot).catch(fail)
 }

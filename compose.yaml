@@ -3,7 +3,7 @@ x-app: &app
   image: mesiteia:${COMPOSE_PROJECT_NAME:-mesiteia}
   pull_policy: never
   init: true
-  stop_grace_period: 30s
+  stop_grace_period: 60s
   networks: [private]
   environment: &app-env
     MODE: ${MODE:-DEMO}
