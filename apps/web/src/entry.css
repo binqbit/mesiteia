@@ -43,7 +43,7 @@
 .process svg { position: absolute; left: 0; top: 0; color: var(--accent); width: 22px; height: 22px }
 .process h2 { font-size: 24px }
 .process p { color: var(--secondary); margin-top: 7px; font-size: 14px; max-width: 36ch }
-.policy-link { text-align: center; font-size: 12px; color: var(--muted); padding: 10px 0 24px }
+.policy-link { font-size: 12px; margin-top: 4px; text-wrap: pretty }
 .policy-link button { display: inline; font-size: inherit; font-weight: 600; text-decoration: underline; text-underline-offset: 2px }
 aside .brand:has(+ .space-picker) { margin-bottom: 22px }
 .space-picker { color: var(--secondary); border: 1px solid var(--field-line); padding: 10px 14px; border-radius: 12px; margin-bottom: 20px; gap: 12px }

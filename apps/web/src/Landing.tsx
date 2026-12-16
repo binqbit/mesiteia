@@ -107,6 +107,10 @@ export function Landing({
             </button>
           </div>
           <small>Guest access · No Jira account needed</small>
+          <small className="policy-link">
+            By using the demo, you agree to the{' '}
+            <button onClick={() => setPrivacy(true)}>privacy policy</button>. Use fictional data.
+          </small>
           {error && (
             <p role="alert" className="warning">
               {error}
@@ -132,10 +136,6 @@ export function Landing({
           <p>Your agents compare dependencies and suggest what can start today.</p>
         </div>
       </section>
-      <div className="policy-link">
-        By using this demo, you agree to the{' '}
-        <button onClick={() => setPrivacy(true)}>privacy policy</button>. Use fictional data.
-      </div>
       {privacy && <Privacy demo close={() => setPrivacy(false)} />}
     </div>
   )

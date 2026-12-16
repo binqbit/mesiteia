@@ -123,3 +123,20 @@ test('A workspace switch in another tab prevents a stale Birch draft from reachi
   await expect(draft).toHaveValue('')
   await page.request.delete('/api/session', { headers })
 })
+
+test('The privacy policy is visible before entry and accessible in the assistant', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 660 })
+  const policy = page.getByRole('button', { name: /^privacy policy$/i })
+  await expect(policy).toBeInViewport()
+  await policy.click()
+  const dialog = page.getByRole('dialog', { name: 'Privacy policy' })
+  await expect(dialog).toContainText('OpenAI')
+  await expect(dialog).toContainText('Use fictional details')
+  await page.keyboard.press('Escape')
+  await page.getByRole('button', { name: 'Log in' }).click()
+  await page.getByRole('button', { name: /Rule-based chat/ }).click()
+  await policy.click()
+  await expect(dialog).toContainText('Review or delete it in My notes')
+})
