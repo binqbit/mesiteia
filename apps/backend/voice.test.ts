@@ -153,7 +153,7 @@ test('offer admits one owner once, returns an opaque app ID and closes only for 
   const config = JSON.parse(String(form.get('session')))
   assert.equal(config.model, model)
   assert.equal(config.audio.input.turn_detection.create_response, false)
-  assert.equal(config.audio.input.turn_detection.interrupt_response, true)
+  assert.equal(config.audio.input.turn_detection.interrupt_response, false)
   assert.equal(config.max_output_tokens, 220)
   assert.equal(config.audio.input.transcription, undefined)
   assert.deepEqual(connections, [
@@ -540,4 +540,204 @@ test('cleared and unfinished assistant replies keep no generated words in the ar
     ],
   )
   assert.deepEqual(ends, [[owner, id, true]])
+})
+
+function tool(name: string, args: object, call_id = name) {
+  return { ...save, name, arguments: JSON.stringify(args), call_id }
+}
+
+test('volume commands reach the caller only and require no extra speech', async () => {
+  const { calls, channel, tools, charges } = harness()
+  const { id } = await calls.open(owner, offer)
+  for (const action of ['quieter', 'louder', 'show', 'set']) {
+    const args = action === 'set' ? { action, percent: 0 } : { action }
+    channel.turn()
+    channel.respond(action, [tool('volume', args, action)])
+    await settle()
+    assert.deepEqual(tools.at(-1), [owner, 'volume', args, id + ':' + action])
+    assert.equal(channel.sent.at(-1)?.type, 'conversation.item.create')
+  }
+  channel.turn()
+  channel.respond('bad', [tool('volume', { action: 'set', percent: 101 })])
+  await settle()
+  assert.equal(tools.length, 4)
+  assert.equal(charges.length, 5)
+  assert.match(JSON.stringify(channel.sent.at(-2)?.item), /Invalid fields/)
+  assert.equal(channel.sent.at(-1)?.type, 'response.create')
+  await calls.close()
+})
+
+test('web tasks require a separate query, while changes need an exact version', async () => {
+  const { calls, channel, tools } = harness({ maxResponses: 16 })
+  await calls.open(owner, offer)
+  const id = 'ad901dc9-66e0-4320-900f-e1df1300d732'
+  const brief = {
+    kind: 'web',
+    text: 'Explain the term.',
+    query: 'Semantic VAD',
+  }
+  const valid = [
+    { action: 'accept', ...brief },
+    { action: 'update', ...brief, id, version: 2 },
+    { action: 'status', id },
+    { action: 'cancel', id, version: 3 },
+    { action: 'accept', kind: 'analysis', text: 'Compare the two proposals.' },
+  ]
+  const invalid = [
+    { action: 'update', ...brief, id },
+    { action: 'accept', kind: 'web', text: brief.text },
+    { action: 'update', kind: 'web', id, version: 1, text: brief.text },
+    { action: 'status', id, version: 1 },
+    { action: 'cancel', id },
+    { action: 'accept', ...brief, kind: 'analysis' },
+  ]
+  channel.turn()
+  for (const [i, args] of [...valid, ...invalid].entries()) {
+    channel.respond('r' + i, [tool('task', args, 'c' + i)])
+    await settle()
+  }
+  assert.deepEqual(
+    tools.map(([, name, args]) => [name, args]),
+    valid.map((args) => ['task', args]),
+  )
+  await calls.close()
+})
+
+test('quiet mode permits no audio and only an explicit resume restarts speaking', async () => {
+  const { calls, channel, tools } = harness()
+  await calls.open(owner, offer)
+  channel.turn()
+  channel.respond('a', [tool('wait_for_user', {})])
+  await settle()
+  assert.equal(channel.sent.at(-1)?.type, 'conversation.item.create')
+  channel.turn()
+  channel.respond('b', [tool('control', { action: 'quiet' })])
+  await settle()
+  for (const action of ['wait', 'answer', 'resume']) {
+    channel.turn()
+    const config = channel.sent.at(-1)?.response as {
+      output_modalities: string[]
+      tools: { name: string }[]
+    }
+    assert.deepEqual(config.output_modalities, ['text'])
+    assert.deepEqual(
+      config.tools.map((t) => t.name),
+      ['listen'],
+    )
+    channel.respond(action, [tool('listen', { action }, action)])
+    await settle()
+    if (action !== 'resume')
+      assert.equal(channel.sent.at(-1)?.type, 'conversation.item.create')
+  }
+  assert.deepEqual(channel.sent.at(-1), {
+    type: 'response.create',
+    response: {},
+  })
+  assert.deepEqual(
+    tools.map(([, name, args]) => [name, args]),
+    [
+      ['control', { action: 'quiet' }],
+      ['control', { action: 'resume' }],
+    ],
+  )
+  await calls.close()
+})
+
+test('a spoken hangup reaches the app once and stops further generations', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  const { calls, channel, tools, ends } = harness()
+  const { id } = await calls.open(owner, offer)
+  channel.turn()
+  channel.respond('a', [tool('control', { action: 'end' })])
+  await settle()
+  channel.turn()
+  assert.equal(tools[0][2].action, 'end')
+  assert.equal(
+    channel.sent.filter((e) => e.type === 'response.create').length,
+    1,
+  )
+  t.mock.timers.tick(999)
+  assert.equal(ends.length, 0)
+  t.mock.timers.tick(1)
+  await settle()
+  assert.deepEqual(ends, [[owner, id, true]])
+})
+
+test('a brief acknowledgement can leave playback running and a direct stop clears it', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  const { calls, channel, charges, tools } = harness()
+  await calls.open(owner, offer)
+  channel.turn()
+  channel.event({ type: 'output_audio_buffer.started', response_id: 'playing' })
+  channel.respond('playing')
+  await settle()
+  for (const action of ['wait', 'yield']) {
+    channel.event({ type: 'input_audio_buffer.speech_started' })
+    t.mock.timers.tick(300)
+    channel.event({ type: 'input_audio_buffer.speech_stopped' })
+    t.mock.timers.tick(500)
+    channel.event({ type: 'input_audio_buffer.committed' })
+    assert.equal(
+      channel.sent.some((e) => e.type === 'output_audio_buffer.clear'),
+      false,
+    )
+    channel.respond(action, [tool('listen', { action }, action)])
+    await settle()
+  }
+  assert.equal(
+    channel.sent.filter((e) => e.type === 'output_audio_buffer.clear').length,
+    1,
+  )
+  assert.equal(
+    channel.sent.filter((e) => e.type === 'response.cancel').length,
+    0,
+  )
+  assert.equal(charges.length, 3)
+  assert.deepEqual(tools, [])
+  await calls.close()
+})
+
+test('sustained overlap cancels only the active generation and handles a crossed playback stop', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  const { calls, channel, charges, tools, ends } = harness()
+  const { id } = await calls.open(owner, offer)
+  channel.turn()
+  channel.event({ type: 'response.created', response: { id: 'r1' } })
+  channel.event({ type: 'output_audio_buffer.started', response_id: 'r1' })
+  channel.event({ type: 'input_audio_buffer.speech_started' })
+  t.mock.timers.tick(549)
+  assert.equal(channel.sent.length, 2)
+  t.mock.timers.tick(1)
+  const events = channel.sent.slice(-2) as {
+    type: string
+    event_id: string
+    response_id?: string
+  }[]
+  assert.deepEqual(
+    events.map((e) => e.type),
+    ['response.cancel', 'output_audio_buffer.clear'],
+  )
+  assert.equal(events[0].response_id, 'r1')
+  channel.event({
+    type: 'response.done',
+    response: { id: 'r1', output: [save], status: 'completed', usage },
+  })
+  channel.played('r1')
+  for (const event of events)
+    channel.event({
+      type: 'error',
+      error: { type: 'invalid_request_error', event_id: event.event_id },
+    })
+  channel.event({ type: 'input_audio_buffer.committed' })
+  await settle()
+  assert.equal(charges.length, 1)
+  assert.deepEqual(tools, [])
+  assert.equal(channel.sent.at(-1)?.type, 'response.create')
+  assert.equal(ends.length, 0)
+  channel.event({
+    type: 'error',
+    error: { type: 'invalid_request_error', event_id: 'unrelated' },
+  })
+  await settle()
+  assert.deepEqual(ends, [[owner, id, false]])
 })

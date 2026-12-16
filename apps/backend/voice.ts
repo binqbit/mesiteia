@@ -12,6 +12,7 @@ import { contextLimit } from './voice/dialogue'
 
 export { VoiceSetupError, validateOffer }
 export type { VoiceTranscript } from './voice/transcript'
+export type { VoiceToolName, VoiceToolArgs } from './voice/tools'
 
 export interface RealtimeOptions extends TurnHandlers {
   enabled: boolean
@@ -172,6 +173,7 @@ export class RealtimeCalls {
   private finish(id: string, call: Call): Promise<void> {
     if (call.closing) return call.closing
     clearTimeout(call.timer)
+    call.turns.stop()
     call.closing = Promise.resolve()
       .then(async () => {
         const ended = await call.connection.hangup()
