@@ -1,0 +1,41 @@
+.memory { overflow-wrap: anywhere }
+.memory-picker, .memory-picker .row { display: flex; align-items: center; flex-wrap: wrap; gap: 8px }
+.memory-picker { justify-content: space-between; gap: 14px }
+.memory-picker small svg, .memory-brief svg { height: 16px; width: 16px }
+.memory-picker input {
+  min-width: 0;
+  padding-inline: 10px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  min-height: 44px;
+  background: var(--surface);
+  font-size: 14px;
+}
+.memory-picker button { padding-inline: 12px }
+.memory-day { background: linear-gradient(118deg, var(--tint), var(--surface) 70%); border-color: var(--tint-line) }
+.memory-text { white-space: pre-wrap; line-height: 1.75 }
+.memory summary, .memory button { min-height: 44px }
+.memory summary:hover, .memory-entry .icon:hover { color: var(--accent) }
+.memory summary svg { color: var(--muted); height: 17px; width: 17px }
+.memory summary small { font-weight: 500; margin-top: 3px }
+.memory details:not(.panel) { margin-top: 16px; padding-top: 14px }
+.memory details > p { margin-top: 12px }
+.memory-chat[open] { margin-bottom: -3px }
+.memory-entry { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; padding: 13px 0 }
+.memory-entry .icon { width: 44px; margin-right: -8px }
+.memory-entry + .memory-entry { border-top: 1px solid var(--line) }
+.memory-entry .memory-text { margin-top: 5px }
+.memory-brief { margin-top: 18px; padding-top: 20px; border-top: 1px solid var(--tint-line) }
+.memory-brief h3 { display: flex; gap: 8px; align-items: center; font-size: 15px; margin: 0 }
+.memory-brief h3 svg { color: var(--accent) }
+.memory-brief ul { margin-top: 10px }
+.memory-periods .tag { margin-left: auto; flex: none }
+.memory-periods .tag + svg { margin-left: 0 }
+.memory-long { padding-block: 12px }
+@media (max-width: 440px) {
+  .notes-filters .segmented { width: 100% }
+  .notes-filters .segmented button { flex: auto; padding-inline: 7px }
+  .memory-picker > div { width: 100% }
+  .memory-picker input { flex: 1 1 120px }
+  .memory-picker button { padding-inline: 9px }
+}

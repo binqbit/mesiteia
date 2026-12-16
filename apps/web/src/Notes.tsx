@@ -11,6 +11,7 @@ import {
 } from 'lucide-react'
 import type { Note } from '../../../libs/common/contract'
 import { dateLabel, Dialog, firstName, partner, type ScreenProps } from './ui'
+import { Memory } from './Memory'
 import './coordination.css'
 
 type Edit =
@@ -21,7 +22,7 @@ const shared = (note: Note) => !!note.sharedUntil
 const sources = { chat: 'Chat', manual: 'Written note', voice: 'Call' }
 
 export function Notes({ state, run, busy }: ScreenProps) {
-  const [tab, setTab] = useState<'all' | 'shared'>('all')
+  const [tab, setTab] = useState<'all' | 'shared' | 'memory'>('all')
   const [query, setQuery] = useState('')
   const [edit, setEdit] = useState<Edit>()
   const [draft, setDraft] = useState('')
@@ -70,7 +71,7 @@ export function Notes({ state, run, busy }: ScreenProps) {
             New note
           </button>
         </header>
-        <div className="filters">
+        <div className="filters notes-filters">
           <div className="segmented">
             <button aria-pressed={tab === 'all'} onClick={() => setTab('all')}>
               All notes
@@ -78,76 +79,87 @@ export function Notes({ state, run, busy }: ScreenProps) {
             <button aria-pressed={tab === 'shared'} onClick={() => setTab('shared')}>
               Shared details
             </button>
+            {state.context && (
+              <button aria-pressed={tab === 'memory'} onClick={() => setTab('memory')}>
+                Memory
+              </button>
+            )}
           </div>
-          <label className="search">
-            <Search />
-            <input
-              type="search"
-              aria-label="Search notes"
-              placeholder="Search notes"
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-            />
-          </label>
+          {tab !== 'memory' && (
+            <label className="search">
+              <Search />
+              <input
+                type="search"
+                aria-label="Search notes"
+                placeholder="Search notes"
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+              />
+            </label>
+          )}
         </div>
+        {tab === 'memory' && state.context && (
+          <Memory current={state.context} busy={busy} run={run} key={state.context.today.start} />
+        )}
         {tab === 'shared' && (
           <p className="muted">
             Only these details may reach {audience} in a standup. Original notes stay private.
           </p>
         )}
-        {filtered.map((note) => (
-          <article className="panel note" key={note.id}>
-            <div className="row meta">
-              <span>{sources[note.source]}</span> ·{' '}
-              <time dateTime={note.updatedAt}>{dateLabel(note.updatedAt)}</time>
-              {shared(note) ? (
-                <span className="tag green">
-                  <Share2 />
-                  Details shared
-                </span>
+        {tab !== 'memory' &&
+          filtered.map((note) => (
+            <article className="panel note" key={note.id}>
+              <div className="row meta">
+                <span>{sources[note.source]}</span> ·{' '}
+                <time dateTime={note.updatedAt}>{dateLabel(note.updatedAt)}</time>
+                {shared(note) ? (
+                  <span className="tag green">
+                    <Share2 />
+                    Details shared
+                  </span>
+                ) : (
+                  <span className="tag">
+                    <LockKeyhole />
+                    Private
+                  </span>
+                )}
+              </div>
+              {tab === 'all' ? (
+                <p className="note-text">{note.text}</p>
               ) : (
-                <span className="tag">
-                  <LockKeyhole />
-                  Private
-                </span>
+                <ul>
+                  {note.preview.map((line, i) => (
+                    <li key={i}>{line}</li>
+                  ))}
+                </ul>
               )}
-            </div>
-            {tab === 'all' ? (
-              <p className="note-text">{note.text}</p>
-            ) : (
-              <ul>
-                {note.preview.map((line, i) => (
-                  <li key={i}>{line}</li>
-                ))}
-              </ul>
-            )}
-            {shared(note) && note.sharedUntil && (
-              <small className="row muted">
-                <Clock3 />
-                For {audience} until {dateLabel(note.sharedUntil, true)}
-              </small>
-            )}
-            <footer>
-              {tab === 'all' && (
-                <>
-                  <button className="plain" onClick={() => start('edit', note)}>
-                    <Pencil />
-                    Edit
-                  </button>
-                  <button className="plain" onClick={() => start('forget', note)}>
-                    <Trash2 />
-                    Delete
-                  </button>
-                </>
+              {shared(note) && note.sharedUntil && (
+                <small className="row muted">
+                  <Clock3 />
+                  For {audience} until {dateLabel(note.sharedUntil, true)}
+                </small>
               )}
-              <button className="plain accent" onClick={() => start('share', note)}>
-                <Share2 />
-                {shared(note) ? 'Review sharing' : 'Preview & share'}
-              </button>
-            </footer>
-          </article>
-        ))}
-        {!filtered.length && (
+              <footer>
+                {tab === 'all' && (
+                  <>
+                    <button className="plain" onClick={() => start('edit', note)}>
+                      <Pencil />
+                      Edit
+                    </button>
+                    <button className="plain" onClick={() => start('forget', note)}>
+                      <Trash2 />
+                      Delete
+                    </button>
+                  </>
+                )}
+                <button className="plain accent" onClick={() => start('share', note)}>
+                  <Share2 />
+                  {shared(note) ? 'Review sharing' : 'Preview & share'}
+                </button>
+              </footer>
+            </article>
+          ))}
+        {tab !== 'memory' && !filtered.length && (
           <div className="blank">
             <NotebookPen />
             <h2>

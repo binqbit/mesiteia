@@ -56,6 +56,7 @@ export function Workspace({
   const [mobileNav, setMobileNav] = useState(false)
   const [callMode, setCallMode] = useState<CallMode>(null)
   const [chatKey, setChatKey] = useState(0)
+  const [cleared, markCleared] = useState(0)
   const demo = state.mode !== 'LIVE'
   const name = state.names[state.role]
   const peer = firstName(state.names[partner(state.role)])
@@ -67,6 +68,11 @@ export function Workspace({
     go(target)
   }
   const screen = { state, go: navigate, run, busy }
+  const updateNotes: ScreenProps['run'] = async (action, success) => {
+    const result = await run(action, success)
+    if (action.type === 'forgetChat' && result) markCleared((n) => n + 1)
+    return result
+  }
   const changeRole = async () => {
     if (await run({ type: 'switch', role: partner(state.role) }, 'Switched to ' + peer)) close()
   }
@@ -208,6 +214,7 @@ export function Workspace({
         )}
         <Assistant
           workspace={access.workspace}
+          cleared={cleared}
           onCallChange={setCallMode}
           {...screen}
           key={JSON.stringify([chatKey, state.issues.map((issue) => issue.key).sort()])}
@@ -221,7 +228,7 @@ export function Workspace({
             Checking access…
           </div>
         )}
-        {!checking && page === 'notes' && <Notes {...screen} />}
+        {!checking && page === 'notes' && <Notes {...screen} run={updateNotes} />}
         {!checking && page === 'standup' && (
           <Standups {...screen} refresh={refresh} switchRole={demo ? changeRole : undefined} />
         )}
@@ -230,8 +237,8 @@ export function Workspace({
       {popup === 'workspaces' && (
         <Dialog title="Switch workspace" close={close}>
           <p>
-            Each demo workspace keeps its own notes, standups and plans. Switching ends this chat or
-            call.
+            Each demo workspace keeps its own notes, standups and plans. Switching ends this chat
+            or call.
           </p>
           {demoWorkspaces.map((item) => (
             <button

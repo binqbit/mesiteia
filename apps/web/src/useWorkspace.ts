@@ -6,8 +6,21 @@ import type { Page, Run } from './ui'
 
 // A plan and the facts used to make it can expire between server reads.
 function currentSnapshot(state: State, now: number): State {
+  const linked = state.issues.length > 0
+  const expired = state.notes.some((n) => n.sharedUntil && Date.parse(n.sharedUntil) <= now)
+  const context = state.context
+  const briefingActive =
+    linked && context?.briefingUntil && Date.parse(context.briefingUntil) > now
   return {
     ...state,
+    context:
+      context && !briefingActive
+        ? { ...context, briefing: undefined, briefingUntil: undefined }
+        : context,
+    preparation: linked && !expired ? state.preparation : undefined,
+    exchanges: linked
+      ? state.exchanges?.filter((exchange) => Date.parse(exchange.validUntil) > now)
+      : undefined,
     notes: state.notes.map((note) =>
       note.sharedUntil && Date.parse(note.sharedUntil) > now
         ? note
@@ -25,6 +38,8 @@ function nextExpiry(state: State) {
   const deadlines = [
     ...state.notes.map((n) => n.sharedUntil),
     ...state.standups.map((s) => s.validUntil),
+    state.context?.briefingUntil,
+    ...(state.exchanges ?? []).map((exchange) => exchange.validUntil),
   ]
   return Math.min(...deadlines.flatMap((deadline) => (deadline ? [Date.parse(deadline)] : [])))
 }

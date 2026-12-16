@@ -13,12 +13,13 @@ export type ScreenProps = {
 
 export const partner = (role: Role) => (role === 'maya' ? 'sam' : 'maya')
 export const firstName = (name: string) => name.trim().split(/\s+/)[0]
-export const dateLabel = (iso: string, zone = false) =>
+export const dateLabel = (iso: string, zone = false, timeZone?: string) =>
   new Date(iso).toLocaleString('en-US', {
     month: 'short',
     day: 'numeric',
     hour: 'numeric',
     minute: '2-digit',
+    timeZone,
     ...(zone && { timeZoneName: 'short' }),
   })
 

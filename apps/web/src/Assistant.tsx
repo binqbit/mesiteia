@@ -34,6 +34,7 @@ type Turn = {
 export type CallMode = 'realtime' | 'device' | null
 type AssistantProps = ScreenProps & {
   workspace: DemoWorkspace | null
+  cleared: number
   visible: boolean
   onCallChange: (mode: CallMode) => void
   privacy: () => void
@@ -88,6 +89,7 @@ function AttachmentDialog({
 
 export function Assistant({
   workspace,
+  cleared,
   visible,
   onCallChange,
   privacy,
@@ -112,6 +114,11 @@ export function Assistant({
   const picker = useRef<HTMLInputElement>(null)
   const name = firstName(state.names[state.role])
   const empty = turns.length === 0
+
+  // Removing memory also drops the previous-turn payload. Preserve unsent drafts.
+  useEffect(() => {
+    if (cleared) setTurns([])
+  }, [cleared])
 
   async function send(content: string, source: Turn['source'] = 'chat') {
     const question = content.trim()
