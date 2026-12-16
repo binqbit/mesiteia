@@ -1,11 +1,12 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
-import { CallSummaries } from './ai/summary'
+import { CallSummaries, notebookVersion } from './ai/summary'
 import { demoFunding } from './ai/budget'
 import { callContext, recall, voiceTask } from './ai/voice-context'
 import { Commands } from './commands'
 import { RealtimeCalls } from './voice'
+import { facts } from '../../libs/assistant/memory'
 import { sampleViewer } from '../../libs/assistant/standup'
 import { lockSpace, migrate, openDatabase } from '../../libs/database/store'
 import { history } from '../../libs/database/summaries'
@@ -32,15 +33,17 @@ const output = {
   summary: 'Review the release on Thursday. The client still needs to confirm.',
   continuity: 'Thursday is tentative.',
 }
-function response() {
+function response(updates: string[] = []) {
   return Response.json({
-    id: 'response',
+    id: randomUUID(),
     status: 'completed',
     usage: { input_tokens: 150, output_tokens: 120 },
     output: [
       {
         type: 'message',
-        content: [{ type: 'output_text', text: JSON.stringify(output) }],
+        content: [
+          { type: 'output_text', text: JSON.stringify({ ...output, updates }) },
+        ],
       },
     ],
   })
@@ -66,9 +69,9 @@ test('voice summaries retain context, never raw speech, and respect deletion whi
     return response()
   })
   const id = randomUUID()
-  await writer.begin(allocation, v.role, id, turns, [])
+  await writer.begin(allocation, v, id, turns, [], undefined)
   await writer.close()
-  await writer.begin(allocation, v.role, id, turns, [])
+  await writer.begin(allocation, v, id, turns, [], undefined)
   assert.equal(count, 1)
   const read = {
     type: 'readConversation' as const,
@@ -120,7 +123,7 @@ test('voice summaries retain context, never raw speech, and respect deletion whi
     )
   })
   const second = randomUUID()
-  await writer.begin(allocation, v.role, second, turns, [])
+  await writer.begin(allocation, v, second, turns, [], undefined)
   assert.equal(
     (await db.tx((q) => history(q, 'a', 'maya')))[0].status,
     'summarizing',
@@ -138,6 +141,108 @@ test('voice summaries retain context, never raw speech, and respect deletion whi
     q('SELECT count(*) FROM spending WHERE reserved>0'),
   )
   assert.equal(Number(unsettled.count), 0)
+})
+
+test('spoken no-memory requests veto the recap before admission, including across interruptions', async (t) => {
+  const db = await openDatabase('memory://')
+  t.after(() => db.close())
+  await migrate(db, 'TEST')
+  const commands = new Commands(db)
+  await commands.execute('a', v)
+  const transport = t.mock.fn(async () => response([facts.blocked]))
+  const writer = new CallSummaries(db, config, transport)
+  const work = { ...turns[1], text: 'I am blocked.' }
+  for (const veto of [
+    [{ ...work, seq: 2, text: 'Do not save this.' }],
+    [{ ...work, seq: 2, interrupted: true, text: 'Не зберігай це.' }],
+    [
+      { ...work, seq: 3, text: 'remember this.' },
+      { ...work, seq: 2, text: 'Never…' },
+    ],
+  ]) {
+    await writer.begin(
+      allocation,
+      v,
+      randomUUID(),
+      [work, ...veto],
+      [{ name: 'task', outcome: { accepted: true } }],
+      notebookVersion([]),
+    )
+  }
+  await writer.close()
+  assert.equal(transport.mock.callCount(), 0)
+  await db.tx(async (q) => {
+    assert.deepEqual(await history(q, 'a', v.role), [])
+    assert.deepEqual(await q('SELECT id FROM spending'), [])
+  })
+})
+
+test('automatic voice updates require access, uninterrupted evidence and an unchanged notebook', async (t) => {
+  const db = await openDatabase('memory://')
+  t.after(() => db.close())
+  await migrate(db, 'TEST')
+  const commands = new Commands(db)
+  await commands.execute('a', v)
+  const notebook = () =>
+    db.tx(
+      async (q) => (await lockSpace(q, 'a', 'TEST', Date.now())).notes[v.role],
+    )
+  const version = notebookVersion(await notebook())
+  const work = { ...turns[1], text: 'I am blocked.' }
+  const writer = new CallSummaries(db, config, async () =>
+    response([facts.blocked]),
+  )
+  const input = [
+    { viewer: { ...v, issues: [] } },
+    { veto: { ...work, seq: 2, text: 'Keep this between us.' } },
+    { veto: { ...work, seq: 2, interrupted: true, text: 'Do not share.' } },
+    { veto: { ...work, seq: 2, interrupted: true, text: '' } },
+    { note: true },
+    { revoked: true },
+  ]
+  for (const row of input) {
+    const id = randomUUID()
+    await writer.begin(
+      allocation,
+      row.viewer ?? v,
+      id,
+      row.veto ? [work, row.veto] : [work],
+      row.note ? [{ name: 'note', outcome: { saved: true } }] : [],
+      row.revoked ? undefined : version,
+    )
+    await writer.close()
+    assert.equal(
+      (await db.tx((q) => history(q, 'a', v.role))).find((h) => h.id === id)
+        ?.status,
+      'ready',
+    )
+    assert.equal(notebookVersion(await notebook()), version)
+  }
+  // With no veto only the evidence-backed update may leave the private call.
+  const approved = randomUUID()
+  await writer.begin(allocation, v, approved, [work], [], version)
+  await writer.close()
+  const notes = await notebook()
+  assert.equal(notes[0].id, approved)
+  assert.equal(notes[0].automatic, true)
+  assert.deepEqual(notes[0].preview, [facts.blocked])
+  // The owner withdrew a grant mid-call. An older provider answer cannot reopen it.
+  await commands.execute('a', v, {
+    type: 'withdraw',
+    id: approved,
+    requestId: randomUUID(),
+  })
+  const withdrawn = await notebook()
+  await writer.begin(
+    allocation,
+    v,
+    randomUUID(),
+    [work],
+    [],
+    notebookVersion(notes),
+  )
+  await writer.close()
+  assert.deepEqual(await notebook(), withdrawn)
 })
 
 test('task receipts survive a call and status reads never start work or reveal another owner', async (t) => {

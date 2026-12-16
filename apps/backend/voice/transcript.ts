@@ -57,6 +57,10 @@ export class CallTranscript {
     private readonly limit: (allowed: boolean | 'low') => void,
   ) {}
 
+  get awaitingInput() {
+    return this.inputs.size > 0
+  }
+
   observe(event: ProviderEvent) {
     if (this.closed) return
     const input = event.item_id

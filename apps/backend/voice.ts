@@ -102,7 +102,16 @@ export class RealtimeCalls {
       finish: () => void this.finish(id, call),
       closed: () => this.stopped || !!call.closing,
       onUsage: (...args) => this.options.onUsage(...args),
-      onTool: (...args) => this.options.onTool(...args),
+      onTool: async (...args) => {
+        // A previous turn cannot authorize writing a note about speech that
+        // has not been transcribed yet. It may contain a privacy correction.
+        if (args[1] === 'note' && call.transcript?.awaitingInput)
+          return {
+            saved: false,
+            error: 'Still confirming the caller’s request.',
+          }
+        return this.options.onTool(...args)
+      },
     })
     const call: Call = { owner, connection, turns }
     if (this.options.onTranscript) {

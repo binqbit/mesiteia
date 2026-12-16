@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
 import { test } from 'node:test'
 import { sampleViewer } from '../../libs/assistant/standup'
+import { facts } from '../../libs/assistant/memory'
 import { migrate, openDatabase } from '../../libs/database/store'
 import { runNextTask } from '../../libs/jobs/task-worker'
 import { demoFunding } from './ai/budget'
@@ -29,6 +30,108 @@ function receipt(id: string, text: string, web = false) {
     ],
   })
 }
+
+test('voice note tools respect privacy corrections and a deleted note never returns as a shared update', async (t) => {
+  const db = await openDatabase('memory://')
+  await migrate(db, 'TEST')
+  const viewer = sampleViewer('maya', 'TEST')
+  const summary = t.mock.method(globalThis, 'fetch', async () =>
+    receipt(
+      'recap',
+      JSON.stringify({
+        title: 'Planning',
+        summary: 'Discussed an obstacle.',
+        continuity: 'Check progress.',
+        updates: [facts.blocked],
+      }),
+    ),
+  )
+  const commands = new Commands(
+    db,
+    demoFunding({
+      OPENAI_API_KEY: 'mock',
+      OPENAI_PERSON_USD: '6',
+      OPENAI_DAILY_USD: '6',
+      OPENAI_FUND_USD: '6',
+    }),
+  )
+  t.after(async () => {
+    await commands.close()
+    await db.close()
+  })
+  const transport = RealtimeConnection.prototype
+  const open = t.mock.method(
+    transport,
+    'open',
+    async (..._args: Parameters<typeof transport.open>) => sdp,
+  )
+  const sent = t.mock.method(transport, 'send', (_event: object) => {})
+  t.mock.method(transport, 'hangup', async () => true)
+  const notes = async () => (await commands.execute('demo', viewer)).state.notes
+  const initial = await notes()
+  for (const scenario of ['declined', 'delayed', 'deleted']) {
+    const { call } = await commands.execute('demo', viewer, {
+      type: 'call',
+      requestId: randomUUID(),
+      sdp,
+    })
+    assert.ok(call)
+    const { onEvent } = open.mock.calls.at(-1)!.arguments[4]
+    await onEvent({
+      type: 'input_audio_buffer.speech_started',
+      item_id: 'speech',
+    })
+    await onEvent({ type: 'input_audio_buffer.committed', item_id: 'speech' })
+    const transcript = () =>
+      onEvent({
+        type: 'conversation.item.input_audio_transcription.completed',
+        item_id: 'speech',
+        transcript:
+          scenario === 'deleted'
+            ? 'Remember this. I am blocked.'
+            : 'I am blocked. Do not save this.',
+        usage: { type: 'tokens', ...usage },
+      })
+    if (scenario !== 'delayed') await transcript()
+    await onEvent({ type: 'response.created', response: { id: 'request' } })
+    await onEvent({
+      type: 'response.done',
+      response: {
+        id: 'request',
+        status: 'completed',
+        usage,
+        output: [
+          {
+            type: 'function_call',
+            name: 'note',
+            call_id: scenario,
+            status: 'completed',
+            arguments: JSON.stringify({ text: 'I am blocked.' }),
+          },
+        ],
+      },
+    })
+    if (scenario === 'delayed') {
+      assert.match(JSON.stringify(sent.mock.calls), /Still confirming/)
+      await transcript()
+    }
+    if (scenario === 'deleted') {
+      const saved = await notes()
+      assert.equal(saved.length, initial.length + 1)
+      assert.equal(saved[0].sharedUntil, undefined)
+      await commands.execute('demo', viewer, {
+        type: 'forget',
+        id: saved[0].id,
+        requestId: randomUUID(),
+      })
+    }
+    assert.deepEqual(await notes(), initial)
+    await commands.endCall('demo', viewer, call.id)
+  }
+  await commands.close()
+  assert.equal(summary.mock.callCount(), 1)
+  assert.deepEqual(await notes(), initial)
+})
 
 test('a spoken public lookup reaches the worker and returns to the same call at a pause', async (t) => {
   const db = await openDatabase('memory://')

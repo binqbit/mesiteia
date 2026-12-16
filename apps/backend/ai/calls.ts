@@ -1,11 +1,17 @@
 import { personalContext } from '../../../libs/assistant/context'
+import { allowsMemory } from '../../../libs/assistant/conversation'
 import { contact } from '../../../libs/assistant/colleagues'
 import { colleagueRequest } from '../../../libs/common/colleagues'
 import { view } from '../../../libs/assistant/workspace'
 import { CallControls } from './controls'
-import { CallSummaries } from './summary'
+import {
+  CallSummaries,
+  callerText,
+  notebookVersion,
+  type CallReceipt,
+} from './summary'
 import { callContext, recall, taskSnapshot, voiceTask } from './voice-context'
-import type { Viewer } from '../../../libs/assistant/standup'
+import { authorized, type Viewer } from '../../../libs/assistant/standup'
 import { Refusal, save } from '../../../libs/assistant/workspace'
 import {
   claim,
@@ -34,9 +40,10 @@ interface Active {
   allocation: Allocation
   viewer: Viewer
   day: number
+  initialNotebook?: string
   teamContext?: boolean
   turns: VoiceTranscript[]
-  receipts: object[]
+  receipts: CallReceipt[]
   timer?: NodeJS.Timeout
   snapshot?: string
   requested: Map<string, number>
@@ -89,12 +96,13 @@ export class Calls {
           if (confirmed) await this.db.tx((q) => settle(q, current.allocation))
           await this.summaries.begin(
             current.allocation,
-            current.viewer.role,
+            current.viewer,
             id,
             current.teamContext
               ? current.turns.filter((t) => t.role === 'user')
               : current.turns,
             current.receipts,
+            current.initialNotebook,
           )
         } finally {
           // Reset can now delete the pending summary. A late result only
@@ -171,6 +179,16 @@ export class Calls {
           return data
         }
         if (name !== 'note' || !args.text?.trim()) return { saved: false }
+        const text = callerText(context.turns)
+        if (
+          !text ||
+          context.turns.some((t) => t.role === 'user' && t.interrupted) ||
+          !allowsMemory({ type: 'message', source: 'voice', text })
+        )
+          return {
+            saved: false,
+            error: 'No confirmed permission to save this note.',
+          }
         if (await claim(q, space, 'tool/' + operation, at + 86400000)) {
           save(s, viewer, at, args.text.trim(), 'voice')
           await persist(q, space, s)
@@ -256,14 +274,11 @@ export class Calls {
     this.active.set(owner, active)
     let opening = false
     try {
-      const initial = await this.db.tx(async (q) =>
-        callContext(
-          q,
-          allocation.space,
-          v,
-          await lockSpace(q, allocation.space, v.mode, Date.now()),
-        ),
-      )
+      const initial = await this.db.tx(async (q) => {
+        const s = await lockSpace(q, allocation.space, v.mode, Date.now())
+        active.initialNotebook = notebookVersion(s.notes[v.role])
+        return callContext(q, allocation.space, v, s)
+      })
       active.teamContext = initial.teamContext
       active.privateExcerpts = initial.privateExcerpts
       active.snapshot = JSON.stringify({ tasks: taskSnapshot(initial.tasks) })
@@ -288,7 +303,10 @@ export class Calls {
     )
   }
   async end(space: string, v: Viewer, id: string) {
-    await this.client.end(identity(space, v), id)
+    const owner = identity(space, v)
+    const context = this.active.get(owner)
+    if (context?.id === id && !authorized(v)) delete context.initialNotebook
+    await this.client.end(owner, id)
   }
   async close() {
     await this.client.close()

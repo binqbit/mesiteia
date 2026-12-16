@@ -1,3 +1,5 @@
+import { createHash } from 'node:crypto'
+import { allowsMemory } from '../../../libs/assistant/conversation'
 import {
   disclosureInstructions,
   updatesSchema,
@@ -5,11 +7,15 @@ import {
   grantAutomatic,
 } from '../../../libs/assistant/disclosure'
 import { createNote, restricted } from '../../../libs/assistant/memory'
-import type { Space } from '../../../libs/assistant/standup'
+import {
+  authorized,
+  type Space,
+  type Viewer,
+} from '../../../libs/assistant/standup'
 import { persist } from '../../../libs/database/store'
 import { z } from 'zod'
 import type { Database } from '../../../libs/database/store'
-import type { Role } from '../../../libs/common/contract'
+import type { Note, Role } from '../../../libs/common/contract'
 import {
   requestWorkerResponse,
   WorkerRefusal,
@@ -38,6 +44,7 @@ The last explicit correction wins. Skip irrelevant filler. Never invent a missin
 The continuity field is a compact reminder of the latest agreements, outstanding items and useful
 communication preferences for a future conversation. Do not carry forward a withdrawn fact.
 Do not reproduce teammate replies, shared summaries or time-limited recommendations. Preserve the owner's own decisions.
+The caller can veto sharing at any point, including during an interrupted turn. Keep the recap private in that case.
 ${disclosureInstructions}`
 
 const recap = z.strictObject({
@@ -47,7 +54,28 @@ const recap = z.strictObject({
   continuity: z.string().trim().min(1).max(600),
 })
 
-function summaryRequest(turns: VoiceTranscript[], receipts: object[]) {
+export type CallReceipt = {
+  name: 'task' | 'note'
+  action?: string
+  outcome: unknown
+}
+
+export function notebookVersion(notes: Note[]) {
+  return createHash('sha256').update(JSON.stringify(notes)).digest('hex')
+}
+
+// Transcripts arrive out of order. A veto can span two speech segments or
+// interrupt an earlier request. Never treat a partial utterance as approval.
+export function callerText(turns: VoiceTranscript[]) {
+  return turns
+    .filter((turn) => turn.role === 'user')
+    .sort((a, b) => a.seq - b.seq)
+    .map((turn) => turn.text.trim().replace(/[.!?,…]+$/u, ''))
+    .filter(Boolean)
+    .join(' ')
+}
+
+function summaryRequest(turns: VoiceTranscript[], receipts: CallReceipt[]) {
   const body = JSON.stringify({
     model: 'gpt-5.4-mini',
     store: false,
@@ -56,7 +84,7 @@ function summaryRequest(turns: VoiceTranscript[], receipts: object[]) {
     reasoning: { effort: 'none' },
     instructions,
     input: JSON.stringify({
-      turns: turns.sort((a, b) => a.seq - b.seq),
+      turns: turns.slice().sort((a, b) => a.seq - b.seq),
       receipts,
     }),
     text: {
@@ -93,13 +121,16 @@ export class CallSummaries {
 
   async begin(
     allocation: Allocation,
-    role: Role,
+    viewer: Viewer,
     id: string,
     turns: VoiceTranscript[],
-    receipts: object[],
+    receipts: CallReceipt[],
+    initialNotebook: string | undefined,
   ) {
-    if (!turns.some((t) => t.role === 'user' && t.text) && !receipts.length)
-      return
+    const { role } = viewer
+    const text = callerText(turns)
+    if (!text && !receipts.length) return
+    if (!allowsMemory({ type: 'message', source: 'voice', text })) return
     const { body, hold } = summaryRequest(turns, receipts)
     const charge = { ...allocation, id: 'summary/' + id }
     const started = await this.db.tx(async (q) => {
@@ -121,13 +152,18 @@ export class CallSummaries {
       return true
     })
     if (!started) return
-    const spoken = turns
-      .filter((t) => t.role === 'user' && !t.interrupted)
-      .map((t) => t.text)
-    const allowed = spoken.some(restricted)
-      ? []
-      : spoken.flatMap((text) => releaseCandidates(role, text))
-    const work = this.finish(charge, id, body, role, allowed)
+    const spoken = turns.filter((t) => t.role === 'user')
+    // An explicit note has its own controls. Never re-create a second,
+    // automatically shared note after the owner edited or removed it.
+    const allowed =
+      authorized(viewer) &&
+      initialNotebook &&
+      !receipts.some((r) => r.name === 'note') &&
+      !restricted(text) &&
+      !spoken.some((t) => t.interrupted || restricted(t.text))
+        ? spoken.flatMap((turn) => releaseCandidates(role, turn.text))
+        : []
+    const work = this.finish(charge, id, body, role, allowed, initialNotebook)
       .catch(() => console.error('The call summary could not be saved.'))
       .finally(() => this.pending.delete(work))
     this.pending.add(work)
@@ -139,6 +175,7 @@ export class CallSummaries {
     body: string,
     role: Role,
     allowed: string[],
+    initialNotebook: string | undefined,
   ) {
     const result = await requestWorkerResponse(
       this.config.key,
@@ -177,9 +214,7 @@ export class CallSummaries {
               saved &&
               updates.length &&
               notes.length < 500 &&
-              !notes.some(
-                (n) => Date.parse(n.updatedAt) > Number(saved.created),
-              )
+              notebookVersion(notes) === initialNotebook
             ) {
               const at = Number(saved.created)
               const note = createNote(updates.join(' '), role, at, 'voice')
