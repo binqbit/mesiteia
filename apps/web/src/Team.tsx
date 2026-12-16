@@ -4,7 +4,6 @@ import {
   ArrowLeftRight,
   CalendarClock,
   Check,
-  ExternalLink,
   Link2,
   LoaderCircle,
   LockKeyhole,
@@ -12,30 +11,11 @@ import {
   UsersRound,
 } from 'lucide-react'
 import { Avatar, dateLabel, firstName, roster, teammates, type ScreenProps } from './ui'
-import type { Action, Issue, State } from '../../../libs/common/contract'
+import type { Action, State } from '../../../libs/common/contract'
 import { AgentMessages } from './AgentMessages'
 import { Meeting, TalkingPoints } from './Meeting'
+import { JiraLink, WorkItem } from './JiraWork'
 import './coordination.css'
-
-function WorkItem({ issue }: { issue: Issue }) {
-  const { key, summary, status, url } = issue
-  return (
-    <div className="issue">
-      <span className="task-key">
-        {url?.startsWith('https://') ? (
-          <a href={url} target="_blank" rel="noreferrer">
-            {key}
-            <ExternalLink />
-          </a>
-        ) : (
-          key
-        )}
-      </span>
-      <strong>{summary}</strong>
-      <span className="tag">{status}</span>
-    </div>
-  )
-}
 
 const checks: Record<State['check'], string> = {
   pending: 'Test pending',
@@ -58,6 +38,8 @@ export function Jira({
 }: ScreenProps & { refresh: () => Promise<void> }) {
   const [loading, setLoading] = useState(false)
   const local = state.mode !== 'LIVE'
+  const search = state.issues.find((issue) => issue.kind === 'search')
+  const adapter = state.issues.find((issue) => issue.kind === 'adapter')
   return (
     <div className="scroll">
       <section className="content">
@@ -92,10 +74,20 @@ export function Jira({
             <Link2 />
             {state.project} · {local ? 'Simulated Jira' : 'Jira Cloud'}
           </div>
-          {state.issues.length ? (
+          {local ? (
             state.issues.map((issue) => <WorkItem key={issue.key} issue={issue} />)
-          ) : (
-            <p>Work unavailable. Check project access and Mesiteia settings.</p>
+          ) : search && adapter ? (
+            <>
+              <JiraLink search={search} adapter={adapter} role={state.role} />
+              {state.issues
+                .filter((issue) => issue !== search && issue !== adapter)
+                .map((issue) => (
+                  <WorkItem key={issue.key} issue={issue} />
+                ))}
+            </>
+          ) : null}
+          {!state.issues.length && (
+            <p>Work unavailable. Check the link, assignments and both assignees’ Jira access.</p>
           )}
         </div>
         {local && (
@@ -145,9 +137,7 @@ function scheduleStatus(state: State, person: string) {
     return 'Next meeting · ' + dateLabel(state.nextRun, true, state.timeZone) + '.'
   if (roster(state).length > 2) {
     if (!state.scheduled) return 'Off. Turn this on to join the team.'
-    return state.partnerScheduled
-      ? 'On for the whole team.'
-      : 'On. Waiting for teammates to join.'
+    return state.partnerScheduled ? 'On for the whole team.' : 'On. Waiting for teammates to join.'
   }
   if (state.scheduled) {
     return state.partnerScheduled ? 'On for both of you.' : 'Waiting for ' + person + ' to join.'
@@ -314,9 +304,7 @@ export function Standups({
                     </ul>
                     {plan.decision === 'proposed' && (
                       <>
-                        <small>
-                          This choice applies only to your plan. Jira stays unchanged.
-                        </small>
+                        <small>This choice applies only to your plan. Jira stays unchanged.</small>
                         <footer>
                           <button
                             className="plain"

@@ -1,3 +1,9 @@
+import type {
+  JiraChoice,
+  JiraPair,
+  JiraPicker,
+  JiraSelection,
+} from '../../../libs/common/jira-picker'
 import { isVoiceControl, type VoiceControl } from '../../../libs/common/voice'
 import {
   demoWorkspaces,
@@ -9,18 +15,20 @@ import type { Action, Result, Role } from '../../../libs/common/contract'
 export class AccessError extends Error {}
 export class SessionEnded extends AccessError {}
 export const hosted = import.meta.env.VITE_FORGE === 'true'
-export type RequestScope = { workspace: DemoWorkspace | null; role?: Role }
+export type RequestScope = {
+  workspace: DemoWorkspace | null
+  role?: Role
+  selection?: JiraSelection
+}
 
-const accessMessage = 'Check Jira project access and Mesiteia settings, then try again.'
+const accessMessage =
+  'Could not open this handoff. Check Jira permissions and the Mesiteia connection, then try again.'
 type Command = Action & { requestId: string }
 type ErrorResponse = { message: string }
 
 function isErrorResponse(value: unknown): value is ErrorResponse {
   return (
-    !!value &&
-    typeof value === 'object' &&
-    'message' in value &&
-    typeof value.message === 'string'
+    !!value && typeof value === 'object' && 'message' in value && typeof value.message === 'string'
   )
 }
 
@@ -65,15 +73,56 @@ export async function session(change?: DemoWorkspace | null): Promise<DemoSessio
   throw new AccessError('Unable to verify your demo session.')
 }
 
-async function forge(body?: Command): Promise<unknown> {
+function isChoice(issue: JiraChoice) {
+  return (
+    !!issue && [issue.key, issue.summary, issue.status].every((field) => typeof field === 'string')
+  )
+}
+
+function isPair(pair: JiraPair) {
+  return (
+    !!pair &&
+    isChoice(pair.search) &&
+    isChoice(pair.adapter) &&
+    (pair.role === 'maya' || pair.role === 'sam') &&
+    typeof pair.ticket === 'string' &&
+    !!pair.ticket &&
+    (pair.solo === undefined || pair.solo === true)
+  )
+}
+
+export async function jiraWork(): Promise<JiraPicker> {
   try {
     const { invoke } = await import('@forge/bridge')
-    return await invoke<Result | ErrorResponse>(
-      'api',
-      body
-        ? { method: 'POST', path: '/api/action', body }
-        : { method: 'GET', path: '/api/state' },
+    const work = await invoke<JiraPicker>('jiraWork', {})
+    if (!work || !('mode' in work)) return { mode: 'unavailable' }
+    if (work.mode === 'fixed') return work
+    if (
+      work.mode === 'select' &&
+      typeof work.more === 'boolean' &&
+      Array.isArray(work.issues) &&
+      work.issues.every(isChoice) &&
+      Array.isArray(work.pairs) &&
+      work.pairs.every(isPair)
     )
+      return work
+    return { mode: 'unavailable' }
+  } catch {
+    return { mode: 'unavailable' }
+  }
+}
+
+type Operation =
+  | { method: 'GET'; path: '/api/state' }
+  | { method: 'POST'; path: '/api/action'; body: Command }
+  | { method: 'POST'; path: '/api/call-controls'; body: { id: string; after: number } }
+
+// Keep the handoff with each request. In particular, a late end-call action
+// must still target the workspace in which the call began.
+async function forge(operation: Operation, selection?: JiraSelection): Promise<unknown> {
+  try {
+    const { invoke } = await import('@forge/bridge')
+    return await invoke<unknown>('api', selection ? { ...operation, selection } : operation)
   } catch {
     // Bridge diagnostics may contain information unsuitable for display.
     throw new AccessError(accessMessage)
@@ -126,7 +175,12 @@ export async function request(
 ): Promise<Result> {
   const body = action && { ...action, requestId }
   const result = hosted
-    ? await forge(body)
+    ? await forge(
+        body
+          ? { method: 'POST', path: '/api/action', body }
+          : { method: 'GET', path: '/api/state' },
+        scope.selection,
+      )
     : await local(body ? '/api/action' : '/api/state', body ? 'POST' : 'GET', body, scope)
   if (isErrorResponse(result)) throw new Error(result.message)
   if (
@@ -160,7 +214,7 @@ export async function readControls(
   const path = '/api/call-controls'
   const body = { id, after }
   const result = hosted
-    ? await (await import('@forge/bridge')).invoke<unknown>('api', { method: 'POST', path, body })
+    ? await forge({ method: 'POST', path, body }, scope.selection)
     : await local(path, 'POST', body, scope)
   if (
     !result ||

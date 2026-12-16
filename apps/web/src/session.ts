@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { DemoWorkspace } from '../../../libs/common/workspaces'
-import { describeError, hosted, session } from './api'
+import { describeError, hosted, session, type RequestScope } from './api'
 
-export type WorkspaceAccess = {
-  workspace: DemoWorkspace | null
+export type WorkspaceAccess = Pick<RequestScope, 'workspace' | 'selection'> & {
+  chooseJira?: () => void
+  solo?: boolean
   change: (workspace: DemoWorkspace | null) => Promise<void>
 }
 

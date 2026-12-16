@@ -14,8 +14,7 @@ import {
   UsersRound,
   X,
 } from 'lucide-react'
-import { readControls, request } from './api'
-import type { DemoWorkspace } from '../../../libs/common/workspaces'
+import { readControls, request, type RequestScope } from './api'
 import { localReply } from '../../../libs/common/reply-language'
 import type { LanguageState } from '../../../libs/common/language'
 import type { Action } from '../../../libs/common/contract'
@@ -37,7 +36,7 @@ type Turn = {
 }
 export type CallMode = 'realtime' | 'device' | null
 type AssistantProps = ScreenProps & {
-  workspace: DemoWorkspace | null
+  scope: RequestScope
   cleared: number
   visible: boolean
   onCallChange: (mode: CallMode) => void
@@ -103,7 +102,7 @@ function AttachmentDialog({
 }
 
 export function Assistant({
-  workspace,
+  scope,
   cleared,
   visible,
   onCallChange,
@@ -199,15 +198,16 @@ export function Assistant({
     language,
     chatUsesOpenAI: state.openai,
     onTurn: (question) => send(question, 'voice'),
-    controls: (id, after) => readControls({ workspace, role: state.role }, id, after),
+    controls: (id, after) => readControls(scope, id, after),
     open: state.realtime
       ? async (sdp) => {
           setNegotiating(true)
           try {
-            const response = await request(
-              { workspace, role: state.role },
-              { type: 'call', sdp, language: language?.tentative ? undefined : language?.language },
-            )
+            const response = await request(scope, {
+              type: 'call',
+              sdp,
+              language: language?.tentative ? undefined : language?.language,
+            })
             if (!response.call) throw new Error('No call was created')
             return response.call
           } finally {
@@ -219,7 +219,7 @@ export function Assistant({
       ? async (id) => {
           setClosing(true)
           try {
-            const response = await request({ workspace, role: state.role }, { type: 'end', id })
+            const response = await request(scope, { type: 'end', id })
             // A late hangup must not replace the language of a newer chat turn.
             if (response.language)
               setLanguage((current) => (current === language ? response.language : current))

@@ -1,0 +1,343 @@
+import { test, expect, type Page } from '@playwright/test'
+import { mockPeer } from '../tests/peer'
+import { resolve } from 'node:path'
+import type { State } from '../../../libs/common/contract'
+import type { JiraPair, JiraPicker, JiraSelection } from '../../../libs/common/jira-picker'
+
+const search = { key: 'APP-1', summary: 'Search API', status: 'In Progress' }
+const adapter = { key: 'APP-2', summary: 'Search adapter', status: 'In Progress' }
+const backup = { key: 'APP-3', summary: 'Keyboard shortcuts', status: 'Open' }
+const other = { key: 'DOC-4', summary: 'Draft article', status: 'Open' }
+const pair: JiraPair = { search, adapter, role: 'sam', ticket: 'opaque-integrator-ticket' }
+const choices: JiraPicker = {
+  mode: 'select',
+  issues: [adapter, backup, other],
+  pairs: [pair],
+  more: false,
+}
+const state: State = {
+  mode: 'LIVE',
+  role: 'sam',
+  names: { sam: 'Dana', maya: 'Alex' },
+  project: 'APP',
+  issues: [
+    { ...search, kind: 'search' },
+    { ...adapter, kind: 'adapter' },
+  ],
+  notes: [],
+  standups: [],
+  check: 'pending',
+  scheduled: false,
+  partnerScheduled: false,
+  openai: false,
+  realtime: false,
+}
+
+type Command = {
+  method: string
+  path: string
+  body?: { type?: string; text?: string; requestId?: string }
+  selection?: JiraSelection
+}
+
+// Load the actual Forge build and @forge/bridge. Replace only the host and
+// remote responses. No requests can reach Jira, a local API or a paid service.
+async function frame(
+  page: Page,
+  discover: () => unknown,
+  reply: (command: Command) => unknown = () => ({ state }),
+) {
+  const root = resolve(process.env.FORGE_UI_DIRECTORY ?? '../forge/dist')
+  const commands: Command[] = []
+  const unexpected: string[] = []
+  page.on('pageerror', (error) => unexpected.push(error.message))
+  await page.route('**/*', (route) => {
+    const { origin, pathname } = new URL(route.request().url())
+    const file = pathname.slice(1) || 'index.html'
+    if (
+      origin !== 'https://forge-ui.invalid' ||
+      !/^(?:assets\/)?[a-zA-Z0-9_.-]+\.(?:js|css|html|woff2|svg)$/.test(file)
+    ) {
+      unexpected.push(pathname)
+      return route.abort()
+    }
+    return route.fulfill({ path: resolve(root, file) })
+  })
+  await page.exposeFunction(
+    'fixtureBridge',
+    (method: string, { functionKey, payload }: { functionKey: string; payload: Command }) => {
+      if (method === 'invoke' && functionKey === 'jiraWork' && Object.keys(payload).length === 0)
+        return discover()
+      if (method === 'invoke' && functionKey === 'api') {
+        commands.push(payload)
+        return reply(payload)
+      }
+      unexpected.push(method + ' ' + functionKey)
+      throw Error('Unexpected bridge command')
+    },
+  )
+  await page.addInitScript(() => {
+    Object.assign(window, { __bridge: { callBridge: Reflect.get(window, 'fixtureBridge') } })
+  })
+  await page.goto('/')
+  return { commands, unexpected }
+}
+
+function button(page: Page, name: string) {
+  return page.getByRole('button', { name, exact: true })
+}
+
+test('only the chosen ticket and optional same-project task reach the workspace', async ({
+  page,
+}, info) => {
+  const { commands, unexpected } = await frame(
+    page,
+    () => choices,
+    () => ({ state, reply: 'I saved a note.' }),
+  )
+  const card = page.getByRole('article', { name: 'APP-1 blocks APP-2' })
+  await expect(card).toContainText('Your adapter task')
+  await expect(card).toContainText('Search API')
+  await expect(card.getByText('In Progress')).toHaveCount(2)
+  await expect(page.getByText(/Open tasks assigned to you/)).toBeVisible()
+  const select = page.getByLabel('Backup task (optional)')
+  await expect(select).toHaveValue('')
+  await expect(select.locator('option')).toHaveCount(2)
+  await expect(select.locator('option').last()).toContainText(backup.key)
+  await select.selectOption(backup.key)
+  expect(commands).toEqual([])
+  await page.screenshot({ path: info.outputPath('jira-picker.png'), fullPage: true })
+  await button(page, 'Open assistant').click()
+  await expect(page.getByRole('heading', { name: 'Hello, Dana.' })).toBeVisible()
+  await expect(page.getByText('Demo mode')).toHaveCount(0)
+  await expect(page.getByRole('button', { name: /Switch to/ })).toHaveCount(0)
+  await page
+    .getByLabel('Message your assistant')
+    .fill('Remember the adapter can use sample responses.')
+  await button(page, 'Send message').click()
+  await expect(page.getByRole('log')).toContainText('I saved a note.')
+  await button(page, 'Jira work').click()
+  await expect(page.getByText('blocks')).toBeVisible()
+  await expect(page.getByText('Search API')).toBeVisible()
+  await expect(page.getByRole('group', { name: 'Simulated staging result' })).toHaveCount(0)
+  expect(commands[0]).toEqual({
+    method: 'GET',
+    path: '/api/state',
+    selection: { ticket: pair.ticket, shortcut: backup.key },
+  })
+  expect(commands[1]).toMatchObject({
+    method: 'POST',
+    path: '/api/action',
+    body: { type: 'message', requestId: expect.any(String) },
+  })
+  expect(
+    commands.every(
+      (c) => c.selection?.ticket === pair.ticket && c.selection.shortcut === backup.key,
+    ),
+  ).toBe(true)
+  expect(
+    await page.evaluate(() => JSON.stringify([sessionStorage, localStorage, location.href])),
+  ).not.toContain(pair.ticket)
+  await button(page, 'Change Jira work').click()
+  await button(page, 'Choose another handoff').click()
+  await expect(select).toHaveValue('')
+  await button(page, 'Open assistant').click()
+  await expect(page.getByRole('heading', { name: 'Hello, Dana.' })).toBeVisible()
+  expect(commands.at(-1)?.selection).toEqual({ ticket: pair.ticket })
+  await expect(page.getByRole('log')).toHaveCount(0)
+  await page.reload()
+  await expect(card).toBeVisible()
+  expect(unexpected).toEqual([])
+})
+
+test('a narrow dark picker keeps solo roles separate for the signed-in assignee', async ({
+  page,
+}, info) => {
+  await page.emulateMedia({ colorScheme: 'dark' })
+  await page.setViewportSize({ width: 320, height: 640 })
+  const { commands, unexpected } = await frame(
+    page,
+    () => ({
+      ...choices,
+      issues: [adapter, search, backup],
+      pairs: [
+        { ...pair, role: 'maya', ticket: 'own-api', solo: true },
+        { ...pair, ticket: 'own-adapter', solo: true },
+      ],
+    }),
+    (c) => ({ state: { ...state, role: c.selection?.ticket === 'own-api' ? 'maya' : 'sam' } }),
+  )
+  const cards = page.getByRole('article')
+  await expect(cards).toHaveCount(2)
+  await expect(cards.first()).toContainText('Solo rehearsal · API owner')
+  await expect(cards.last()).toContainText('Solo rehearsal · Adapter owner')
+  await expect(cards.first().getByRole('combobox')).toHaveCount(0)
+  expect(await page.evaluate(() => document.body.scrollWidth <= innerWidth)).toBe(true)
+  await page.screenshot({ path: info.outputPath('jira-solo-mobile.png'), fullPage: true })
+  await cards.first().getByRole('button', { name: 'Open assistant' }).click()
+  await expect(page.getByText('Jira Cloud · Solo rehearsal · API owner')).toBeVisible()
+  await button(page, 'Open navigation').click()
+  await button(page, 'Change Jira work').click()
+  await button(page, 'Choose another handoff').click()
+  await cards.last().getByRole('button', { name: 'Open assistant' }).click()
+  await expect(page.getByText('Jira Cloud · Solo rehearsal · Adapter owner')).toBeVisible()
+  expect(commands.map((c) => c.selection)).toEqual([
+    { ticket: 'own-api' },
+    { ticket: 'own-adapter' },
+  ])
+  expect(unexpected).toEqual([])
+})
+
+test('discovery fails closed, recovers and explains missing Jira work before contacting the API', async ({
+  page,
+}) => {
+  const outcomes = [
+    { mode: 'unavailable' },
+    { mode: 'select', issues: [], pairs: [{ ticket: 'invalid' }], more: false },
+    { mode: 'select', issues: [], pairs: [], more: false },
+    { ...choices, pairs: [], more: true },
+    choices,
+  ]
+  const { commands, unexpected } = await frame(page, () => outcomes.shift())
+  await expect(page.getByRole('alert')).toContainText('permissions')
+  await button(page, 'Try again').click()
+  await expect.poll(() => outcomes.length).toBe(3)
+  await expect(page.getByRole('alert')).toContainText('permissions')
+  await button(page, 'Try again').click()
+  await expect(page.getByRole('heading', { name: 'No open tasks found' })).toBeVisible()
+  await button(page, 'Refresh').click()
+  await expect(page.getByRole('heading', { name: 'No matching handoff yet' })).toBeVisible()
+  await expect(page.getByText(/20 most recently/)).toBeVisible()
+  await expect(page.getByText(adapter.summary)).toBeVisible()
+  await expect(button(page, 'Open assistant')).toHaveCount(0)
+  await button(page, 'Refresh').click()
+  await expect(button(page, 'Open assistant')).toBeVisible()
+  expect(commands).toEqual([])
+  expect(unexpected).toEqual([])
+})
+
+test('backend failure and a demo response never expose a demo workspace or bridge diagnostics', async ({
+  page,
+}) => {
+  let attempt = 0
+  const { unexpected } = await frame(
+    page,
+    () => choices,
+    () => {
+      if (++attempt === 1) throw Error('Private resolver details')
+      if (attempt === 2) return { state: { ...state, mode: 'DEMO' } }
+      return { state }
+    },
+  )
+  await button(page, 'Open assistant').click()
+  await expect(page.getByRole('status')).toContainText('Check Jira permissions')
+  await expect(page.getByText('Private resolver details')).toHaveCount(0)
+  await button(page, 'Try again').click()
+  await expect.poll(() => attempt).toBe(2)
+  await expect(page.getByText('Demo mode')).toHaveCount(0)
+  await button(page, 'Change Jira work').click()
+  await button(page, 'Open assistant').click()
+  await expect(page.getByRole('heading', { name: 'Hello, Dana.' })).toBeVisible()
+  expect(unexpected).toEqual([])
+})
+
+test('fixed bindings remain usable and a rejected microphone never opens a paid session', async ({
+  page,
+}) => {
+  await mockPeer(page, 'NotAllowedError')
+  const { commands, unexpected } = await frame(
+    page,
+    () => ({ mode: 'fixed' }),
+    () => ({ state: { ...state, realtime: true } }),
+  )
+  await expect(button(page, 'Change Jira work')).toHaveCount(0)
+  await button(page, 'Start a call').click()
+  await expect(page.getByText(/Allow microphone access/)).toBeVisible()
+  await button(page, 'Use chat').click()
+  await expect(page.getByLabel('Message your assistant')).toBeFocused()
+  expect(commands).toEqual([{ method: 'GET', path: '/api/state' }])
+  expect(unexpected).toEqual([])
+})
+
+test('a lost Jira permission removes linked details and prevents a standup', async ({ page }) => {
+  let permitted = true
+  const { unexpected } = await frame(
+    page,
+    () => choices,
+    () => ({
+      state: permitted
+        ? state
+        : {
+            ...state,
+            issues: [],
+            notice: 'Jira access is unavailable.',
+          },
+    }),
+  )
+  await button(page, 'Open assistant').click()
+  await button(page, 'Jira work').click()
+  await expect(page.getByText('Search API')).toBeVisible()
+  permitted = false
+  await button(page, 'Refresh').click()
+  await expect(page.getByText(/Work unavailable/)).toBeVisible()
+  await expect(page.getByText('Search API')).toHaveCount(0)
+  await button(page, 'Standup').click()
+  await expect(button(page, 'Run standup')).toBeDisabled()
+  await expect(button(page, 'Agent messages')).toHaveCount(0)
+  expect(unexpected).toEqual([])
+})
+
+test('retry after an uncertain write reuses the command identifier in the same handoff', async ({
+  page,
+}) => {
+  let calls = 0
+  const { commands, unexpected } = await frame(
+    page,
+    () => choices,
+    (command) => {
+      if (command.body?.type === 'message' && calls++ === 0)
+        return { message: 'Workspace unavailable. Check the latest state before trying again.' }
+      return { state, reply: 'I saved a note.' }
+    },
+  )
+  await button(page, 'Open assistant').click()
+  await page.getByLabel('Message your assistant').fill('Remember the response format is stable.')
+  await button(page, 'Send message').click()
+  await expect(page.getByRole('alert')).toContainText('Workspace unavailable')
+  await button(page, 'Send message').click()
+  await expect(page.getByRole('log')).toContainText('I saved a note.')
+  const writes = commands.filter((c) => c.body?.type === 'message')
+  expect(writes).toHaveLength(2)
+  expect(writes[0].body?.requestId).toBeTruthy()
+  expect(writes[1]).toEqual(writes[0])
+  expect(unexpected).toEqual([])
+})
+
+test('call setup, controls and hangup use the selected Jira handoff', async ({ page }) => {
+  await mockPeer(page)
+  const { commands, unexpected } = await frame(
+    page,
+    () => choices,
+    (c) => {
+      if (c.path === '/api/call-controls') return { controls: [] }
+      return {
+        state: { ...state, realtime: true },
+        ...(c.body?.type === 'call' && {
+          call: { id: 'chosen-call', sdp: 'mock-answer', seconds: 60, controls: true },
+        }),
+      }
+    },
+  )
+  await button(page, 'Open assistant').click()
+  await button(page, 'Start a call').click()
+  await page.waitForFunction(() => !!window.voiceFixture.ready)
+  await page.evaluate(() => window.voiceFixture.ready?.())
+  await expect(button(page, 'Change Jira work')).toBeDisabled()
+  await expect.poll(() => commands.some((c) => c.path === '/api/call-controls')).toBe(true)
+  await button(page, 'End call').click()
+  await expect.poll(() => commands.some((c) => c.body?.type === 'end')).toBe(true)
+  await expect(button(page, 'Change Jira work')).toBeEnabled()
+  expect(commands.every((c) => c.selection?.ticket === pair.ticket)).toBe(true)
+  expect(commands.find((c) => c.body?.type === 'end')?.body).toMatchObject({ id: 'chosen-call' })
+  expect(unexpected).toEqual([])
+})

@@ -3,6 +3,14 @@ import { Dialog } from './ui'
 export function Privacy({ close, demo }: { close: () => void; demo: boolean }) {
   return (
     <Dialog title="Privacy policy" close={close}>
+      {!demo && (
+        <p>
+          <strong>Jira Cloud.</strong> Mesiteia reads linked work with Jira permissions. The
+          Mesiteia service receives selected issue keys, titles, statuses and participant
+          identities. Each participant’s access can be checked when a teammate opens the handoff.
+          Mesiteia never writes to Jira.
+        </p>
+      )}
       {demo && (
         <p>
           <strong>Use fictional details.</strong> Anyone who can open this local demo can switch

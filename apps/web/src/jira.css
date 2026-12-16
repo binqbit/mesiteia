@@ -1,0 +1,53 @@
+.jira-entry {
+  width: min(90%, 880px);
+  padding-bottom: 48px;
+}
+.jira-entry main {
+  display: block;
+  overflow: visible;
+  margin-top: clamp(8px, 5vh, 70px);
+}
+.jira-entry h1 { margin: 16px 0 8px }
+.jira-entry main > p { color: var(--secondary); margin-bottom: 22px }
+.jira-entry main > .jira-disclosure { font-size: 13px; margin-top: 15px }
+.jira-entry .home-top .plain { display: flex }
+.jira-link {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: start;
+  gap: clamp(12px, 3vw, 36px);
+}
+.jira-link strong { display: block; margin: 7px 0 13px; font-size: 17px }
+.jira-direction {
+  color: var(--accent);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  font-size: 13px;
+  font-weight: 720;
+}
+.jira-direction svg { margin-top: 3px }
+.jira-link .tag, .issue .tag {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  text-transform: none;
+}
+.eyebrow + .jira-link {
+  border-top: 1px solid var(--line);
+  margin-top: 20px;
+  padding-top: 20px;
+}
+.jira-link + .issue { border-top: 1px solid var(--line); margin-top: 24px }
+.jira-pair > .tag { margin-bottom: 18px; color: var(--accent); text-transform: none }
+.jira-pair footer { align-items: end; border-top: 1px solid var(--line); padding-top: 18px; gap: 24px }
+.jira-pair label { flex: 1 1 260px; font-weight: 650; color: var(--secondary); font-size: 13px; min-width: 0 }
+.jira-pair select { display: block; margin-top: 5px; padding: 8px; width: 100%; height: 44px; border-radius: 12px; font-weight: 530; text-overflow: ellipsis }
+@media (max-width: 610px) {
+  .jira-link { grid-template-columns: minmax(0, 1fr) }
+  .jira-direction { flex-direction: row-reverse; justify-content: flex-end; gap: 6px }
+  .jira-direction svg { transform: rotate(90deg); margin: 0 }
+  .jira-pair footer { gap: 14px; margin-top: 16px }
+  .jira-pair .primary { width: 100% }
+  .jira-entry .home-top .plain { font-size: 13px }
+  .jira-entry .home-top .right { gap: 2px }
+}

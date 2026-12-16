@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { Action, State } from '../../../libs/common/contract'
-import type { DemoWorkspace } from '../../../libs/common/workspaces'
-import { AccessError, SessionEnded, describeError, request } from './api'
+import { AccessError, SessionEnded, describeError, request, type RequestScope } from './api'
 import type { Page, Run } from './ui'
 
 // A plan and the facts used to make it can expire between server reads.
@@ -9,8 +8,7 @@ function currentSnapshot(state: State, now: number): State {
   const linked = state.issues.length > 0
   const expired = state.notes.some((n) => n.sharedUntil && Date.parse(n.sharedUntil) <= now)
   const context = state.context
-  const briefingActive =
-    linked && context?.briefingUntil && Date.parse(context.briefingUntil) > now
+  const briefingActive = linked && context?.briefingUntil && Date.parse(context.briefingUntil) > now
   return {
     ...state,
     context:
@@ -54,19 +52,19 @@ async function intentKey(state: State, action: Action) {
 
 // Set the calendar on first entry for each person. Never overwrite it during
 // a later visit from another browser or while travelling.
-async function withCalendar(state: State, workspace: DemoWorkspace | null) {
+async function withCalendar(state: State, scope: RequestScope) {
   if (!state.context || state.timeZone) return state
   const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone
   if (!timeZone) return state
   try {
-    return (await request({ workspace, role: state.role }, { type: 'timeZone', timeZone })).state
+    return (await request({ ...scope, role: state.role }, { type: 'timeZone', timeZone })).state
   } catch (reason) {
     if (reason instanceof AccessError) throw reason
     return state
   }
 }
 
-export function useWorkspace(workspace: DemoWorkspace | null, onExpired: () => void) {
+export function useWorkspace({ workspace, selection }: RequestScope, onExpired: () => void) {
   const [state, setState] = useState<State>()
   const [page, setPage] = useState<Page>('assistant')
   const [busy, setBusy] = useState(false)
@@ -97,9 +95,9 @@ export function useWorkspace(workspace: DemoWorkspace | null, onExpired: () => v
     const version = ++sequence.current
     reading.current = true
     try {
-      const result = await request({ workspace })
+      const result = await request({ workspace, selection })
       if (version !== sequence.current) return
-      const current = await withCalendar(result.state, workspace)
+      const current = await withCalendar(result.state, { workspace, selection })
       if (version === sequence.current) {
         setState(currentSnapshot(current, Date.now()))
         setProblem('')
@@ -112,7 +110,7 @@ export function useWorkspace(workspace: DemoWorkspace | null, onExpired: () => v
         setChecking(false)
       }
     }
-  }, [block, workspace])
+  }, [block, workspace, selection])
 
   const pending =
     state?.standups.some((run) => run.status === 'pending') ||
@@ -191,11 +189,11 @@ export function useWorkspace(workspace: DemoWorkspace | null, onExpired: () => v
         const key = await intentKey(state, action)
         const id = pendingIds.current.get(key) ?? crypto.randomUUID()
         pendingIds.current.set(key, id)
-        const result = await request({ workspace, role: state.role }, action, id)
+        const result = await request({ workspace, selection, role: state.role }, action, id)
         pendingIds.current.delete(key)
         const current =
           action.type === 'reset' || action.type === 'switch'
-            ? await withCalendar(result.state, workspace)
+            ? await withCalendar(result.state, { workspace, selection })
             : result.state
         setState(currentSnapshot(current, Date.now()))
         if (action.type === 'reset') {
@@ -216,7 +214,7 @@ export function useWorkspace(workspace: DemoWorkspace | null, onExpired: () => v
         if (version !== sequence.current) void refresh()
       }
     },
-    [refresh, block, state, workspace],
+    [refresh, block, state, workspace, selection],
   )
 
   function go(next: Page) {

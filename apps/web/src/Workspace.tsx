@@ -34,7 +34,7 @@ const pages = {
   jira: { label: 'Jira work', Icon: FolderKanban },
 }
 
-type Popup = 'workspaces' | 'policy' | 'switch' | 'demo' | 'reset' | 'privacy'
+type Popup = 'handoff' | 'workspaces' | 'policy' | 'switch' | 'demo' | 'reset' | 'privacy'
 export function Workspace({
   access,
   state,
@@ -95,6 +95,20 @@ export function Workspace({
         >
           <Layers />
           {state.project}
+          <ChevronsUpDown />
+        </button>
+      )}
+      {!demo && access.chooseJira && (
+        <button
+          className="space-picker"
+          disabled={busy || !!callMode}
+          onClick={() => {
+            setMobileNav(false)
+            setPopup('handoff')
+          }}
+        >
+          <Layers />
+          Change Jira work
           <ChevronsUpDown />
         </button>
       )}
@@ -200,6 +214,11 @@ export function Workspace({
             )}
           </div>
         </header>
+        {access.solo && (
+          <small className="allowance">
+            Jira Cloud · Solo rehearsal · {state.role === 'maya' ? 'API owner' : 'Adapter owner'}
+          </small>
+        )}
         {state.notice && (
           <div className="notice" role="status">
             {state.notice}
@@ -214,7 +233,7 @@ export function Workspace({
           </small>
         )}
         <Assistant
-          workspace={access.workspace}
+          scope={{ workspace: access.workspace, selection: access.selection, role: state.role }}
           cleared={cleared}
           onCallChange={setCallMode}
           {...screen}
@@ -235,6 +254,22 @@ export function Workspace({
         )}
         {!checking && page === 'jira' && <Jira {...screen} refresh={refresh} />}
       </main>
+      {popup === 'handoff' && access.chooseJira && (
+        <Dialog title="Change Jira work?" close={close}>
+          <p>
+            Changing work clears this chat and any unsent draft. Saved notes and plans stay with
+            this handoff.
+          </p>
+          <footer>
+            <button className="plain" onClick={close}>
+              Cancel
+            </button>
+            <button className="primary" onClick={access.chooseJira}>
+              Choose another handoff
+            </button>
+          </footer>
+        </Dialog>
+      )}
       {popup === 'workspaces' && (
         <Dialog title="Switch workspace" close={close}>
           <p>

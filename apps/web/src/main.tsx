@@ -1,8 +1,10 @@
-import { useLayoutEffect, useRef } from 'react'
+import { useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { createRoot } from 'react-dom/client'
 import { X } from 'lucide-react'
 import { useSession, type WorkspaceAccess } from './session'
+import { hosted } from './api'
+import { JiraStart, type JiraEntry } from './JiraStart'
 import { Landing } from './Landing'
 import { useWorkspace } from './useWorkspace'
 import { Workspace } from './Workspace'
@@ -11,8 +13,17 @@ import '@fontsource-variable/newsreader/standard.css'
 import './style.css'
 import './entry.css'
 import './call.css'
+import './jira.css'
 
-function Blocker({ problem, refresh }: { problem: string; refresh: () => Promise<void> }) {
+function Blocker({
+  problem,
+  refresh,
+  chooseJira,
+}: {
+  problem: string
+  refresh: () => Promise<void>
+  chooseJira?: () => void
+}) {
   const ref = useRef<HTMLDialogElement>(null)
   useLayoutEffect(() => {
     const dialog = ref.current!
@@ -29,6 +40,11 @@ function Blocker({ problem, refresh }: { problem: string; refresh: () => Promise
             Try again
           </button>
         )}
+        {problem && chooseJira && (
+          <button className="plain" onClick={chooseJira}>
+            Change Jira work
+          </button>
+        )}
       </div>
     </dialog>
   )
@@ -42,7 +58,7 @@ function PersonalWorkspace({
   onExpired: () => void
 }) {
   const { state, page, go, run, busy, refresh, checking, epoch, problem, toast, error, dismiss } =
-    useWorkspace(access.workspace, onExpired)
+    useWorkspace(access, onExpired)
   const modal = error && document.querySelector('dialog[open] .dialog-body')
   return (
     <>
@@ -54,7 +70,9 @@ function PersonalWorkspace({
           {...{ state, page, go, run, busy, refresh, checking }}
         />
       )}
-      {(!state || problem) && <Blocker problem={problem} refresh={refresh} />}
+      {(!state || problem) && (
+        <Blocker problem={problem} refresh={refresh} chooseJira={access.chooseJira} />
+      )}
       {modal
         ? createPortal(
             <p role="alert" className="warning">
@@ -77,12 +95,22 @@ function PersonalWorkspace({
 
 function Application() {
   const { page, change, leave, error, restore } = useSession()
+  const [entry, setEntry] = useState<JiraEntry>()
+  if (hosted && !entry) return <JiraStart open={setEntry} />
   if (page.kind === 'loading') return <Blocker problem={error} refresh={restore} />
   if (page.kind === 'home') return <Landing enter={change} error={error} />
   return (
     <PersonalWorkspace
       key={page.workspace ?? 'forge'}
-      access={{ workspace: page.workspace, change }}
+      access={{
+        workspace: page.workspace,
+        change,
+        ...(entry &&
+          entry !== 'fixed' && {
+            ...entry,
+            chooseJira: () => setEntry(undefined),
+          }),
+      }}
       onExpired={leave}
     />
   )
