@@ -57,6 +57,7 @@ export type Action =
   | {
       type: 'message'
       useOpenAI?: boolean
+      previous?: { question: string; answer: string; context: string }
       text: string
       excerpt?: string
       source?: 'chat' | 'voice'
@@ -82,6 +83,7 @@ export type Action =
 export interface Result {
   state: State
   reply?: string
+  continuation?: string
   noteId?: string
   call?: { id: string; sdp: string; seconds: number }
 }

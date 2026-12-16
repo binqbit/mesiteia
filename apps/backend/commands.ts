@@ -149,10 +149,12 @@ export class Commands {
           at,
         )
         if (available >= 5000) {
+          const context = contextVersion(space, state)
           const request = prepareText(
             state,
             a,
             available < this.config.person / 5,
+            context,
           )
           await reserve(q, allocation, at, available, request.reserve)
           return {
@@ -162,7 +164,7 @@ export class Commands {
               viewer: v,
               action: a,
               body: request.body,
-              context: contextVersion(state),
+              context,
             },
           }
         }

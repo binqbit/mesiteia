@@ -204,3 +204,33 @@ test('local messages cannot silently become paid and explicit rejections release
     await db.close()
   }
 })
+
+test('only current private context can carry a previous typed exchange', async () => {
+  const { contextVersion } = await import('./ai/turn.js')
+  const now = Date.now()
+  const state = view(newSpace(now, 'TEST'), sampleViewer('maya'), now)
+  const context = contextVersion('demo', state)
+  const previous = {
+    context,
+    question: 'Where should I start?',
+    answer: 'Unique previous answer.',
+  }
+  const request = { type: 'message', text: 'Why?', previous } as const
+  assert.match(
+    prepareText(state, request, false, context).body,
+    /Unique previous/,
+  )
+  for (const key of [
+    contextVersion('new', state),
+    contextVersion('demo', { ...state, notes: [] }),
+  ]) {
+    assert.doesNotMatch(
+      prepareText(state, request, false, key).body,
+      /Unique previous/,
+    )
+  }
+  assert.doesNotMatch(
+    prepareText(state, { ...request, source: 'voice' }, false, context).body,
+    /Unique previous/,
+  )
+})

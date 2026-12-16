@@ -30,6 +30,7 @@ type Turn = {
   source: 'chat' | 'voice'
   noteId?: string
   planId?: string
+  continuation?: string
 }
 type AssistantProps = ScreenProps & {
   visible: boolean
@@ -102,6 +103,14 @@ export function Assistant({ visible, privacy, state, run, busy, go, refresh }: A
     if (!question || busy || thinking) return ''
     const action: Action = { type: 'message', text: question, source, useOpenAI: state.openai }
     if (source === 'chat' && file) action.excerpt = file.text
+    const previous = turns.at(-1)
+    if (source === 'chat' && !file && state.openai && previous?.continuation) {
+      action.previous = {
+        question: previous.question,
+        answer: previous.answer,
+        context: previous.continuation,
+      }
+    }
     setThinking(true)
     const result = await run(action)
     setThinking(false)
@@ -112,7 +121,17 @@ export function Assistant({ visible, privacy, state, run, busy, go, refresh }: A
     const answer = result.reply || 'I could not prepare a reply. Please review your notes.'
     const latest = result.state.standups[0]
     const planId = latest?.plan?.id
-    setTurns((items) => [...items, { question, answer, source, noteId: result.noteId, planId }])
+    setTurns((items) => [
+      ...items,
+      {
+        question,
+        answer,
+        source,
+        noteId: result.noteId,
+        planId,
+        continuation: result.continuation,
+      },
+    ])
     if (source === 'chat') {
       setText('')
       setFile(undefined)

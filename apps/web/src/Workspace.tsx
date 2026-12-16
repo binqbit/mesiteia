@@ -269,6 +269,13 @@ export function Workspace({
             <LockKeyhole /> Your agent keeps short notes you can inspect, edit and delete. A standup
             can use only the approved work details you share.
           </p>
+          {state.openai && (
+            <p>
+              OpenAI receives your message, selected file excerpt, up to six recent notes, linked
+              work and the current plan. One previous typed exchange can accompany a follow-up in
+              this chat.
+            </p>
+          )}
           {!state.openai && (
             <p>
               Rule-based chat understands a few work updates. For anything else, start with

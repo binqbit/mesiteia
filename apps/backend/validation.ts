@@ -15,6 +15,9 @@ const command = z.discriminatedUnion('type', [
     requestId,
     type: z.literal('message'),
     useOpenAI: z.boolean().optional(),
+    previous: z
+      .strictObject({ question: text, answer: text, context: z.hash('sha256') })
+      .optional(),
     text,
     excerpt: z.string().max(8000).optional(),
     source: z.enum(['chat', 'voice']).optional(),

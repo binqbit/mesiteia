@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import { allowsMemory } from '../../../libs/assistant/conversation'
 import type { State, Action, Result } from '../../../libs/common/contract'
 import { save, view, Refusal } from '../../../libs/assistant/workspace'
@@ -14,13 +15,22 @@ export interface PendingTurn {
   body: string
   context: string
 }
-export function contextVersion(state: State) {
+export function contextVersion(space: string, state: State) {
   // Do not let a late answer repopulate a forgotten note or expired plan.
-  return JSON.stringify([
-    state.notes.map((n) => n.id),
-    state.standups[0]?.id,
-    state.standups[0]?.status,
-  ])
+  return createHash('sha256')
+    .update(
+      JSON.stringify([
+        space,
+        state.role,
+        state.issues.map((issue) => [issue.key, issue.summary, issue.status]),
+        state.notes.map((n) => [n.id, n.sharedUntil]),
+        state.standups[0]?.plan?.id,
+        state.standups[0]?.plan?.decision,
+        state.standups[0]?.id,
+        state.standups[0]?.status,
+      ]),
+    )
+    .digest('hex')
 }
 export async function completeText(
   db: Database,
@@ -45,7 +55,7 @@ export async function completeText(
     await settle(q, allocation)
     const at = Date.now(),
       state = view(s, viewer, at)
-    if (context !== contextVersion(state))
+    if (context !== contextVersion(allocation.space, state))
       return {
         state,
         reply: 'Your context changed before I could finish. Please ask again.',
@@ -56,10 +66,17 @@ export async function completeText(
         state,
         reply: 'I couldn’t finish the response. Please try a shorter message.',
       }
-    if (!answer.note || !allowsMemory(action))
-      return { state, reply: answer.reply }
-    const note = save(s, viewer, at, answer.note, action.source ?? 'chat')
-    await persist(q, allocation.space, s)
-    return { state: view(s, viewer, at), reply: answer.reply, noteId: note.id }
+    if (!allowsMemory(action)) return { state, reply: answer.reply }
+    let noteId: string | undefined
+    if (answer.note) {
+      noteId = save(s, viewer, at, answer.note, action.source ?? 'chat').id
+      await persist(q, allocation.space, s)
+    }
+    const updated = view(s, viewer, at)
+    const continuation =
+      action.source === 'voice'
+        ? undefined
+        : contextVersion(allocation.space, updated)
+    return { state: updated, reply: answer.reply, noteId, continuation }
   })
 }

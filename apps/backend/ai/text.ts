@@ -45,9 +45,21 @@ export function textCost(input: number, output: number, cached = 0) {
   )
 }
 
-export function prepareText(state: State, action: Message, compact: boolean) {
+export function prepareText(
+  state: State,
+  action: Message,
+  compact: boolean,
+  context?: string,
+) {
   const input = JSON.stringify({
     ...boardContext(state),
+    previous:
+      action.previous &&
+      action.previous.context === context &&
+      action.source !== 'voice' &&
+      !action.excerpt
+        ? { question: action.previous.question, answer: action.previous.answer }
+        : undefined,
     message: action.text,
     excerpt: action.excerpt,
     notes: state.notes.slice(0, 6).map((n) => n.text.slice(0, 360)),
