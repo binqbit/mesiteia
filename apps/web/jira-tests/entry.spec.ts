@@ -63,12 +63,17 @@ function staticBuild(route: Route, prefix: string, unexpected: string[]) {
     unexpected.push(pathname)
     return route.abort()
   }
-  return route.fulfill({ path: resolve(root, file) })
+  return route.fulfill({
+    path: resolve(root, file),
+    headers: {
+      'Content-Security-Policy': "default-src 'self'; object-src 'none'; base-uri 'none'",
+    },
+  })
 }
 
 // Load the actual Forge build and @forge/bridge. Replace only the host and
 // remote responses. No requests can reach Jira, a local API or a paid service.
-async function frame(
+async function installHost(
   page: Page,
   discover: (assigned: boolean) => unknown,
   reply: (command: Command) => unknown = () => ({ state }),
@@ -99,8 +104,13 @@ async function frame(
   await page.addInitScript(() => {
     Object.assign(window, { __bridge: { callBridge: Reflect.get(window, 'fixtureBridge') } })
   })
-  await page.goto('/')
   return { commands, unexpected }
+}
+
+async function frame(...options: Parameters<typeof installHost>) {
+  const host = await installHost(...options)
+  await options[0].goto('/')
+  return host
 }
 
 function button(page: Page, name: string) {
@@ -687,3 +697,48 @@ test('a fixed-team issue action explains that it opens the configured handoff an
   expect(commands).toEqual([{ method: 'GET', path: '/api/state' }])
   expect(unexpected).toEqual([])
 })
+
+for (const microphone of ['*', "'none'"]) {
+  const action = microphone === '*' ? 'Start a call' : 'Call in a new tab'
+  test(
+    'a sandboxed issue action keeps fonts local and offers ' + action,
+    async ({ page }, info) => {
+      // Use actual cross-origin sandbox and browser permission policies. The
+      // Jira host, resolver response and signed workspace state are simulated.
+      await page.emulateMedia({ colorScheme: microphone === '*' ? 'light' : 'dark' })
+      const { commands, unexpected } = await installHost(
+        page,
+        () => ({ mode: 'direct', ticket: pair.ticket }),
+        () => ({ state: { ...state, openai: true, realtime: true } }),
+      )
+      await page.addInitScript(() => {
+        document.addEventListener('securitypolicyviolation', (event) => {
+          throw Error('Unexpected CSP violation for ' + event.violatedDirective)
+        })
+      })
+      await page.route('https://jira.invalid/', (route) =>
+        route.fulfill({
+          contentType: 'text/html',
+          body: `<iframe width="800" height="550" src="https://forge-ui.invalid/"
+        sandbox="allow-downloads allow-forms allow-modals allow-pointer-lock allow-same-origin allow-scripts"
+        allow="microphone ${microphone}"></iframe>`,
+        }),
+      )
+      await page.goto('https://jira.invalid/')
+      const modal = page.frameLocator('iframe')
+      const button = modal.getByRole('button', { name: action, exact: true })
+      await expect(button).toBeInViewport()
+      expect(
+        await button.evaluate(async () => {
+          await document.fonts.ready
+          return document.body.scrollWidth <= innerWidth
+        }),
+      ).toBe(true)
+      await page.locator('iframe').screenshot({ path: info.outputPath('issue-modal.png') })
+      expect(commands).toEqual([
+        { method: 'GET', path: '/api/state', selection: { ticket: pair.ticket } },
+      ])
+      expect(unexpected).toEqual([])
+    },
+  )
+}

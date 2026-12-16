@@ -8,5 +8,6 @@ export default defineConfig({
   plugins: [react()],
   server: { proxy },
   preview: { proxy },
-  build: { outDir: 'dist', target: 'es2022' },
+  // Keep small fonts on the same origin under the app's content security policy.
+  build: { outDir: 'dist', target: 'es2022', assetsInlineLimit: 0 },
 })
