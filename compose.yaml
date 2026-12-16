@@ -1,0 +1,140 @@
+# Local rehearsal. Only the loopback HTTP gateway is published.
+x-app: &app
+  image: mesiteia:${COMPOSE_PROJECT_NAME:-mesiteia}
+  pull_policy: never
+  init: true
+  stop_grace_period: 30s
+  networks: [private]
+  environment: &app-env
+    MODE: ${MODE:-DEMO}
+    PGHOST: postgres
+    PGPORT: "5432"
+    PGDATABASE: mesiteia
+    PGUSER: mesiteia
+    PGPASSWORD_FILE: /run/mesiteia/client/password
+    KAFKA_BROKERS: kafka:9092
+  volumes:
+    - client-password:/run/mesiteia/client:ro
+
+services:
+  credentials:
+    image: node:24-bookworm-slim@sha256:115c0283a4266dd3efe6c0cd3841738842d8fd66fb8b4fd2eebbaee2ff7d27b8
+    network_mode: none
+    command: ["node", "/init-credentials.mjs"]
+    volumes:
+      - ./infra/init-credentials.mjs:/init-credentials.mjs:ro
+      - admin-password:/run/mesiteia/admin
+      - client-password:/run/mesiteia/client
+      - database:/var/lib/postgresql:ro
+
+  postgres:
+    image: postgres:18.7-bookworm@sha256:e742a2668255221388004f3a42b6150a2103f5054ab3a4a93ae9e4f01e551c35
+    networks: [private]
+    depends_on:
+      credentials:
+        condition: service_completed_successfully
+    environment:
+      POSTGRES_DB: mesiteia
+      POSTGRES_PASSWORD_FILE: /run/mesiteia/admin/password
+    volumes:
+      - admin-password:/run/mesiteia/admin:ro
+      - client-password:/run/mesiteia/client:ro
+      - database:/var/lib/postgresql
+      - ./infra/init-db.sql:/docker-entrypoint-initdb.d/01-runtime.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "PGPASSWORD=$$(cat /run/mesiteia/client/password) psql -h 127.0.0.1 -U mesiteia -d mesiteia -Atqc 'SELECT 1'"]
+      interval: 3s
+      timeout: 5s
+      retries: 30
+
+  kafka:
+    image: apache/kafka:4.4.0@sha256:833b867a9585a141da455dc2b57431c65cbccb27f11c91f694444cca9f777e0f
+    networks: [private]
+    environment:
+      CLUSTER_ID: X5r1F3BLSQWvD9FNtAH_8A
+      KAFKA_NODE_ID: 1
+      KAFKA_PROCESS_ROLES: broker,controller
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@kafka:9093
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT
+      KAFKA_LISTENERS: CONTROLLER://:9093,PLAINTEXT://:9092
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:9092
+      KAFKA_INTER_BROKER_LISTENER_NAME: PLAINTEXT
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+      KAFKA_SHARE_COORDINATOR_STATE_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_SHARE_COORDINATOR_STATE_TOPIC_MIN_ISR: 1
+      KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: 0
+      KAFKA_LOG_DIRS: /var/lib/kafka/data
+    volumes:
+      - broker:/var/lib/kafka/data
+    healthcheck:
+      test: ["CMD", "/opt/kafka/bin/kafka-topics.sh", "--bootstrap-server", "kafka:9092", "--list"]
+      interval: 15s
+      timeout: 10s
+      retries: 10
+      start_period: 15s
+
+  migrate:
+    <<: *app
+    # Produce one image for all three processes, including on a clean checkout.
+    build:
+      context: .
+      dockerfile: infra/Dockerfile
+    pull_policy: build
+    command: ["node", "dist/libs/database/migrate.js"]
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  worker:
+    <<: *app
+    command: ["node", "dist/apps/worker/main.js"]
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      kafka:
+        condition: service_healthy
+
+  api:
+    <<: *app
+    environment:
+      <<: *app-env
+      HOST: 0.0.0.0
+      PORT: "3000"
+    depends_on:
+      worker:
+        condition: service_started
+      migrate:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/api/health').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"]
+      interval: 5s
+      timeout: 4s
+      retries: 24
+
+  gateway:
+    image: caddy:2-alpine@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0
+    command: ["caddy", "reverse-proxy", "--from", "http://:8080", "--to", "http://api:3000"]
+    networks: [edge, private]
+    ports: ["127.0.0.1:${MESITEIA_PORT:-3180}:8080"]
+    depends_on:
+      api:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/api/health"]
+      interval: 5s
+      timeout: 4s
+      retries: 12
+
+networks:
+  private:
+    internal: true
+  edge: {}
+
+volumes:
+  admin-password:
+  client-password:
+  database:
+  broker:
