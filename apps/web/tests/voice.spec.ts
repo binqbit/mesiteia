@@ -19,7 +19,7 @@ declare global {
 async function workspace(page: Page, realtime = false) {
   const actions: Action[] = []
   const state: State = {
-    project: 'Demo',
+    project: 'Alder',
     mode: 'TEST',
     role: 'maya',
     names: { maya: 'Maya', sam: 'Sam' },
@@ -34,6 +34,8 @@ async function workspace(page: Page, realtime = false) {
   }
   await page.route('**/api/**', async (route) => {
     const request = route.request()
+    if (request.url().endsWith('/api/session'))
+      return route.fulfill({ json: { workspace: 'alder' } })
     if (request.method() === 'GET') return route.fulfill({ json: { state } })
     const action = request.postDataJSON() as Action
     actions.push(action)
@@ -45,7 +47,7 @@ async function workspace(page: Page, realtime = false) {
       json: { state, call, reply: 'Your next step is to check the build.' },
     })
   })
-  await page.goto('/')
+  await page.goto('/#/workspace')
   return { actions, state }
 }
 
