@@ -1,0 +1,140 @@
+import type { PersonalContext } from '../common/context'
+import type { State } from '../common/contract'
+import type { Space } from './standup'
+import { localDay, range, shift } from './calendar'
+import { selectPeriod } from './periods'
+import { ownerZone } from './scheduling'
+import { midnight, periods, refresh } from '../database/periods'
+import type { Query } from '../database/store'
+import { Refusal } from './workspace'
+
+export async function personalContext(
+  q: Query,
+  space: string,
+  s: Space,
+  state: State,
+  at: number,
+  selected?: string,
+): Promise<PersonalContext> {
+  const { role } = state
+  const timeZone = ownerZone(s, role)
+  const today = localDay(at, timeZone),
+    day = selected ?? today
+  if (day > today) throw new Refusal('Choose a date up to today.')
+  await refresh(q, space, s, role, at)
+  const prior = shift(range(day, 'month').start, -1)
+  const snapshots = await periods(
+    q,
+    space,
+    role,
+    range(prior, 'month').start,
+    range(day, 'week').end,
+  )
+  const from = midnight(day, timeZone),
+    until = midnight(shift(day, 1), timeZone)
+  const chat = await q<{ id: string; created: string; summary: string }>(
+    `
+    SELECT id,created,summary FROM chat_memories WHERE space=$1 AND role=$2 AND created>=$3 AND created<$4
+    ORDER BY created DESC,id DESC`,
+    [space, role, from, until],
+  )
+  const learned = await q<{ learned: string[] }>(
+    `SELECT learned FROM memory_periods
+    WHERE space=$1 AND role=$2 AND end_day<=$3 AND learned<>'[]'::jsonb ORDER BY end_day DESC LIMIT 8`,
+    [space, role, day],
+  )
+  const durable = state.notes
+    .filter(
+      (n) =>
+        Date.parse(n.updatedAt) < until &&
+        /prefer|usually|always|routine|work hours|call me|віддаю перевагу|зазвичай|завжди|подобається/iu.test(
+          n.text,
+        ),
+    )
+    .map((n) => n.text.slice(0, 260))
+  const result: PersonalContext = {
+    timeZone,
+    today: selectPeriod(snapshots, day, 'day', today),
+    yesterday: selectPeriod(snapshots, shift(day, -1), 'day', today),
+    week: selectPeriod(snapshots, day, 'week', today),
+    month: selectPeriod(snapshots, day, 'month', today),
+    previousMonth: selectPeriod(snapshots, prior, 'month', today),
+    chat: chat.map((c) => ({
+      id: c.id,
+      at: new Date(Number(c.created)).toISOString(),
+      summary: c.summary,
+    })),
+    longTerm: [
+      ...new Set([...durable, ...learned.flatMap((p) => p.learned)]),
+    ].slice(0, 8),
+  }
+  // Resolve revocable team facts each time and never archive them as personal data.
+  const report = state.standups[0]
+  if (!selected && report?.status === 'ready') {
+    result.briefingUntil = report.validUntil
+    result.briefing = [
+      report.recap,
+      ...(report.meeting?.openQuestions ?? [])
+        .filter((x) => x.role === role)
+        .map((x) => x.question),
+      ...(report.plan.decision === 'declined'
+        ? []
+        : [report.plan.title, ...report.plan.steps]),
+    ]
+  }
+  return result
+}
+
+function recent(text: string, limit: number) {
+  if (text.length <= limit) return text
+  const end = text.slice(-limit)
+  const split = end.indexOf('\n')
+  return '…' + (split > 0 && split < limit / 2 ? end.slice(split + 1) : end)
+}
+
+export function workingMemory(c: PersonalContext, state: State) {
+  const compact = (p: PersonalContext['today'], limit: number) =>
+    p.summary ? { from: p.start, text: recent(p.summary, limit) } : undefined
+  return {
+    today: compact(c.today, 430),
+    yesterday: compact(c.yesterday, 520),
+    currentMonth: compact(c.month, 270),
+    previousMonth: compact(c.previousMonth, 270),
+    preferences: c.longTerm.slice(0, 3).map((x) => x.slice(0, 120)),
+    morning: c.briefing?.join(' ').slice(0, 520),
+    messages: state.exchanges
+      ?.slice(0, 2)
+      .map((x) => [
+        state.names[x.from].slice(0, 45),
+        x.question,
+        x.answer.slice(0, 130),
+      ]),
+  }
+}
+
+export function periodReply(text: string, context: PersonalContext) {
+  const value = text.trim().toLowerCase()
+  if (
+    /^(?:good morning|morning|доброго ранку|добрий ранок|what happened (?:at|in) (?:the )?standup|що (?:там )?(?:було )?на дейліку)[!.? ]*$/u.test(
+      value,
+    ) &&
+    context.briefing
+  )
+    return context.briefing.join('\n')
+  const kind =
+    /^(?:show (?:me )?|give me |what(?:'s| is) )?(?:my |the )?(daily|weekly|monthly|today|yesterday|this week|this month|last month|вчора|сьогодні|тиждень|місяць)(?:'s)?(?: summary| recap)?[.!? ]*$/u.exec(
+      value,
+    )?.[1]
+  if (!kind) return
+  const period =
+    kind === 'last month'
+      ? context.previousMonth
+      : /month|місяць/.test(kind)
+        ? context.month
+        : /week|тиждень/.test(kind)
+          ? context.week
+          : /yesterday|вчора/.test(kind)
+            ? context.yesterday
+            : context.today
+  return period.summary || 'Nothing was saved for that period.'
+}
