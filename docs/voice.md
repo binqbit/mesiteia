@@ -1,6 +1,8 @@
 # Talk to your assistant
 
-In **Assistant**, choose **Start a call**. Read the explanation of where your speech goes. Choose **Use microphone** to continue, or **Use chat** to type. Opening the dialog leaves the microphone off.
+Check the label under **Start a call** in **Assistant**. Click once to connect. Your browser may ask for microphone access. Wait for **Listening**, then speak first. The app never opens the microphone on login. You can read the [privacy policy](privacy.md) from the home page or the privacy link below the composer.
+
+For a live call in the [local demo](run.md#enable-openai), put `OPENAI_API_KEY` in the root `.env` and restart `npm run demo`. When the call label mentions OpenAI, starting a call spends from the organizer’s allowance. Use `npm run demo:offline` for on-device speech and local chat only.
 
 Try saying “Remember that I still need to test build 184 in staging.” Ask “What do you remember?” Then choose **End call** and check **My notes**. Correct the build number there if the assistant misheard it. To delete a note, select it in **My notes**. Sharing requires a separate decision, including a review of the wording and time limit.
 
@@ -8,7 +10,7 @@ Try saying “Remember that I still need to test build 184 in staging.” Ask �
 
 **On-device speech** lets you dictate one message at a time. The browser needs English (US) recognition already installed. Mesiteia never downloads a language pack or switches to an online recognizer. You’ll see the words in Chat. If your device has a local English voice, it reads the reply aloud. Wait for **Listening** before speaking again.
 
-The default demo uses rules to answer simple questions and keep private notes. Say “Remember” to dictate a note. The demo can also pick out a few facts about the sample project.
+On-device speech with local chat uses rules to answer simple questions and keep private notes. Say “Remember” to dictate a note. The demo can also pick out a few facts about the sample project.
 
 If the screen says **Chat uses OpenAI**, the recognized text can go to OpenAI for a reply even though recognition happens on your device. The request can include your first name, work items, a recent plan and excerpts from up to six private notes.
 
@@ -26,7 +28,9 @@ Mesiteia sets aside $1.3312 of available allowance before connecting. This is a 
 
 ## If you see Voice setup
 
-Use Chat to try the same note and question. For on-device speech, check that your browser supports local English (US) recognition, has it installed and can access the microphone. A host such as Jira can restrict microphone access. Paid calls require an operator to [enable voice and fund the workspace](compose.md#enable-metered-features).
+Use Chat to try the same note and question. For on-device speech, check that your browser supports local English (US) recognition, has it installed and can access the microphone. A host such as Jira can restrict microphone access. For **Compose or Jira**, an operator must [enable voice and fund the workspace](compose.md#enable-metered-features).
+
+If **Start a call** appears but connection fails, read the message above the composer. Check the browser’s microphone setting for this site, whether another app has exclusive microphone access, the server key, model access and account billing. A configured key alone cannot prove provider access. A confirmed refusal releases the unused hold. An uncertain request keeps its hold for review.
 
 ## What has been checked?
 

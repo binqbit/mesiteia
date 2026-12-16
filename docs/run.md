@@ -8,11 +8,19 @@ npm run demo
 
 Open [the app](http://127.0.0.1:3180). If that port is occupied, set the environment variable `MESITEIA_PORT` to another free port before launching. Keep the terminal open. Press Ctrl+C to stop the app. Running the same command again restores the saved notes and standups. [Readiness](http://127.0.0.1:3180/api/health) reports when the job runner is active.
 
-The demo binds to this computer. Both fictional roles share one local workspace. Anyone who can use the demo can switch people and see either notebook. Use made-up examples and keep it off public networks. For authenticated accounts use the [Forge installation](jira.md).
+**If a server key is already configured**, starting a voice call uses paid OpenAI Realtime. To keep conversations local even with credentials present, use `npm run demo:offline` instead. It uses the same saved workspace data. Both commands may download packages during setup.
+
+## Sign in and choose a workspace
+
+Select **Alder** or **Birch** and choose **Log in** or **Try the demo**. Guest entry takes one click. The assistant opens as Maya on the first visit. Use the workspace name in the sidebar to switch projects or log out. On a phone, open the menu first. The profile lets you switch people. Switching ends the current chat or call and keeps saved notes in their original workspace. Reloading the workspace restores your session until it expires, you log out or the server restarts.
+
+The theme menu on either screen offers **System**, **Light** and **Dark**. The browser remembers this choice when local storage is available.
+
+The demo binds to this computer. Anyone with access to the demo can switch roles and read either notebook. Use fictional examples. For authenticated accounts use the [Forge installation](jira.md).
 
 ## What to try
 
-The default demo runs without sending conversation data to a provider. Type these prompts in **Assistant**. A browser with on-device speech already installed can also [dictate them](voice.md).
+By default, typed chat uses local rules. Type these prompts in **Assistant**. A browser with on-device speech already installed can also [dictate them](voice.md).
 
 | Try this | Look for |
 | --- | --- |
@@ -33,27 +41,25 @@ Run standup manually at any time. For an automatic run, both people must enable 
 
 ### Reset safely
 
-Choose **Explore the demo → Reset demo**. Confirm to replace both fictional notebooks, permissions, plans and schedule preferences with the initial example. Reset leaves the spending ledger intact. The demo and automated test mode use separate data folders under the ignored `.mesiteia/` directory. A clean checkout has no personal data.
+Choose **Explore the demo → Reset demo**. Confirm to restore both fictional notebooks, permissions, plans and schedule preferences in the selected workspace. The other workspace stays intact. Reset leaves the spending ledger intact. The demo and automated test mode use separate data folders under the ignored `.mesiteia/` directory. A clean checkout has no personal data.
 
 ## Enable OpenAI
 
-This is optional. The default `npm run demo` ignores OpenAI credentials and flags, including an existing `.env`. OpenAI is the only external AI provider. Use the following route only with permission from the person paying for API usage.
+OpenAI is the only external AI provider. With the organizer’s permission, put `OPENAI_API_KEY` in the root `.env` and restart `npm run demo`. You can also set it in the server environment, which takes precedence. Keep the key private. The web client never needs it. See [the settings example](../.env.example).
 
-1. Start from [the settings example](../.env.example). Create a root `.env` or merge the missing settings into your existing file. Keep it private.
-2. Set the server's `OPENAI_API_KEY`. Enable `OPENAI_CHAT=true` for the Responses API, `OPENAI_VOICE=true` for Realtime or both.
-3. Set all four allowances in USD. Use positive decimal amounts with at most six decimal places. The standup reserve must fit below the daily and total caps.
-4. Stop the default demo and start the funded version.
+- **Voice** becomes available with the key and sufficient allowance. Click **Start a call** and grant browser microphone access if asked. To disable Realtime, set `OPENAI_VOICE=false`.
+- **Text** stays local unless you set `OPENAI_CHAT=true`. With that setting, sending a message can use paid inference. Look for **Chat uses OpenAI**.
+- **Offline** and **TEST** ignore all OpenAI credentials. The alternative `npm run demo:openai` requires an enabled feature and a key at launch.
+- **Compose and Jira** require [explicit provider settings](compose.md#enable-metered-features). The defaults below apply only to the embedded demo.
 
-```sh
-npm run demo:openai
-```
+The organizer can override any limit in USD, with at most six decimal places. Both demo workspaces draw on the same allowance. The standup reserve must fit below the daily and total caps.
 
-| Variable | What it controls |
-| --- | --- |
-| `OPENAI_FUND_USD` | Total organizer allowance across this database, including Jira configuration changes. |
-| `OPENAI_DAILY_USD` | Shared daily maximum, resetting at midnight UTC. |
-| `OPENAI_PERSON_USD` | Daily maximum for one participant within that shared limit. |
-| `OPENAI_STANDUP_USD` | Amount kept out of private spending. The current standup needs no paid inference. |
+| Variable | Local default | What it controls |
+| --- | --- | --- |
+| `OPENAI_FUND_USD` | $2.00 | Total allowance across the database. Restarting or changing workspace does not replenish it. |
+| `OPENAI_DAILY_USD` | $2.00 | Shared daily maximum, resetting at midnight UTC. |
+| `OPENAI_PERSON_USD` | $1.50 | Daily maximum for one participant across both workspaces. |
+| `OPENAI_STANDUP_USD` | $0.25 | Amount kept out of private spending. The current standup needs no paid inference. |
 
 Chat uses `gpt-5.4-mini` and [Realtime calls](voice.md) use `gpt-realtime-2.1-mini`. Voice needs at least $1.3312 of available allowance per call. The app estimates spending from returned usage and [provider prices](https://developers.openai.com/api/docs/pricing). It charges voice tokens against the allowance at conservative audio rates. Its balance is an internal estimate. Check actual charges with the organizer. A request with an uncertain outcome keeps its reservation pending reconciliation. There is no automatic retry of a paid request.
 

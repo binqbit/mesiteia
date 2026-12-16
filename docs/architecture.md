@@ -20,7 +20,9 @@ flowchart TB
 
 The [one-command demo](run.md) runs the API, job runner and an embedded PostgreSQL engine on the same computer. The runner takes IDs directly from the work table. The [full stack](compose.md) runs the worker in its own process and sends the IDs through Kafka. Both paths use the same tables, permission checks and standup logic.
 
-In local mode a browser can switch between two fictional people. In [Jira](jira.md), the Forge resolver identifies a configured account and checks the linked work as both participants. The API verifies the Forge token, signed request, audience, site, binding, timestamp and single-use nonce before it accepts a command. Each installation and pair of participants and tasks has separate data. Missing issue access hides the discussion and plan. The owner can still withdraw or delete a note when the issue reads fail.
+In local mode, the landing page opens without reading a notebook. **Log in** starts a guest session for Alder or Birch. A short-lived, HttpOnly cookie identifies the session on the server. Each workspace has separate issues, notes, permissions, schedules and plans. Switching projects preserves the selected person. Switching people, switching projects or logging out invalidates the old session and ends any call. A stale tab cannot send a draft to another workspace. The local sessions expire after 24 hours or a server restart. Anyone with access to this demo can choose either person.
+
+In [Jira](jira.md), the Forge resolver identifies a configured account and checks the linked work as both participants. The API verifies the Forge token, signed request, audience, site, binding, timestamp and single-use nonce before it accepts a command. Each installation and pair of participants and tasks has separate data. Missing issue access hides the discussion and plan. The owner can still withdraw or delete a note when the issue reads fail.
 
 ## How a conversation becomes a note
 
@@ -47,7 +49,7 @@ The meeting keeps the allowed discussion, a short recap and the outcome. A perso
 
 | Directory | Responsibility |
 | --- | --- |
-| [apps/web](../apps/web) | React screens, temporary chat, explicit consent and browser media controls. |
+| [apps/web](../apps/web) | React screens, session navigation, theme, temporary chat, privacy notice and media controls. |
 | [apps/backend](../apps/backend) | NestJS routes, identity checks, request validation, command handling, provider calls and spending controls. |
 | [apps/worker](../apps/worker) | Kafka connection, subscription, delivery and shutdown. |
 | [apps/forge](../apps/forge) | Jira page, resolver, delegated read checks and application packaging. |

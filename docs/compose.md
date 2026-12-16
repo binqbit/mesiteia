@@ -6,7 +6,7 @@ This route runs the API, worker, PostgreSQL and Kafka on one machine. Use Docker
 docker compose up --build --wait
 ```
 
-Open [Mesiteia on this computer](http://127.0.0.1:3180). If another service uses the port, choose a different one with `MESITEIA_PORT=3181 docker compose up --build --wait`. The gateway listens only on loopback. The app, database and broker use an internal network. The initial build needs network access to download images and npm dependencies.
+Open [Mesiteia on this computer](http://127.0.0.1:3180), choose a workspace and click **Log in**. The default Compose stack keeps AI services off even when a local key exists. If another service uses the port, choose a different one with `MESITEIA_PORT=3181 docker compose up --build --wait`. The gateway listens only on loopback. The app, database and broker use an internal network. The initial build needs network access to download images and npm dependencies.
 
 ## What starts
 

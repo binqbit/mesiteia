@@ -14,13 +14,15 @@ Use a current **Node.js 24 LTS** release with npm. From the repository root, run
 npm run demo
 ```
 
-Open [Mesiteia at 127.0.0.1:3180](http://127.0.0.1:3180). The first run installs dependencies. No Jira site, Docker, API key or paid request is needed.
+Open [Mesiteia at 127.0.0.1:3180](http://127.0.0.1:3180). The first run installs dependencies. Choose **Alder** or **Birch**, then **Log in**. Each demo workspace has its own notes and standups. You can get started without a Jira site, Docker, registration or an API key. Use fictional information because guests can switch between both people.
+
+If you already have an `OPENAI_API_KEY` in the environment or root `.env`, **Start a call** uses paid OpenAI audio. Use `npm run demo:offline` to keep all conversations local. Opening the app and signing in make no AI requests.
 
 1. As **Maya**, type “Remember I’m away Friday to go snowboarding.” Open **My notes → Preview & share**. Sam can hear “Unavailable on Friday.” The trip stays in Maya’s notebook.
 2. Open **Standup** and run it. Expand **Detailed report**. Switch to **Sam** using the profile menu and read his plan for the adapter.
 3. Switch back to **Maya**. Edit her original search note to read “The format is stable, but the cursor will change.” Review the new wording, share it with Sam and run another standup. See what Sam should do next while the Jira board stays the same.
 
-This is a local rehearsal with two fictional identities and a simulated board. It uses real storage, sharing rules and background jobs. The default assistant recognizes English work updates and explicit notes using local rules. The standup follows a defined dependency check. For open-ended conversation, enable [OpenAI text or voice](docs/run.md#enable-openai). The app keeps Jira read-only in both modes.
+This is a local rehearsal with two fictional identities and a simulated board. It uses real storage, sharing rules and background jobs. The default assistant recognizes English work updates and explicit notes using local rules. The standup follows a defined dependency check. For open-ended conversation, see [OpenAI text and voice settings](docs/run.md#enable-openai). The app keeps Jira read-only in both modes.
 
 ## Choose a setup
 

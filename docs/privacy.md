@@ -6,7 +6,11 @@ A useful assistant needs room to understand the whole story. A teammate often ne
 
 ## Before you call
 
-A live voice conversation requires an AI service to process your speech. Before connecting, the app should explain where your audio goes and whether a transcript is used. Your agent’s private notes are separate from the service’s own data handling. Removing a note from Mesiteia cannot erase something another person has already seen.
+The landing page links to the privacy policy. Using the demo means you accept that policy. Guests can change roles, so use fictional data. The session cookie lets you reload your workspace. The browser stores your theme preference separately.
+
+The call label shows whether audio goes to OpenAI or stays on the device. **Start a call** begins the connection and the browser controls microphone access. An OpenAI call can use project context and excerpts from four private notes. On-device recognition sends text to the selected chat service. Paid text chat can use a file excerpt, relevant work, a plan, six recent notes and one previous exchange. [Voice controls](voice.md) and [provider settings](run.md#enable-openai) explain the choices.
+
+Mesiteia keeps saved notes, sharing choices, standups and usage records. It does not retain audio, complete chat logs or original files. A note can contain words you typed or spoke. Removing it cannot erase information already sent to a provider or seen by another person.
 
 ## A day away
 
