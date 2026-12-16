@@ -306,3 +306,24 @@ test('the server ends silent calls at the hard deadline without relying on brows
   await settle()
   assert.deepEqual(ends, [[owner, id, true]])
 })
+
+test('shutdown waits for an outstanding setup and closes the late session', async () => {
+  const { calls, requests, ends } = harness()
+  const setup = calls.open(owner, offer)
+  const stopped = calls.close()
+  await assert.rejects(setup, /authorized voice session/)
+  await stopped
+  assert.equal(requests.length, 2)
+  assert.ok(requests[1].url.endsWith('/hangup'))
+  assert.equal(ends.length, 1)
+  assert.equal(ends[0][2], true)
+})
+
+test('unexpected generation cannot trigger a private tool or settle the reservation', async () => {
+  const { calls, channel, tools, ends } = harness()
+  const { id } = await calls.open(owner, offer)
+  channel.respond('unsolicited', [save])
+  await settle()
+  assert.deepEqual(tools, [])
+  assert.deepEqual(ends, [[owner, id, false]])
+})
