@@ -3,6 +3,11 @@ import type { Note, Role } from '../common/contract'
 
 // Only these literal sentences can enter the discussion. User/model strings are never copied.
 export const facts = {
+  working: 'Work is in progress.',
+  blocked: 'Work is blocked.',
+  ready: 'Work is ready for review.',
+  done: 'The current task is complete.',
+  help: 'Help is needed to unblock the task.',
   stable: 'The response format is stable.',
   changing: 'The response format may change.',
   fixed: 'The pagination cursor is stable.',
@@ -12,15 +17,58 @@ export const facts = {
   risk: 'The deployed version may be wrong. Verify staging before testing.',
 } as const
 
+export function restricted(text: string) {
+  return /(?:\b(?:private|secret|confidential|off the record|between us|keep it to yourself|keep this to yourself|(?:never|don['’]?t|do not) (?:share|tell|mention|disclose|forward|report|publish))\b|не (?:розповідай|кажи|ділись|ділися|поширюй|передавай|розкривай|рассказывай|говори|делись)|приватн|конфіденц|між нами|между нами)/iu.test(
+    text,
+  )
+}
+
 export function preview(text: string, owner: Role): string[] {
   const s = text.toLowerCase().replaceAll('’', "'")
   if (
+    restricted(s) ||
     /\?|\b(private|secret|confidential|maybe|might|unsure|never share|do not (share|tell)|don't (share|tell)|not sure)\b/.test(
       s,
     )
   )
     return []
   const result: string[] = []
+  if (
+    !/\b(?:not|never|if|maybe|would|might|isn't|will be|no longer)\b|можливо|якщо|не буде|не готов/iu.test(
+      s,
+    )
+  ) {
+    if (
+      /\b(?:my |the |this )?(?:work|task|ticket|issue|feature|build|adapter|implementation) is (?:ready for review|ready to review)\b|готов[аоеі]? до (?:рев[’']?ю|перевірки)/iu.test(
+        s,
+      )
+    )
+      result.push(facts.ready)
+    else if (
+      /\b(?:(?:the |my |this )?(?:task|ticket|work|issue) is (?:complete|done|finished)|i (?:finished|completed) (?:my|the|this) (?:task|ticket|work))\b|(?:завдання|задач[ау]) (?:виконано|завершено)|завершив (?:завдання|задачу)/iu.test(
+        s,
+      )
+    )
+      result.push(facts.done)
+    else if (
+      /\b(?:i am|i'm|(?:my |the )?(?:work|task|ticket|issue)) (?:is )?blocked\b|(?:завдання|задача|робота) заблокован/iu.test(
+        s,
+      )
+    )
+      result.push(facts.blocked)
+    else if (
+      /\b(?:i am working on|i'm working on|(?:task|ticket|work|issue) is in progress)\b|працюю над|(?:задача|завдання) (?:в|у) роботі/iu.test(
+        s,
+      )
+    )
+      result.push(facts.working)
+    if (
+      /\bi need help (?:with (?:my|the) (?:work|task|ticket)|unblocking)\b|потрібна допомога (?:з|із) (?:задачею|завданням)/iu.test(
+        s,
+      )
+    )
+      result.push(facts.help)
+  }
   if (owner === 'maya') {
     const change =
       "(?:will change|is changing|is not stable|isn't stable|may change|will move|is moving|is not fixed)"
