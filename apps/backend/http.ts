@@ -101,7 +101,8 @@ export async function http(commands: Commands, m: Mode) {
           input.method === 'POST' ? parseCommand(input.body) : undefined
         if (action && ['switch', 'reset', 'check'].includes(action.type))
           throw new ForbiddenException()
-        return commands.execute(space, v, action)
+        const payerId = createHash('sha256').update(input.actor).digest('hex')
+        return commands.execute(space, v, action, payerId)
       })
     }
   }

@@ -56,6 +56,7 @@ export interface State {
 export type Action =
   | {
       type: 'message'
+      useOpenAI?: boolean
       text: string
       excerpt?: string
       source?: 'chat' | 'voice'

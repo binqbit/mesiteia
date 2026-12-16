@@ -26,7 +26,7 @@ test('the personal allowance, reserve, open holds and provider event deduplicati
     await db.tx(async (q) => {
       const a = { space: 'test', owner: 'maya' as const, id: '1' }
       const now = Date.now()
-      const available = () => balance(q, config, a.space, a.owner, now)
+      const available = () => balance(q, config, a.owner, now)
       assert.equal(await available(), 1000000)
       await reserve(q, a, now, await available(), 850000)
       assert.equal(await available(), 150000)
@@ -39,11 +39,8 @@ test('the personal allowance, reserve, open holds and provider event deduplicati
       assert.equal(await available(), 150000)
       await settle(q, a)
       assert.equal(await available(), 600000)
-      assert.equal(await balance(q, config, a.space, 'sam', now), 850000)
-      assert.equal(
-        await balance(q, config, a.space, a.owner, now + 86400000),
-        1000000,
-      )
+      assert.equal(await balance(q, config, 'sam', now), 850000)
+      assert.equal(await balance(q, config, a.owner, now + 86400000), 1000000)
     })
   } finally {
     await db.close()
@@ -103,6 +100,7 @@ test('the AI runs outside the transaction, deduplicates requests and cannot rest
     const v = sampleViewer('maya', 'TEST')
     let invoked = 0
     const ask = parseCommand({
+      useOpenAI: true,
       type: 'message',
       requestId: crypto.randomUUID(),
       text: 'Remember that I am away Friday.',
@@ -154,6 +152,54 @@ test('the AI runs outside the transaction, deduplicates requests and cannot rest
     assert.equal(invoked, 2)
     assert.match(stale.reply!, /context changed/)
     assert.equal(stale.state.notes.length, 1)
+  } finally {
+    await db.close()
+  }
+})
+
+test('local messages cannot silently become paid and explicit rejections release their hold', async () => {
+  const db = await openDatabase('memory://')
+  try {
+    await migrate(db, 'TEST')
+    let calls = 0
+    const v = sampleViewer('maya', 'TEST')
+    const commands = new Commands(db, config, async () => {
+      calls++
+      return new Response(null, { status: 429 })
+    })
+    const ask = () =>
+      parseCommand({
+        type: 'message',
+        useOpenAI: true,
+        text: 'How should I prepare?',
+        requestId: crypto.randomUUID(),
+      })
+    await commands.execute(
+      'old',
+      v,
+      parseCommand({
+        type: 'message',
+        text: 'What should I work on?',
+        requestId: crypto.randomUUID(),
+      }),
+    )
+    assert.equal(calls, 0)
+    await assert.rejects(commands.execute('old', v, ask()), /limit/)
+    assert.equal(calls, 1)
+    assert.equal(
+      (await commands.execute('old', v)).state.allowance,
+      'Est. $1.000 left · daily reset 00:00 UTC',
+    )
+    const outage = new Commands(db, config, async () => {
+      throw Error('timeout')
+    })
+    await assert.rejects(outage.execute('old', v, ask()), /response/)
+    const balanceBefore = (await outage.execute('old', v)).state.allowance
+    assert.match(balanceBefore!, /0\.99/)
+    assert.equal(
+      (await outage.execute('rebound', v)).state.allowance,
+      balanceBefore,
+    )
   } finally {
     await db.close()
   }

@@ -1,4 +1,3 @@
-import type { Role } from '../../../libs/common/contract'
 import type { Query } from '../../../libs/database/store'
 import { Refusal } from '../../../libs/assistant/workspace'
 
@@ -29,26 +28,25 @@ export function funding(env: NodeJS.ProcessEnv) {
 export type Funding = NonNullable<ReturnType<typeof funding>>
 export interface Allocation {
   space: string
-  owner: Role
+  owner: string
   id: string
 }
 const day = (at: number) => Math.floor(at / 86400000)
 
-// Admission runs under the same workspace lock as the command receipt.
+// One deployment has one organizer. Changing the Jira binding must never reset the fund.
 // The standup reserve remains untouched by both private users.
 export async function balance(
   q: Query,
   config: Funding,
-  space: string,
-  owner: Role,
+  owner: string,
   at: number,
 ) {
   const [row] = await q(
     `SELECT SUM(GREATEST(reserved,cost)) AS total,
-    SUM(GREATEST(reserved,cost)) FILTER (WHERE day=$2) AS daily,
-    SUM(GREATEST(reserved,cost)) FILTER (WHERE day=$2 AND owner=$3) AS personal
-    FROM spending WHERE space=$1`,
-    [space, day(at), owner],
+    SUM(GREATEST(reserved,cost)) FILTER (WHERE day=$1) AS daily,
+    SUM(GREATEST(reserved,cost)) FILTER (WHERE day=$1 AND owner=$2) AS personal
+    FROM spending`,
+    [day(at), owner],
   )
   return Math.max(
     0,
@@ -59,6 +57,16 @@ export async function balance(
     ),
   )
 }
+export async function availableForAdmission(
+  q: Query,
+  config: Funding,
+  owner: string,
+  at: number,
+) {
+  await q('SELECT id FROM installation WHERE id=1 FOR UPDATE')
+  return balance(q, config, owner, at)
+}
+
 export async function reserve(
   q: Query,
   a: Allocation,
@@ -93,10 +101,10 @@ export async function meter(
       a.id,
       cost,
     ])
-  const [row] = await q(
-    'SELECT cost,reserved FROM spending WHERE space=$1 AND id=$2',
-    [a.space, a.id],
-  )
+  const [row] = await q('SELECT cost,reserved FROM spending WHERE space=$1 AND id=$2', [
+    a.space,
+    a.id,
+  ])
   return Number(row.reserved) - Number(row.cost)
 }
 export async function settle(q: Query, a: Allocation) {

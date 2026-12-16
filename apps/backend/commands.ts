@@ -13,7 +13,13 @@ import {
   type Database,
 } from '../../libs/database/store'
 import type { parseCommand } from './validation'
-import { balance, reserve, type Allocation, type Funding } from './ai/budget'
+import {
+  availableForAdmission,
+  balance,
+  reserve,
+  type Allocation,
+  type Funding,
+} from './ai/budget'
 import { Calls, callHold } from './ai/calls'
 import { completeText, contextVersion, type PendingTurn } from './ai/turn'
 import { prepareText } from './ai/text'
@@ -37,9 +43,14 @@ export class Commands {
     await this.calls?.close()
   }
 
-  async execute(space: string, v: Viewer, a?: Command): Promise<Result> {
+  async execute(
+    space: string,
+    v: Viewer,
+    a?: Command,
+    payerId: string = v.role,
+  ): Promise<Result> {
     if (a?.type === 'end') await this.calls?.end(space, v, a.id)
-    const next = await this.prepare(space, v, a)
+    const next = await this.prepare(space, v, a, payerId)
     let result: Result
     switch (next.kind) {
       case 'local':
@@ -62,16 +73,16 @@ export class Commands {
         break
       }
     }
-    if (this.config) await this.describeAllowance(space, result, this.config)
+    if (this.config) await this.describeAllowance(payerId, result, this.config)
     return result
   }
   private async describeAllowance(
-    space: string,
+    payerId: string,
     result: Result,
     config: Funding,
   ) {
     const left = await this.db.tx((q) =>
-      balance(q, config, space, result.state.role, Date.now()),
+      balance(q, config, payerId, Date.now()),
     )
     const low = left < Math.max(config.person / 5, 10000)
     result.state.allowance =
@@ -85,7 +96,8 @@ export class Commands {
   private async prepare(
     space: string,
     v: Viewer,
-    a?: Command,
+    a: Command | undefined,
+    payerId: string,
   ): Promise<Prepared> {
     return this.db.tx(async (q) => {
       const s = await lockSpace(q, space, v.mode, Date.now())
@@ -109,14 +121,19 @@ export class Commands {
         await persist(q, space, fresh)
         return { kind: 'local', result: { state: view(fresh, v, at) } }
       }
-      const allocation = { space, owner: v.role, id }
+      const allocation = { space, owner: payerId, id }
       if (a.type === 'call') {
         if (!this.config?.voice) throw new Refusal('Live calls are disabled.')
-        const available = await balance(q, this.config, space, v.role, at)
+        const available = await availableForAdmission(
+          q,
+          this.config,
+          payerId,
+          at,
+        )
         await reserve(q, allocation, at, available, callHold)
         return { kind: 'voice', allocation, sdp: a.sdp }
       }
-      if (a.type === 'message' && this.config?.chat) {
+      if (a.type === 'message' && a.useOpenAI && this.config?.chat) {
         const command = privacyCommand(s, v, a.text, at, a.source)
         if (command) {
           await persist(q, space, s)
@@ -125,7 +142,12 @@ export class Commands {
             result: { state: view(s, v, at), ...command },
           }
         }
-        const available = await balance(q, this.config, space, v.role, at)
+        const available = await availableForAdmission(
+          q,
+          this.config,
+          payerId,
+          at,
+        )
         if (available >= 5000) {
           const request = prepareText(
             state,

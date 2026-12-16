@@ -3,7 +3,7 @@ import { save, view, Refusal } from '../../../libs/assistant/workspace'
 import type { Viewer } from '../../../libs/assistant/standup'
 import { lockSpace, persist, type Database } from '../../../libs/database/store'
 import { meter, settle, type Allocation } from './budget'
-import { requestText } from './text'
+import { requestText, RequestRejected } from './text'
 
 type Message = Extract<Action, { type: 'message' }>
 export interface PendingTurn {
@@ -28,12 +28,16 @@ export async function completeText(
   transport: typeof fetch,
 ): Promise<Result> {
   const { allocation, viewer, action, body, context } = pending
-  const response = await requestText(key, body, transport).catch((error) => {
-    if (error instanceof Refusal) throw error
-    throw new Refusal(
-      'OpenAI did not return a usable response. No note was saved. Use My notes to continue.',
-    )
-  })
+  const response = await requestText(key, body, transport).catch(
+    async (error) => {
+      if (error instanceof RequestRejected)
+        await db.tx((q) => settle(q, allocation))
+      if (error instanceof Refusal) throw error
+      throw new Refusal(
+        'OpenAI did not return a usable response. No note was saved. Use My notes to continue.',
+      )
+    },
+  )
   return db.tx(async (q) => {
     const s = await lockSpace(q, allocation.space, viewer.mode, Date.now())
     await meter(q, allocation, response.responseId, response.cost)

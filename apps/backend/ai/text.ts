@@ -87,6 +87,8 @@ export function prepareText(state: State, action: Message, compact: boolean) {
   }
 }
 
+export class RequestRejected extends Refusal {}
+
 export async function requestText(
   key: string,
   body: string,
@@ -102,11 +104,15 @@ export async function requestText(
     body,
     signal: AbortSignal.timeout(18000),
   })
-  if (!result.ok)
-    throw new Refusal(
+  if ([400, 401, 403, 404, 413, 422, 429].includes(result.status))
+    throw new RequestRejected(
       result.status === 429
         ? 'OpenAI is at its limit. You can still write a private note.'
         : 'OpenAI rejected the request. Check the workspace configuration.',
+    )
+  if (!result.ok)
+    throw new Refusal(
+      'The response is uncertain. Your allowance is held until verified.',
     )
   const data = response.parse(await result.json())
   const usage = data.usage
