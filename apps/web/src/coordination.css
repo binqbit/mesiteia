@@ -1,0 +1,16 @@
+.delete-target {
+  margin: 0 0 16px;
+  max-height: min(22dvh, 12rem);
+  overflow: auto;
+  padding: 12px 16px;
+  border-radius: 12px;
+  background: var(--soft);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.share-duration { flex-wrap: wrap }
+@media (max-width: 740px), (pointer: coarse) {
+  .note footer .plain, .filters .segmented button, .share-duration .segmented button {
+    min-height: 44px;
+  }
+}

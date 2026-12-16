@@ -11,9 +11,11 @@ import {
 } from 'lucide-react'
 import type { Note } from '../../../libs/common/contract'
 import { dateLabel, Dialog, firstName, partner, type ScreenProps } from './ui'
+import './coordination.css'
 
 type Edit =
-  { kind: 'create' } | { kind: 'edit' | 'share' | 'forget'; id: string; updatedAt: string }
+  | { kind: 'create' }
+  | { kind: 'edit' | 'share' | 'forget'; id: string; updatedAt: string; sharedUntil?: string }
 const hours = [1, 8, 24] as const
 const shared = (note: Note) => !!note.sharedUntil
 const sources = { chat: 'Chat', manual: 'Written note', voice: 'Call' }
@@ -35,7 +37,7 @@ export function Notes({ state, run, busy }: ScreenProps) {
   )
   const start = (kind: 'edit' | 'share' | 'forget', note: Note) => {
     setDraft(kind === 'edit' ? note.text : '')
-    setEdit({ kind, id: note.id, updatedAt: note.updatedAt })
+    setEdit({ kind, id: note.id, updatedAt: note.updatedAt, sharedUntil: note.sharedUntil })
   }
   const close = () => {
     setEdit(undefined)
@@ -179,6 +181,11 @@ export function Notes({ state, run, busy }: ScreenProps) {
         >
           {edit.kind !== 'create' && (!found || found.updatedAt !== edit.updatedAt) ? (
             <p>This note changed. Close and open the latest version before continuing.</p>
+          ) : edit.kind === 'share' && edit.sharedUntil !== found?.sharedUntil ? (
+            <p role="status">
+              Sharing changed or expired. Close this preview and reopen it to review the current
+              permissions.
+            </p>
           ) : edit.kind === 'create' || edit.kind === 'edit' ? (
             <form
               onSubmit={(e) => {
@@ -217,9 +224,12 @@ export function Notes({ state, run, busy }: ScreenProps) {
             found &&
             (edit.kind === 'forget' ? (
               <>
+                <blockquote className="delete-target">{found.text}</blockquote>
                 <p>
-                  Remove this note from memory and withdraw its details. Affected plans will need
-                  review. Information someone already saw cannot be recalled.
+                  {shared(found)
+                    ? 'Deleting this note withdraws its shared details and invalidates affected plans. '
+                    : 'This permanently removes the note from memory. '}
+                  Information someone already saw cannot be recalled.
                 </p>
                 <footer>
                   <button className="secondary" onClick={close}>
@@ -252,14 +262,17 @@ export function Notes({ state, run, busy }: ScreenProps) {
                     Shared until {dateLabel(found.sharedUntil, true)}. Withdrawal stops future use
                     and invalidates affected plans.
                   </p>
+                ) : !state.issues.length ? (
+                  <p>Restore access to the linked Jira work before sharing this note.</p>
                 ) : (
-                  <div className="row">
+                  <div className="row share-duration">
                     Share for
-                    <div className="segmented">
+                    <div className="segmented" role="group" aria-label="Sharing duration">
                       {hours.map((n) => (
                         <button
                           key={n}
                           aria-pressed={duration === n}
+                          disabled={busy}
                           onClick={() => setDuration(n)}
                         >
                           {n}h
@@ -286,7 +299,7 @@ export function Notes({ state, run, busy }: ScreenProps) {
                   ) : (
                     <button
                       className="primary"
-                      disabled={busy}
+                      disabled={busy || !state.issues.length}
                       onClick={async () => {
                         if (
                           await run(
