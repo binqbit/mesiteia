@@ -166,6 +166,13 @@ test('A file excerpt can be trimmed or cancelled and stays out of saved notes', 
     buffer: Buffer.from('Build 299 passed. Private draft.'),
   })
   await page.getByLabel('File excerpt').fill('Build 299 passed.')
+  const desktop = page.viewportSize()!
+  for (const [width, height] of [[320, 568], [800, 360]]) {
+    await page.setViewportSize({ width, height })
+    await expect(page.getByLabel('File excerpt')).toBeInViewport({ ratio: 1 })
+    await expect(button(page, 'Use excerpt')).toBeInViewport({ ratio: 1 })
+  }
+  await page.setViewportSize(desktop)
   await button(page, 'Use excerpt').click()
   await page.getByLabel('Message your assistant').fill('Which build passed?')
   await button(page, 'Send message').click()
@@ -435,4 +442,14 @@ test('keyboard dialogs restore focus and a drag beyond the editor keeps the note
   await page.mouse.click(8, 8)
   await expect(page.getByRole('dialog')).toHaveCount(0)
   await expect(edit).toBeFocused()
+})
+
+test('the offline demo keeps chat and attachments in view even in landscape', async ({ page }) => {
+  for (const [width, height] of [[320, 568], [800, 550], [800, 360]]) {
+    await page.setViewportSize({ width, height })
+    await expect(page.getByLabel('Message your assistant')).toBeInViewport({ ratio: 1 })
+    await expect(button(page, 'Attach file')).toBeInViewport({ ratio: 1 })
+    await expect(button(page, 'Send message')).toBeInViewport({ ratio: 1 })
+    await checkWidth(page)
+  }
 })

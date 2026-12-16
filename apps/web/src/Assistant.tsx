@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import {
   ArrowUp,
   ArrowUpRight,
@@ -134,6 +134,7 @@ export function Assistant({
   const [tabError, setTabError] = useState(false)
   const pendingTab = useRef<AbortController>()
   const assistant = useRef<HTMLElement>(null)
+  const callDetails = useId()
   const feed = useRef<HTMLDivElement>(null)
   const input = useRef<HTMLTextAreaElement>(null)
   const picker = useRef<HTMLInputElement>(null)
@@ -289,6 +290,8 @@ export function Assistant({
     input.current?.focus()
   }
   const available = state.realtime || voice.localAvailable
+  const compact = empty || voice.active
+  const welcome = empty && !voice.active
   const separateTab = hosted && state.realtime && microphoneBlocked()
   async function start() {
     if (!available) return setSetup(true)
@@ -337,17 +340,22 @@ export function Assistant({
 
   return (
     <section className="assistant" ref={assistant} hidden={!visible} aria-label="Chat">
-      {empty && !voice.active ? (
+      {welcome ? (
         <div className="welcome">
           {visible && <Orb active={false} />}
           <h1>Hello, {name}.</h1>
           <p>What’s on your mind?</p>
-          <button className="primary call" onClick={start} disabled={busy || ending || openingTab}>
+          <button
+            className={available ? 'primary call ready' : 'primary call'}
+            aria-describedby={available ? callDetails : undefined}
+            onClick={start}
+            disabled={busy || ending || openingTab}
+          >
             {separateTab ? <ArrowUpRight /> : <Phone />}
             {callLabel}
           </button>
           {available && (
-            <small className="call-info">
+            <small className="call-info" id={callDetails}>
               {separateTab && (
                 <>
                   This Jira page blocks the microphone. Chat stays here.
@@ -438,7 +446,7 @@ export function Assistant({
             </button>
           </div>
         )}
-        {empty && !voice.active && (
+        {welcome && !available && (
           <div className="suggestions">
             <button onClick={() => prompt('What should I work on next?')}>
               <Route />
@@ -455,7 +463,7 @@ export function Assistant({
           </div>
         )}
         <form
-          className="composer"
+          className={compact ? 'composer compact' : 'composer'}
           onSubmit={(event) => {
             event.preventDefault()
             void send(text)
@@ -488,11 +496,9 @@ export function Assistant({
             value={text}
             onChange={(e) => setText(e.target.value)}
             maxLength={2000}
-            rows={2}
+            rows={compact ? 1 : 2}
             disabled={thinking}
-            placeholder={
-              state.openai ? 'Message your assistant…' : 'Ask a question or type “Remember …”'
-            }
+            placeholder={state.openai ? 'Send a message…' : 'Try “Remember …”'}
             onKeyDown={(e) => {
               if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
                 e.preventDefault()

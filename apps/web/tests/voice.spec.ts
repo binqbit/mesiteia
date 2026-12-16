@@ -843,3 +843,38 @@ test('Realtime opens with the chat language and carries an in-call switch back t
     language: { language: 'uk' },
   })
 })
+
+test('call entry, attachments and microphone controls fit compact workspaces', async ({
+  page,
+}) => {
+  await mockPeer(page)
+  const { actions } = await workspace(page, true)
+  const start = page.getByRole('button', { name: 'Start a call' })
+  const message = page.getByLabel('Message your assistant')
+  const attach = page.getByRole('button', { name: 'Attach file' })
+  await expect(start).toHaveAccessibleDescription(/Audio goes to OpenAI.*Workspace pays/)
+  await expect(page.getByRole('button', { name: 'Plan my day' })).toHaveCount(0)
+  for (const [width, height] of [[320, 568], [800, 550], [800, 360]]) {
+    await page.setViewportSize({ width, height })
+    for (const control of [start, message, attach]) {
+      await expect(control).toBeInViewport({ ratio: 1 })
+    }
+  }
+  expect(actions).toEqual([])
+  expect(await page.evaluate(() => window.voiceFixture.microphone)).toBeUndefined()
+  await start.click()
+  await page.waitForFunction(() => !!window.voiceFixture.ready)
+  await page.evaluate(() => window.voiceFixture.ready?.())
+  await expect(page.getByText('Mic on', { exact: true })).toBeVisible()
+  for (const [width, height] of [[800, 360], [800, 550], [320, 568]]) {
+    await page.setViewportSize({ width, height })
+    await expect(message).toBeInViewport({ ratio: 1 })
+    await expect(attach).toBeInViewport({ ratio: 1 })
+    for (const name of ['Reply volume', 'Mute mic', 'End call']) {
+      await expect(page.getByRole('button', { name })).toBeInViewport({ ratio: 1 })
+    }
+  }
+  await page.getByRole('button', { name: 'End call' }).click()
+  await expect(start).toBeEnabled()
+  expect(actions.map((action) => action.type)).toEqual(['call', 'end'])
+})
