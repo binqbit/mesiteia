@@ -22,7 +22,7 @@ import { demoWorkspaces } from '../../../libs/common/workspaces'
 import type { WorkspaceAccess } from './session'
 import { ThemeToggle } from './Theme'
 import { Privacy } from './Privacy'
-import { Assistant } from './Assistant'
+import { Assistant, type CallMode } from './Assistant'
 import { Notes } from './Notes'
 import { Jira, Standups } from './Team'
 
@@ -53,7 +53,7 @@ export function Workspace({
 }) {
   const [popup, setPopup] = useState<Popup>()
   const [mobileNav, setMobileNav] = useState(false)
-  const [inCall, setInCall] = useState(false)
+  const [callMode, setCallMode] = useState<CallMode>(null)
   const [chatKey, setChatKey] = useState(0)
   const demo = state.mode !== 'LIVE'
   const name = state.names[state.role]
@@ -167,7 +167,7 @@ export function Workspace({
               </button>
             )}
             <ThemeToggle />
-            {visible && !inCall && (
+            {visible && !callMode && (
               <button
                 className="plain"
                 onClick={() => setChatKey((key) => key + 1)}
@@ -194,10 +194,16 @@ export function Workspace({
             {state.notice}
           </div>
         )}
-        {state.allowance && <small className="allowance">{state.allowance}</small>}
+        {state.allowance && (
+          <small className="allowance">
+            {state.allowance}
+            {callMode === 'realtime' && state.voiceBudgetLow &&
+              ' · This call reserves funds until usage is confirmed.'}
+          </small>
+        )}
         <Assistant
           workspace={access.workspace}
-          onCallChange={setInCall}
+          onCallChange={setCallMode}
           {...screen}
           key={JSON.stringify([chatKey, state.issues.map((issue) => issue.key).sort()])}
           refresh={refresh}

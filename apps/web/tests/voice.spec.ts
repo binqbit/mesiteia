@@ -328,6 +328,12 @@ test('ending during setup closes a late Realtime answer without enabling audio',
   await page.getByRole('button', { name: 'Start a call' }).click()
   await started
   await page.getByRole('button', { name: 'End call' }).click()
+  await expect(
+    page.getByRole('button', { name: 'Ending call…' }),
+  ).toBeDisabled()
+  await expect(page.getByRole('button', { name: 'Start a call' })).toHaveCount(
+    0,
+  )
   release()
   await expect
     .poll(() => actions.map((action) => action.type))
@@ -336,6 +342,45 @@ test('ending during setup closes a late Realtime answer without enabling audio',
     await page.evaluate(() => window.voiceFixture.microphone?.readyState),
   ).toBe('ended')
   expect(await page.evaluate(() => !!window.voiceFixture.ready)).toBe(false)
+  await expect(page.getByRole('button', { name: 'Start a call' })).toBeEnabled()
+})
+
+test('an active call explains the hold until the server settles it', async ({
+  page,
+}) => {
+  await mockPeer(page)
+  const { state } = await workspace(page, true)
+  let settle!: () => void
+  const pending = new Promise<void>((resolve) => {
+    settle = resolve
+  })
+  await page.route('**/api/action', async (route) => {
+    if (route.request().postDataJSON().type === 'end') {
+      await pending
+      state.realtime = true
+      state.voiceBudgetLow = false
+      state.allowance = 'Est. $1.493 left'
+    }
+    await route.fallback()
+  })
+  await page.getByRole('button', { name: 'Start a call' }).click()
+  await page.waitForFunction(() => !!window.voiceFixture.ready)
+  await page.evaluate(() => window.voiceFixture.ready?.())
+  state.realtime = false
+  state.voiceBudgetLow = true
+  state.allowance = 'Est. $0.168 left'
+  await page.evaluate(() => window.dispatchEvent(new Event('online')))
+  await expect(page.getByText(/This call reserves funds/)).toBeVisible()
+  await page.getByRole('button', { name: 'End call' }).click()
+  await expect(
+    page.getByRole('button', { name: 'Ending call…' }),
+  ).toBeDisabled()
+  expect(
+    await page.evaluate(() => window.voiceFixture.microphone?.readyState),
+  ).toBe('ended')
+  settle()
+  await expect(page.getByText('Est. $1.493 left')).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Start a call' })).toBeEnabled()
 })
 
 test('a change in where Chat processes speech stops capture until another explicit click', async ({

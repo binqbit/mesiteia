@@ -31,10 +31,11 @@ type Turn = {
   planId?: string
   continuation?: string
 }
+export type CallMode = 'realtime' | 'device' | null
 type AssistantProps = ScreenProps & {
   workspace: DemoWorkspace | null
   visible: boolean
-  onCallChange: (active: boolean) => void
+  onCallChange: (mode: CallMode) => void
   privacy: () => void
   refresh: () => Promise<void>
 }
@@ -102,6 +103,7 @@ export function Assistant({
   const [file, setFile] = useState<Attachment>()
   const [preview, setPreview] = useState<Attachment>()
   const [fileError, setFileError] = useState('')
+  const [negotiating, setNegotiating] = useState(false)
   const [closing, setClosing] = useState(false)
   const [setup, setSetup] = useState(false)
   const assistant = useRef<HTMLElement>(null)
@@ -160,9 +162,14 @@ export function Assistant({
     onTurn: (question) => send(question, 'voice'),
     open: state.realtime
       ? async (sdp) => {
-          const response = await request({ workspace, role: state.role }, { type: 'call', sdp })
-          if (!response.call) throw new Error('No call was created')
-          return response.call
+          setNegotiating(true)
+          try {
+            const response = await request({ workspace, role: state.role }, { type: 'call', sdp })
+            if (!response.call) throw new Error('No call was created')
+            return response.call
+          } finally {
+            setNegotiating(false)
+          }
         }
       : undefined,
     end: state.realtime
@@ -211,11 +218,13 @@ export function Assistant({
   useEffect(() => {
     // On short screens the call may start from a scrolled-down composer.
     if (voice.active && assistant.current) assistant.current.scrollTop = 0
-    onCallChange(voice.active)
-    return () => onCallChange(false)
-  }, [voice.active, onCallChange])
+    onCallChange(voice.active ? (voice.realtime ? 'realtime' : 'device') : null)
+    return () => onCallChange(null)
+  }, [voice.active, voice.realtime, onCallChange])
 
-  const callLabel = closing ? 'Ending call…' : available ? 'Start a call' : 'Voice setup'
+  // An offer can still allocate a paid session after a local cancellation.
+  const ending = closing || (!voice.active && negotiating)
+  const callLabel = ending ? 'Ending call…' : available ? 'Start a call' : 'Voice setup'
 
   return (
     <section className="assistant" ref={assistant} hidden={!visible} aria-label="Chat">
@@ -224,7 +233,7 @@ export function Assistant({
           {visible && <Orb active={false} />}
           <h1>Hello, {name}.</h1>
           <p>What’s on your mind?</p>
-          <button className="primary call" onClick={start} disabled={busy || closing}>
+          <button className="primary call" onClick={start} disabled={busy || ending}>
             <Phone />
             {callLabel}
           </button>
@@ -386,7 +395,7 @@ export function Assistant({
                   title={state.realtime ? 'Audio goes to OpenAI · Paid by your workspace' : 'Voice'}
                   aria-label={callLabel}
                   onClick={start}
-                  disabled={busy || closing}
+                  disabled={busy || ending}
                 >
                   <Phone />
                 </button>
