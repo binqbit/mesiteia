@@ -7,8 +7,11 @@ import {
   type Transport,
 } from './voice/openai'
 import { RealtimeTurns, type TurnHandlers } from './voice/turns'
+import { CallTranscript, type TranscriptWriter } from './voice/transcript'
+import { contextLimit } from './voice/dialogue'
 
 export { VoiceSetupError, validateOffer }
+export type { VoiceTranscript } from './voice/transcript'
 
 export interface RealtimeOptions extends TurnHandlers {
   enabled: boolean
@@ -16,6 +19,7 @@ export interface RealtimeOptions extends TurnHandlers {
   maxSeconds?: number
   maxResponses?: number
   maxOutputTokens?: number
+  onTranscript?: TranscriptWriter
   onEnd?(owner: string, id: string, confirmed: boolean): Promise<void>
 }
 
@@ -30,6 +34,7 @@ type Call = {
   owner: string
   connection: RealtimeConnection
   turns: RealtimeTurns
+  transcript?: CallTranscript
   opening?: Promise<string>
   timer?: ReturnType<typeof setTimeout>
   closing?: Promise<void>
@@ -66,6 +71,8 @@ export class RealtimeCalls {
     ) {
       throw new Error('Live calls are disabled.')
     }
+    if (context.length > contextLimit)
+      throw new Error('Call context too large.')
     validateOffer(sdp)
     if ([...this.calls.values()].some((call) => call.owner === owner)) {
       throw new Error('A call is already active.')
@@ -84,16 +91,35 @@ export class RealtimeCalls {
       onTool: (...args) => this.options.onTool(...args),
     })
     const call: Call = { owner, connection, turns }
+    if (this.options.onTranscript) {
+      call.transcript = new CallTranscript(
+        owner,
+        id,
+        this.options.onTranscript,
+        this.options.onUsage,
+        (allowed) => turns.allowance(allowed),
+      )
+    }
     this.calls.set(id, call)
 
     try {
-      call.opening = connection.open(owner, sdp, context, this.tokens, {
-        onEvent: (event) => turns.receive(event),
-        onLost: () => void this.finish(id, call),
-      })
+      call.opening = connection.open(
+        owner,
+        sdp,
+        !!call.transcript,
+        this.tokens,
+        {
+          onEvent: (event) => {
+            call.transcript?.observe(event)
+            return turns.receive(event)
+          },
+          onLost: () => void this.finish(id, call),
+        },
+      )
       const answer = await call.opening
       if (call.closing || this.stopped)
         throw new Error('Voice setup cancelled.')
+      if (context) turns.update(context)
       call.timer = setTimeout(
         () => void this.finish(id, call),
         this.seconds * 1000,
@@ -106,6 +132,26 @@ export class RealtimeCalls {
       throw new VoiceSetupError('control')
     } finally {
       delete call.opening
+    }
+  }
+
+  update(owner: string, id: string, context: string) {
+    const call = this.calls.get(id)
+    if (
+      !call ||
+      call.owner !== owner ||
+      call.closing ||
+      call.opening ||
+      !context ||
+      context.length > contextLimit
+    )
+      return false
+    try {
+      call.turns.update(context)
+      return true
+    } catch {
+      void this.finish(id, call)
+      return false
     }
   }
 
@@ -129,7 +175,12 @@ export class RealtimeCalls {
     call.closing = Promise.resolve()
       .then(async () => {
         const ended = await call.connection.hangup()
-        await this.options.onEnd?.(call.owner, id, ended && call.turns.settled)
+        const metered = await call.transcript?.close(this.seconds)
+        await this.options.onEnd?.(
+          call.owner,
+          id,
+          ended && metered !== false && call.turns.settled,
+        )
       })
       .catch(() => {
         // Keep the reservation and avoid exposing provider or caller information.

@@ -181,11 +181,13 @@ test('unexpected handshake model blocks audio and terminates the provider sessio
 })
 
 test('one-way provider audio is hung up before opening the microphone', async () => {
-  const { calls, requests, connections } = harness({}, () =>
-    new Response(offer + 'a=recvonly\r\n', {
-      status: 201,
-      headers: { Location: '/v1/realtime/calls/rtc_mock' },
-    }),
+  const { calls, requests, connections } = harness(
+    {},
+    () =>
+      new Response(offer + 'a=recvonly\r\n', {
+        status: 201,
+        headers: { Location: '/v1/realtime/calls/rtc_mock' },
+      }),
   )
   await assert.rejects(calls.open(owner, offer), VoiceSetupError)
   assert.equal(connections.length, 0)
@@ -408,4 +410,134 @@ test('unexpected generation cannot trigger a private tool or settle the reservat
   await settle()
   assert.deepEqual(tools, [])
   assert.deepEqual(ends, [[owner, id, false]])
+})
+
+test('private snapshots are coalesced across turns without speaking or replacing the instructions', async () => {
+  const { calls, requests, channel } = harness()
+  const { id } = await calls.open(owner, offer, '{"title":"Private context"}')
+  const config = JSON.parse(
+    String((requests[0].init?.body as FormData).get('session')),
+  )
+  assert.doesNotMatch(config.instructions, /Private context/)
+  assert.deepEqual(config.audio.input.noise_reduction, { type: 'near_field' })
+  assert.equal(config.audio.input.turn_detection.type, 'semantic_vad')
+  assert.match(JSON.stringify(channel.sent[1]), /Private context/)
+  assert.equal(calls.update('wrong', id, 'private'), false)
+  assert.equal(calls.update(owner, id, 'x'.repeat(4501)), false)
+  channel.event({ type: 'input_audio_buffer.speech_started' })
+  assert.equal(calls.update(owner, id, 'one'), true)
+  assert.equal(calls.update(owner, id, 'two'), true)
+  assert.equal(channel.sent.length, 2)
+  channel.event({ type: 'input_audio_buffer.committed' })
+  assert.match(JSON.stringify(channel.sent[2]), /two/)
+  assert.equal(channel.sent[3].type, 'response.create')
+  channel.respond('r1')
+  await settle()
+  await calls.end(owner, id)
+  assert.equal(calls.update(owner, id, 'latest'), false)
+})
+
+test('delayed input transcripts keep original order and assistant text waits for playout', async () => {
+  const entries: Parameters<NonNullable<RealtimeOptions['onTranscript']>>[2][] =
+    []
+  const { calls, channel, requests, charges, ends } = harness({
+    onTranscript: async (_owner, _id, entry) => {
+      entries.push(entry)
+    },
+  })
+  const { id } = await calls.open(owner, offer)
+  const config = JSON.parse(
+    String((requests[0].init?.body as FormData).get('session')),
+  )
+  assert.equal(config.audio.input.transcription.model, 'gpt-4o-mini-transcribe')
+  channel.event({ type: 'input_audio_buffer.speech_started', item_id: 'i1' })
+  channel.event({ type: 'input_audio_buffer.committed', item_id: 'i1' })
+  channel.event({ type: 'output_audio_buffer.started', response_id: 'r1' })
+  channel.event({
+    type: 'response.output_audio_transcript.done',
+    response_id: 'r1',
+    transcript: 'Hi there!',
+  })
+  channel.respond('r1')
+  await settle()
+  assert.equal(entries.length, 0)
+  channel.played('r1')
+  const input = {
+    type: 'conversation.item.input_audio_transcription.completed',
+    item_id: 'i1',
+    transcript: 'Hello',
+    usage: { type: 'tokens', ...usage },
+  }
+  channel.event(input)
+  channel.event(input)
+  channel.played('r1')
+  await settle()
+  assert.deepEqual(
+    entries.sort((a, b) => a.seq - b.seq),
+    [
+      { seq: 1, role: 'user', text: 'Hello', interrupted: false },
+      { seq: 2, role: 'assistant', text: 'Hi there!', interrupted: false },
+    ],
+  )
+  assert.equal(charges.length, 2)
+  assert.deepEqual(charges[1], [
+    owner,
+    id,
+    'asr:i1',
+    { type: 'tokens', ...usage, transcription: true },
+  ])
+  await calls.end(owner, id)
+  assert.deepEqual(ends, [[owner, id, true]])
+})
+
+test('cleared and unfinished assistant replies keep no generated words in the archive', async () => {
+  const entries: Parameters<NonNullable<RealtimeOptions['onTranscript']>>[2][] =
+    []
+  const { calls, channel, charges, ends } = harness({
+    maxSeconds: 30,
+    onTranscript: async (_owner, _id, entry) => {
+      await settle()
+      entries.push(entry)
+    },
+  })
+  const { id } = await calls.open(owner, offer)
+  for (const n of [1, 2, 3]) {
+    channel.event({ type: 'input_audio_buffer.committed', item_id: 'i' + n })
+    channel.event({ type: 'output_audio_buffer.started', response_id: 'r' + n })
+    channel.event({
+      type: 'response.output_audio_transcript.done',
+      response_id: 'r' + n,
+      transcript: 'Never archive this.',
+    })
+    channel.respond('r' + n, undefined, n === 2 ? 'cancelled' : 'completed')
+    await settle()
+    if (n === 1)
+      channel.event({ type: 'output_audio_buffer.cleared', response_id: 'r1' })
+    if (n === 2) channel.played('r2')
+  }
+  channel.event({
+    type: 'conversation.item.input_audio_transcription.failed',
+    item_id: 'i1',
+  })
+  channel.event({
+    type: 'conversation.item.input_audio_transcription.completed',
+    item_id: 'i2',
+    transcript: 'Hi',
+    usage: { type: 'duration', seconds: 1.5 },
+  })
+  await calls.end(owner, id)
+  assert.equal(entries.length, 6)
+  assert.ok(
+    entries.every((entry) =>
+      entry.seq === 3 ? entry.text === 'Hi' : !entry.text && entry.interrupted,
+    ),
+  )
+  assert.deepEqual(
+    charges.slice(3).map(([, , receipt, usage]) => [receipt, usage.seconds]),
+    [
+      ['asr:i2', 1.5],
+      ['asr:estimate', 30],
+    ],
+  )
+  assert.deepEqual(ends, [[owner, id, true]])
 })

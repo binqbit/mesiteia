@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import type { ProviderEvent } from './openai'
+import { contextItem } from './dialogue'
 
 type Usage = Record<string, unknown>
 export interface TurnHandlers {
@@ -51,6 +52,7 @@ export class RealtimeTurns {
   private phase: Phase = 'idle'
   private count = 0
   private low = false
+  private snapshot?: string
   private final = false
   private pending = false
   private speaking = false
@@ -70,6 +72,29 @@ export class RealtimeTurns {
 
   get settled() {
     return this.phase === 'idle'
+  }
+
+  allowance(allowed: boolean | 'low') {
+    if (!allowed) this.actions.finish()
+    if (allowed === 'low') this.low = true
+  }
+
+  update(context: string) {
+    this.snapshot = context
+    this.flush()
+  }
+
+  private flush() {
+    if (
+      !this.snapshot ||
+      !this.settled ||
+      this.speaking ||
+      this.final ||
+      this.actions.closed()
+    )
+      return
+    this.actions.send(contextItem(this.snapshot))
+    this.snapshot = undefined
   }
 
   async receive(event: ProviderEvent) {
@@ -105,6 +130,7 @@ export class RealtimeTurns {
   }
 
   private respond() {
+    this.flush()
     if (
       !this.pending ||
       this.speaking ||
@@ -153,7 +179,7 @@ export class RealtimeTurns {
       response.usage,
     )
     if (!allowed) throw new Error('No call allowance left.')
-    this.low = allowed === 'low'
+    this.allowance(allowed)
     if (this.actions.closed()) return
 
     if (response.status === 'completed' && this.turn === this.responseTurn) {
