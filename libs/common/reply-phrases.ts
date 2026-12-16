@@ -193,9 +193,17 @@ export const messages: Record<string, Pair> = {
     'Курсор пагінації зміниться.',
     'Курсор пагинации изменится.',
   ],
+  'The pagination cursor may change.': [
+    'Курсор пагінації може змінитися.',
+    'Курсор пагинации может измениться.',
+  ],
   'The adapter can be tested with sample responses.': [
     'Адаптер можна перевірити на прикладах відповідей.',
     'Адаптер можно проверить на примерах ответов.',
+  ],
+  'The adapter cannot be tested with sample responses.': [
+    'Адаптер не можна перевірити на прикладах відповідей.',
+    'Адаптер нельзя проверить на примерах ответов.',
   ],
   'The staging check is still pending.': [
     'Перевірка на тестовому сервері ще попереду.',
@@ -297,6 +305,11 @@ export const meeting: Record<string, Pair> = {
     [
       'Контракт API змінюється. Відклади адаптер і займися незалежною частиною роботи.',
       'Контракт API меняется. Отложи адаптер и займись независимой частью работы.',
+    ],
+  'The contract may change. Leave the adapter on hold and work independently.':
+    [
+      'Контракт API може змінитися. Відклади адаптер і займися незалежною частиною роботи.',
+      'Контракт API может измениться. Отложи адаптер и займись независимой частью работы.',
     ],
   'One dependency is still unconfirmed. Keep the adapter on hold and ask for clarification.':
     [

@@ -31,7 +31,9 @@ const states: string[] = [facts.ready, facts.working, facts.blocked, facts.done]
 function category(text: string) {
   if (states.includes(text)) return 'status'
   if (text === facts.stable || text === facts.changing) return 'format'
-  if (text === facts.fixed || text === facts.moving) return 'cursor'
+  if (text === facts.fixed || text === facts.moving || text === facts.unsettled)
+    return 'cursor'
+  if (text === facts.mock || text === facts.noMock) return 'mocks'
   return text
 }
 

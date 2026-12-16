@@ -12,7 +12,9 @@ export const facts = {
   changing: 'The response format may change.',
   fixed: 'The pagination cursor is stable.',
   moving: 'The pagination cursor will change.',
+  unsettled: 'The pagination cursor may change.',
   mock: 'The adapter can be tested with sample responses.',
+  noMock: 'The adapter cannot be tested with sample responses.',
   pending: 'The staging check is still pending.',
   risk: 'The deployed version may be wrong. Verify staging before testing.',
 } as const
@@ -70,33 +72,40 @@ export function preview(text: string, owner: Role): string[] {
       result.push(facts.help)
   }
   if (owner === 'maya') {
-    const change =
-      "(?:will change|is changing|is not stable|isn't stable|may change|will move|is moving|is not fixed)"
+    const change = '(?:will change|is changing|will move|is moving)'
+    const uncertain =
+      "(?:may change|is unstable|(?:is not|isn't|is no longer) (?:stable|fixed|settled))"
     const stable =
-      "(?:(?:is |looks |stays |'s )?(?:stable|settled|fixed|final|locked|ready|unchanged))"
-    for (const [subject, yes, no] of [
+      "(?:(?:is |stays |'s )?(?:stable|settled|fixed|final|locked|unchanged))"
+    for (const [subject, yes, no, maybe] of [
       [
         '(?:response (?:format|shape|schema)|format|schema)',
         facts.stable,
+        facts.changing,
         facts.changing,
       ],
       [
         '(?:cursor|pagination|way we get the next page)',
         facts.fixed,
         facts.moving,
+        facts.unsettled,
       ],
     ]) {
       const matches = (pattern: string) =>
         new RegExp('\\b' + subject + '\\s*' + pattern + '\\b').test(s)
       if (matches(change)) result.push(no)
+      else if (matches(uncertain)) result.push(maybe)
       else if (matches(stable)) result.push(yes)
     }
-    if (
-      /\b(?:format and (?:the )?cursor|cursor and (?:the )?format) are (stable|fixed)\b/.test(
+    const pair =
+      /\b(?:format and (?:the )?(?:pagination )?cursor|cursor and (?:the )?(?:response )?format) are (stable|fixed|unstable|not stable|not fixed)\b/.exec(
         s,
       )
-    )
-      result.push(facts.stable, facts.fixed)
+    if (pair) {
+      if (pair[1] === 'stable' || pair[1] === 'fixed')
+        result.push(facts.stable, facts.fixed)
+      else result.push(facts.changing, facts.unsettled)
+    }
     if (
       /\b(still need to test|check (?:is )?(?:still )?pending|waiting for (?:the )?(?:test|check)|haven't tested)\b/.test(
         s,
@@ -104,14 +113,29 @@ export function preview(text: string, owner: Role): string[] {
     )
       result.push(facts.pending)
   }
-  if (
-    owner === 'sam' &&
-    /\b(can (?:use|start with|test with|work with) (?:sample (?:data|responses)|mocks)|mocks (?:are |will work|work)|sample (?:responses|data) (?:are fine|work)|adapter can be tested with sample responses)\b/.test(
-      s,
-    ) &&
-    !/\b(no|not|cannot|can't|unsafe)\b/.test(s)
-  )
-    result.push(facts.mock)
+  if (owner === 'sam') {
+    if (
+      /\bi (?:cannot|can't|can no longer) (?:use|start with|test with|work with) (?:sample (?:data|responses)|mocks)\b/.test(
+        s,
+      ) ||
+      /\b(?:mocks|sample responses|sample data) (?:are (?:unavailable|broken|unusable|not usable)|no longer work|don't work|do not work)\b/.test(
+        s,
+      ) ||
+      /\badapter cannot be tested with sample responses\b/.test(s)
+    )
+      result.push(facts.noMock)
+    else if (
+      (/\bcan (?:use|start with|test with|work with) (?:sample (?:data|responses)|mocks)\b/.test(
+        s,
+      ) ||
+        /\b(?:mocks|sample responses|sample data) (?:are (?:fine|enough|sufficient|usable)|will work|work)\b/.test(
+          s,
+        ) ||
+        /\badapter can be tested with sample responses\b/.test(s)) &&
+      !/\b(?:no|not|cannot|can't|never|unsafe)\b/.test(s)
+    )
+      result.push(facts.mock)
+  }
   if (
     /\b(wrong (?:build|version)|deployed version may be wrong|deployment (?:problem|issue)|deployed (?:the )?wrong)\b/.test(
       s,

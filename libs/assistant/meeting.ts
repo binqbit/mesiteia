@@ -77,14 +77,16 @@ function resolve(
 ): Outcome {
   const contract = new Set(updates.find((u) => u.role === 'maya')?.facts)
   const adapter = new Set(updates.find((u) => u.role === 'sam')?.facts)
+  const cursorChange =
+    contract.has(facts.moving) || contract.has(facts.unsettled)
   if (updates.some((u) => u.facts.includes(facts.risk))) return 'risk'
   if (
     (contract.has(facts.stable) && contract.has(facts.changing)) ||
-    (contract.has(facts.fixed) && contract.has(facts.moving))
+    (contract.has(facts.fixed) && cursorChange) ||
+    (adapter.has(facts.mock) && adapter.has(facts.noMock))
   )
     return 'conflict'
-  if (contract.has(facts.changing) || contract.has(facts.moving))
-    return 'alternative'
+  if (contract.has(facts.changing) || cursorChange) return 'alternative'
   if (
     !contract.has(facts.stable) ||
     !contract.has(facts.fixed) ||
@@ -94,13 +96,21 @@ function resolve(
   return check === 'passed' ? 'review' : 'samples'
 }
 
-function recapFor(outcome: Outcome, check: State['check']) {
+function recapFor(
+  outcome: Outcome,
+  check: State['check'],
+  agenda: AgendaEntry[],
+) {
+  const willChange = agenda.some(
+    (entry) => entry.role === 'maya' && entry.facts.includes(facts.moving),
+  )
   return {
     risk: 'Check the deployed version before any integration work.',
     conflict:
       'The updates disagree. Confirm the contract before starting the adapter.',
-    alternative:
-      'The contract is changing. Leave the adapter on hold and work independently.',
+    alternative: willChange
+      ? 'The contract is changing. Leave the adapter on hold and work independently.'
+      : 'The contract may change. Leave the adapter on hold and work independently.',
     wait: 'One dependency is still unconfirmed. Keep the adapter on hold and ask for clarification.',
     review:
       'The simulated v2 check on staging build 184 passed. A person can now review the connection.',
@@ -127,8 +137,8 @@ function coordinate(
       'Compare the conflicting reports against the same contract version.',
     ],
     alternative: [
-      'Use the time for independent work and avoid coding against the changing contract.',
-      'Compare the new format and cursor before sharing replacement samples.',
+      'Use the time for independent work until the contract is settled.',
+      'Confirm the format and cursor before sharing replacement samples.',
     ],
     wait: [
       'Keep the adapter on hold while we check the missing information.',
@@ -170,7 +180,8 @@ function reconcile(approved: string[]) {
   const visible = new Set(approved)
   for (const group of [
     [facts.stable, facts.changing],
-    [facts.fixed, facts.moving],
+    [facts.fixed, facts.moving, facts.unsettled],
+    [facts.mock, facts.noMock],
     workStatus,
   ]) {
     const claims = group.filter((fact) => visible.has(fact))
@@ -262,7 +273,7 @@ export function discuss(
   }
 
   const outcome = resolve(agenda, check)
-  const recap = recapFor(outcome, check)
+  const recap = recapFor(outcome, check, agenda)
   meeting.coordination = coordinate(outcome, check, meeting)
   const focus = directions?.focus
   const absence = meeting.updates.some((u) =>

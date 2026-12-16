@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import type { Issue } from '../common/contract'
+import { questions } from '../common/colleagues'
 import { localReply } from '../common/reply-language'
 import { facts } from './memory'
 import { finish, newSpace, type Space, type Viewer } from './standup'
@@ -180,4 +181,94 @@ test('LIVE cannot present simulated staging checks or treat a user assertion as 
   ).job!
   assert.ok(finish(simulated, id, at))
   assert.equal(view(simulated, consumer, at).standups[0].status, 'outdated')
+})
+
+test('an unstable format or cursor replaces an earlier automatic sample plan', () => {
+  for (const text of [
+    'The response format is unstable.',
+    'The cursor is no longer fixed.',
+    'The pagination cursor is unstable.',
+  ]) {
+    const s = newSpace(at, 'LIVE')
+    control(
+      s,
+      provider,
+      {
+        type: 'message',
+        text: 'The response format and the pagination cursor are stable.',
+      },
+      at,
+    )
+    control(s, consumer, { type: 'message', text: 'Mocks are fine.' }, at)
+    assert.equal(meet(s).plan.title, 'Build the adapter with sample data')
+    control(s, provider, { type: 'message', text }, at)
+    assert.equal(view(s, consumer, at).standups[0].status, 'outdated', text)
+    const next = meet(s)
+    assert.equal(next.plan.title, 'Prepare adapter error tests', text)
+    assert.match(next.recap, /contract may change/)
+    assert.doesNotMatch(JSON.stringify(next), /cursor will change/)
+  }
+})
+
+test('a mention of mocks or an uncertain API report cannot authorize the adapter', () => {
+  for (const text of [
+    'Mocks are unavailable.',
+    'Mocks are broken.',
+    'I never can use mocks.',
+    'I cannot use sample data.',
+  ]) {
+    const s = newSpace(at, 'LIVE')
+    share(s, provider, stable)
+    control(s, consumer, { type: 'message', text }, at)
+    assert.equal(meet(s).plan.title, 'Hold the adapter', text)
+  }
+  const unconfirmed = newSpace(at, 'LIVE')
+  share(unconfirmed, consumer, 'I can work with mocks.')
+  control(
+    unconfirmed,
+    provider,
+    {
+      type: 'message',
+      text: 'The response format looks stable. The cursor is ready.',
+    },
+    at,
+  )
+  assert.equal(meet(unconfirmed).plan.title, 'Hold the adapter')
+})
+
+test('the integrator can correct an earlier automatic confirmation and manual conflicts require clarification', () => {
+  const s = newSpace(at, 'LIVE')
+  share(s, provider, stable)
+  const say = (text: string) =>
+    control(s, consumer, { type: 'message', text }, at)
+  for (const correction of [
+    'I can no longer use mocks.',
+    'I cannot start with mocks.',
+    'Mocks no longer work.',
+    'Mocks are not usable.',
+  ]) {
+    say('I can use mocks.')
+    assert.equal(meet(s).plan.title, 'Build the adapter with sample data')
+    say(correction)
+    assert.equal(
+      view(s, provider, at).standups[0].status,
+      'outdated',
+      correction,
+    )
+    assert.deepEqual(view(s, consumer, at).preparation?.facts, [facts.noMock])
+    assert.equal(meet(s).plan.title, 'Hold the adapter')
+  }
+  say('I can use sample responses for the adapter.')
+  assert.deepEqual(view(s, consumer, at).preparation?.facts, [facts.mock])
+  share(s, consumer, 'I cannot use mocks.')
+  const conflict = meet(s)
+  assert.match(conflict.recap, /disagree/)
+  assert.deepEqual(
+    conflict.meeting?.openQuestions.filter((q) => q.role === consumer.role),
+    [{ role: consumer.role, question: questions.adapter }],
+  )
+  assert.doesNotMatch(
+    JSON.stringify(conflict.discussion),
+    /adapter (?:can|cannot) be tested/,
+  )
 })

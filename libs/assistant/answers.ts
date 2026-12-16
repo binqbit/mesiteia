@@ -4,14 +4,16 @@ import { facts } from './memory'
 const subjects: Record<Exclude<ColleagueTopic, 'availability'>, string[]> = {
   status: Object.values(facts),
   format: [facts.stable, facts.changing],
-  cursor: [facts.fixed, facts.moving],
+  cursor: [facts.fixed, facts.moving, facts.unsettled],
   staging: [facts.pending, facts.risk],
-  adapter: [facts.mock],
+  adapter: [facts.mock, facts.noMock],
   blockers: [
     facts.blocked,
     facts.help,
     facts.changing,
     facts.moving,
+    facts.unsettled,
+    facts.noMock,
     facts.pending,
     facts.risk,
   ],
@@ -30,6 +32,8 @@ export function answerQuestion(
   for (const [yes, no, clarify] of [
     [facts.stable, facts.changing, questions.format],
     [facts.fixed, facts.moving, questions.cursor],
+    [facts.fixed, facts.unsettled, questions.cursor],
+    [facts.mock, facts.noMock, questions.adapter],
     [facts.done, facts.working, questions.status],
     [facts.done, facts.blocked, questions.status],
     [facts.done, facts.help, questions.status],
