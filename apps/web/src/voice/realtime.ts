@@ -236,6 +236,7 @@ export class RealtimeAudio implements VoiceSession {
   }
 
   private control(command: VoiceControl) {
+    this.signals.commandReceived()
     const current = Math.round(this.playback.volume * 100)
     switch (command.action) {
       case 'end':

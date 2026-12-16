@@ -421,6 +421,41 @@ test('a late voice control cannot end a new call or alter its volume', async ({
   await page.getByRole('button', { name: 'End call' }).click()
 })
 
+test('intentional silence after a control never prompts the caller to repeat it', async ({
+  page,
+}) => {
+  await page.clock.install()
+  await mockPeer(page)
+  await workspace(page, true, true)
+  const controls: VoiceControl[] = []
+  await page.route('**/api/call-controls', (route) =>
+    route.fulfill({ json: { controls } }),
+  )
+  await page.getByRole('button', { name: 'Start a call' }).click()
+  await page.waitForFunction(() => !!window.voiceFixture.ready)
+  await page.evaluate(() => {
+    AnalyserNode.prototype.getFloatTimeDomainData = (buffer) => buffer.fill(0.1)
+    window.voiceFixture.ready?.()
+  })
+  await page.clock.fastForward(250)
+  await page.evaluate(() => {
+    AnalyserNode.prototype.getFloatTimeDomainData = (buffer) => buffer.fill(0)
+  })
+  controls.push({ seq: 1, action: 'show' })
+  await page.clock.fastForward(1000)
+  await expect(page.getByRole('slider', { name: 'Reply volume' })).toBeVisible()
+  await page.clock.fastForward(9000)
+  await expect(page.getByText(/If you expected a reply/)).toHaveCount(0)
+  controls.push({ seq: 2, action: 'quiet' })
+  await page.clock.fastForward(1000)
+  await expect(page.getByText('Quiet mode', { exact: true })).toBeVisible()
+  await page.getByRole('button', { name: 'Mute mic', exact: true }).click()
+  await page.getByRole('button', { name: 'Unmute mic' }).click()
+  await page.clock.fastForward(9000)
+  await expect(page.getByText(/Listening quietly/)).toBeVisible()
+  await page.getByRole('button', { name: 'End call' }).click()
+})
+
 test('device-only audio volume gives a useful fallback and access loss ends the call', async ({
   page,
 }) => {
@@ -502,7 +537,7 @@ test('a weak signal, a missing reply and a device pause have different recovery 
   await expect(page.getByText(/signal is very low/)).toHaveCount(0)
   await input(0)
   await page.clock.fastForward(8300)
-  await expect(page.getByText(/No reply audio yet/)).toBeVisible()
+  await expect(page.getByText(/If you expected a reply/)).toBeVisible()
   await page.evaluate(() => {
     Object.defineProperty(window.voiceFixture.microphone!, 'muted', {
       value: true,

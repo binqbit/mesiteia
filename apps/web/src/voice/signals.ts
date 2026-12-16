@@ -46,7 +46,7 @@ const quiet =
 const weak =
   'The microphone signal is very low. Move closer or check your input volume.'
 const noReply =
-  'No reply audio yet. Pause after your question. If it stays quiet, try Chat.'
+  'Take your time. If you expected a reply, you can also use Chat.'
 
 // These hints describe locally observed audio. Microphone activity alone
 // does not tell us whether the provider recognized or received any words.
@@ -72,7 +72,7 @@ export class CallSignals {
   connected() {
     this.inputCheckAt = Date.now() + 6000
     this.events.activity('listening')
-    if (!this.events.muted()) this.show(prompt)
+    if (!this.events.muted() && !this.quietMode) this.show(prompt)
   }
 
   limit() {
@@ -89,8 +89,14 @@ export class CallSignals {
 
   quiet(enabled: boolean) {
     this.quietMode = enabled
-    this.resetInput()
     this.events.quiet(enabled)
+  }
+
+  // A confirmed control is itself the response. It need not produce audio.
+  commandReceived() {
+    this.inputAt = 0
+    this.inputCheckAt = 0
+    if (!this.paused) this.show('')
   }
 
   sample(mic: Signal, speaker: Signal, micUnavailable: boolean) {
@@ -122,6 +128,7 @@ export class CallSignals {
       )
       return
     }
+    if (this.quietMode) return
 
     if (input.level > 0) this.lowSignal = true
     if (speaking) {
@@ -131,7 +138,7 @@ export class CallSignals {
       this.inputCheckAt = 0
       this.inputAt = now
       this.show('')
-    } else if (!this.quietMode && this.inputAt && now - this.inputAt >= 8000) {
+    } else if (this.inputAt && now - this.inputAt >= 8000) {
       this.show(noReply)
     } else if (this.inputCheckAt && now >= this.inputCheckAt) {
       this.show(this.lowSignal ? weak : quiet)
