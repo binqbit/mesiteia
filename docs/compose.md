@@ -41,4 +41,12 @@ The API reads `FORGE_APP_ID`, `FORGE_ENVIRONMENT_ID`, `FORGE_BRIDGE_SIGNING_KEY`
 docker compose -p mesiteia-live -f compose.yaml -f infra/live.yaml up --build --wait
 ```
 
-With separate authorization for metered operations, add `-f infra/openai.yaml` after the LIVE overlay and before `up`. This passes the server credential, feature switches and four spending limits only to the API. Both feature switches default to false. The base file loads none of the Forge or provider settings. Keep a different project name and port for each concurrent installation.
+Keep a different project name and port for each concurrent installation.
+
+## Enable metered features
+
+Only use this route with explicit permission to spend real funds. A paid demo still uses fictional Jira tasks. Calls and messages can send personal input to OpenAI.
+
+Add `-f infra/openai.yaml` after `-f compose.yaml` for DEMO, or after the LIVE overlay for Jira. Put the extra file before `up`. This enables external network access for the API and passes only that service the server credential and spending settings. The default Compose file loads none of the Forge or provider settings.
+
+Set `OPENAI_API_KEY`, `OPENAI_FUND_USD`, `OPENAI_DAILY_USD`, `OPENAI_PERSON_USD` and `OPENAI_STANDUP_USD` in the protected operator environment. The standup reserve must be below both the total and daily funds. Enable `OPENAI_CHAT=true` or `OPENAI_VOICE=true` only for the approved features. Both switches default to false.

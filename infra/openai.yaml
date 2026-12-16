@@ -1,6 +1,7 @@
 # Explicitly opt into metered operations only after authorizing a budget.
 services:
   api:
+    networks: [edge]
     environment:
       OPENAI_API_KEY: ${OPENAI_API_KEY:?Set a server-side API credential}
       OPENAI_CHAT: ${OPENAI_CHAT:-false}
