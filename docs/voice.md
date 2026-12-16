@@ -4,6 +4,8 @@ In **Assistant**, check the label under **Start a call** to see where your speec
 
 For a live call in the [local demo](run.md#enable-openai), put `OPENAI_API_KEY` in the root `.env` and restart `npm run demo`. The key enables paid chat and Realtime calls by default. A call labeled OpenAI draws on the organizer’s allowance. Use `npm run demo:offline` for on-device speech and local chat only.
 
+Set `OPENAI_CHAT=false` to keep chat replies, calendar summaries and standup planning local. With voice enabled, OpenAI can still receive memory excerpts during a call, prepare a private call summary and handle background tasks.
+
 Wait for **Mic on** and speak first. Try saying “Remember that I still need to test build 184 in staging.” Pause for a reply, then ask “What do you remember?” Choose **End call** and check **My notes**. Correct the build number there if the assistant misheard it.
 
 **Your agent can automatically share a short work update for 48 hours.** In this example, teammates can learn that the staging check is pending. The detailed call summary stays private. Say “Keep this private” in the same update to withhold it. Review the exact wording under **My notes → Shared details**. Choose **Review sharing → Withdraw sharing** to stop future use.

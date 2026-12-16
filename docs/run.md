@@ -63,8 +63,8 @@ End any calls in the selected workspace first. Choose **Explore the demo → Res
 OpenAI is the only external AI provider. With the organizer’s permission, put `OPENAI_API_KEY` in the root `.env` and restart `npm run demo`. You can also set it in the server environment, which takes precedence. Keep the key private. The web client never needs it. See [the settings example](../.env.example).
 
 - **Voice** becomes available with the key and sufficient allowance. Click **Start a call** and grant microphone access if asked. Voice includes transcription, a private summary and background work. Set `OPENAI_VOICE=false` to disable Realtime and pause its task worker.
-- **Text** uses OpenAI when a key and sufficient allowance are available. Look for **Chat uses OpenAI**. Set `OPENAI_CHAT=false` for rule-based chat.
-- **Background work** can use OpenAI whenever either feature is enabled. The worker can refine closed calendar summaries against each person’s allowance and prioritize standup questions against the team reserve. With no funding, the local summaries and standup rules still work.
+- **Text** uses OpenAI when a key and sufficient allowance are available. Look for **Chat uses OpenAI**. Set `OPENAI_CHAT=false` for rule-based chat, local calendar summaries and local standup planning. This leaves Realtime calls and voice tasks available.
+- **Calendar and standup** can use OpenAI when paid chat is enabled. The worker can refine closed calendar summaries against each person’s allowance and prioritize standup questions against the team reserve. With no funding, the local summaries and standup rules still work.
 - **Offline** and **TEST** ignore all OpenAI credentials. The alternative `npm run demo:openai` requires an enabled feature and a key at launch.
 - **Compose and Jira** require [explicit provider settings](compose.md#enable-metered-features). The defaults below apply only to the embedded demo.
 

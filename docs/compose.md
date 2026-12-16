@@ -55,6 +55,6 @@ Add `-f infra/openai.yaml` after `-f compose.yaml` for DEMO, or after the LIVE o
 
 Set `OPENAI_API_KEY`, `OPENAI_FUND_USD`, `OPENAI_DAILY_USD`, `OPENAI_PERSON_USD` and `OPENAI_STANDUP_USD` in the protected operator environment. The standup reserve must be below both the total and daily funds. Enable `OPENAI_CHAT=true` or `OPENAI_VOICE=true` only for the approved features. Both switches default to false.
 
-Enabling either feature also allows the worker to send private calendar summaries to OpenAI for refinement and use the team reserve to prioritize standup questions. The standup request uses numbered participants, shared updates and candidate questions. If funding runs low, local summaries and standups remain available.
+Enabling chat also allows the worker to send private calendar summaries to OpenAI for refinement and use the team reserve to prioritize standup questions. The standup request uses numbered participants, shared updates and candidate questions. If chat is disabled or funding runs low, the worker prepares summaries and standups locally.
 
 Voice enables Realtime calls, input transcription, private call summaries, analysis and public web lookups. Accepted tasks can incur charges after hangup or when a funded worker restarts. Use **Activity → Tasks** to cancel pending work. For an example and spending details, see [the local guide](run.md#enable-openai). The standalone `npm run demo` enables both chat and voice by default when a key is present. Use `npm run demo:offline` to ignore that key.
