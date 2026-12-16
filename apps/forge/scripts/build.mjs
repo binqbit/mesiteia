@@ -1,7 +1,7 @@
 import { execFileSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 import { validate } from '@forge/manifest'
-import { manifestEnvironment } from './manifest-environment.mts'
+import { manifestEnvironment } from '../../../libs/common/forge-environment.mts'
 
 const production = process.argv.includes('--production')
 const settings = manifestEnvironment(process.env, production)

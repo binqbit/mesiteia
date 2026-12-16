@@ -42,3 +42,16 @@ export function manifestEnvironment(
     MESITEIA_API_ORIGIN: origin || 'https://example.invalid',
   }
 }
+
+// The invocation token identifies an environment of this exact app. Detect
+// accidental cross-environment configuration before reporting a healthy API.
+export function validateEnvironmentId(app: string, value?: string) {
+  const prefix = app.replace('::app/', '::environment/') + '/'
+  if (
+    !value?.startsWith(prefix) ||
+    !appAri.test('ari:cloud:ecosystem::app/' + value.slice(prefix.length))
+  )
+    throw Error(
+      'FORGE_ENVIRONMENT_ID must be a full environment ARI for FORGE_APP_ID.',
+    )
+}

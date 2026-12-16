@@ -13,11 +13,23 @@ import { Queue, loop } from '../../libs/jobs/queue'
 import { Commands } from './commands'
 import { demoFunding, funding } from './ai/budget'
 import { http } from './http'
+import { validateLiveSettings } from './live-settings'
 
 async function start() {
   const m = mode(),
     embedded = process.env.EMBEDDED === '1'
   if (embedded && m === 'LIVE') throw Error('Invalid mode')
+  if (m === 'LIVE') {
+    try {
+      validateLiveSettings(process.env)
+    } catch (error) {
+      // The validator reports field names only. Never log the values.
+      console.error(
+        error instanceof Error ? error.message : 'Invalid LIVE settings.',
+      )
+      throw error
+    }
+  }
   const config =
     m === 'TEST'
       ? undefined

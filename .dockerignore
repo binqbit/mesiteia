@@ -20,6 +20,7 @@
 !apps/web/src/**
 !libs/
 !libs/**/*.ts
+!libs/common/*.mts
 **/*.test.ts
 **/node_modules
 **/dist

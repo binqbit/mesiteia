@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
-import { manifestEnvironment } from '../scripts/manifest-environment.mjs'
+import { manifestEnvironment } from '../../../libs/common/forge-environment.mjs'
 
 const configured = {
   FORGE_APP_ID: `ari:cloud:ecosystem::app/${randomUUID()}`,
