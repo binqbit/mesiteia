@@ -4,6 +4,35 @@ import { z } from 'zod'
 
 const endpoint = 'https://api.openai.com/v1/realtime/calls'
 const model = 'gpt-realtime-2.1-mini'
+const setupMessages = {
+  access:
+    'OpenAI denied Realtime access. Ask the workspace owner to check the API key and voice model access.',
+  capacity:
+    'OpenAI cannot start another call. Check the project’s billing and rate limits, or use Chat.',
+  request:
+    'OpenAI rejected the audio setup. Try a fresh call in a current browser or use Chat.',
+  connection:
+    'The server could not reach OpenAI Realtime. Check the connection or use Chat.',
+  control:
+    'Could not establish an authorized voice session. Check the server’s Realtime WebSocket access or use Chat.',
+} as const
+
+// Only these messages may cross the API boundary. Provider bodies and socket
+// diagnostics can include credentials, SDP or private session content.
+export class VoiceSetupError extends Error {
+  constructor(readonly reason: keyof typeof setupMessages) {
+    super(setupMessages[reason])
+  }
+}
+
+function rejectionReason(
+  status: number,
+): VoiceSetupError['reason'] | undefined {
+  if ([401, 403, 404].includes(status)) return 'access'
+  if (status === 402 || status === 429) return 'capacity'
+  if ([400, 413, 415, 422].includes(status)) return 'request'
+}
+
 const instructions = `You are Mesiteia, the caller's private AI assistant. Reply naturally in their
 language. Give the shortest useful answer first. Allow pauses. Ask one question
 if the task or version is unclear. Distinguish estimates from verified results.
@@ -102,9 +131,12 @@ export function validateOffer(sdp: string) {
 }
 
 function isAudioOnly(sdp: string) {
+  // In SDP, port zero declines a media stream. A one-way stream would leave
+  // the caller talking without replies or listening without a microphone.
   return (
     /^v=0\r?\n/.test(sdp) &&
-    /^m=audio /m.test(sdp) &&
+    /^m=audio [1-9]\d* /m.test(sdp) &&
+    !/^a=(?:inactive|sendonly|recvonly)\s*$/im.test(sdp) &&
     sdp.match(/^[ \t]*m\s*=/gim)?.length === 1
   )
 }
@@ -127,6 +159,7 @@ interface Handlers {
 // One control channel per WebRTC peer. Neither SDP nor provider events are retained here.
 export class RealtimeConnection {
   private providerId?: string
+  private refusedBeforeCreation = false
   private socket?: WebSocket
   constructor(
     private readonly key: string,
@@ -158,19 +191,30 @@ export class RealtimeConnection {
     const body = new FormData()
     body.set('sdp', sdp)
     body.set('session', JSON.stringify({ ...config, model }))
-    const response = await this.transport.fetch(endpoint, {
-      method: 'POST',
-      body,
-      redirect: 'error',
-      signal: AbortSignal.timeout(7500),
-      headers: {
-        Authorization: 'Bearer ' + this.key,
-        'OpenAI-Safety-Identifier': createHash('sha256')
-          .update(owner)
-          .digest('hex'),
-      },
-    })
-    if (!response.ok) throw new Error('Provider refused the call.')
+    const response = await this.transport
+      .fetch(endpoint, {
+        method: 'POST',
+        body,
+        redirect: 'error',
+        signal: AbortSignal.timeout(7500),
+        headers: {
+          Authorization: 'Bearer ' + this.key,
+          'OpenAI-Safety-Identifier': createHash('sha256')
+            .update(owner)
+            .digest('hex'),
+        },
+      })
+      .catch(() => {
+        throw new VoiceSetupError('connection')
+      })
+    if (!response.ok) {
+      const reason = rejectionReason(response.status)
+      this.refusedBeforeCreation = reason !== undefined
+      await response.body?.cancel().catch(() => {
+        // The HTTP status already determines the result. Never read the body.
+      })
+      throw new VoiceSetupError(reason ?? 'connection')
+    }
     return response
   }
 
@@ -230,7 +274,9 @@ export class RealtimeConnection {
 
   async hangup(): Promise<boolean> {
     this.socket?.terminate()
-    if (!this.providerId) return false
+    // A definitive refusal before allocation incurred no session charges.
+    // A timeout, an unrecognized status or a missing call ID remains uncertain.
+    if (!this.providerId) return this.refusedBeforeCreation
     try {
       const result = await this.transport.fetch(
         endpoint + '/' + this.providerId + '/hangup',

@@ -91,8 +91,13 @@ export class RealtimeTurns {
       case 'response.done':
         await this.completeResponse(result.parse(event.response))
         return
+      case 'output_audio_buffer.cleared':
       case 'output_audio_buffer.stopped':
         if (this.responseId && event.response_id === this.responseId) {
+          // Interruption can clear the last spoken answer in place of a stop.
+          // Earlier interruptions yield to the caller's next committed turn.
+          if (event.type === 'output_audio_buffer.cleared' && !this.final)
+            return
           this.stoppedId = this.responseId
           if (this.settled) this.afterPlayback()
         }

@@ -3,10 +3,10 @@ import { EventEmitter } from 'node:events'
 import { test } from 'node:test'
 import { setImmediate as settle } from 'node:timers/promises'
 import type WebSocket from 'ws'
-import { RealtimeCalls, type RealtimeOptions } from './voice'
+import { RealtimeCalls, VoiceSetupError, type RealtimeOptions } from './voice'
 
 const offer = 'v=0\r\nm=audio 9 UDP/TLS/RTP/SAVPF 111\r\n'
-const answer = offer + 'a=recvonly\r\n'
+const answer = offer + 'a=sendrecv\r\n'
 const model = 'gpt-realtime-2.1-mini'
 const owner = 'project:maya'
 const usage = { input_tokens: 12, output_tokens: 30 }
@@ -62,7 +62,10 @@ class Channel extends EventEmitter {
   }
 }
 
-function harness(options: Partial<RealtimeOptions> = {}) {
+function harness(
+  options: Partial<RealtimeOptions> = {},
+  setup?: () => Response,
+) {
   const channel = new Channel()
   const requests: { url: string; init?: RequestInit }[] = []
   const connections: string[] = []
@@ -90,6 +93,7 @@ function harness(options: Partial<RealtimeOptions> = {}) {
       fetch: async (url, init) => {
         requests.push({ url: String(url), init })
         if (String(url).endsWith('/hangup')) return new Response()
+        if (setup) return setup()
         return new Response(answer, {
           status: 201,
           headers: { Location: '/v1/realtime/calls/rtc_mock' },
@@ -124,6 +128,9 @@ test('disabled, unconfigured and non-audio sessions never reach the provider', a
     'v=0',
     offer + 'm=application 9 UDP/DTLS/SCTP',
     offer + ' M=application 9',
+    offer + 'a=sendonly\r\n',
+    offer + 'a=inactive\r\n',
+    offer.replace('m=audio 9', 'm=audio 0'),
     offer.repeat(1000),
   ]) {
     await assert.rejects(calls.open(owner, bad), /audio-only/)
@@ -171,6 +178,81 @@ test('unexpected handshake model blocks audio and terminates the provider sessio
   channel.echoModel = 'unknown'
   await assert.rejects(calls.open(owner, offer), /authorized voice session/)
   assert.ok(requests[1].url.endsWith('/hangup'))
+})
+
+test('one-way provider audio is hung up before opening the microphone', async () => {
+  const { calls, requests, connections } = harness({}, () =>
+    new Response(offer + 'a=recvonly\r\n', {
+      status: 201,
+      headers: { Location: '/v1/realtime/calls/rtc_mock' },
+    }),
+  )
+  await assert.rejects(calls.open(owner, offer), VoiceSetupError)
+  assert.equal(connections.length, 0)
+  assert.ok(requests[1].url.endsWith('/hangup'))
+})
+
+test('known Realtime refusals release unused funds and suppress the raw provider error', async () => {
+  for (const [status, reason] of [
+    [400, 'request'],
+    [401, 'access'],
+    [403, 'access'],
+    [404, 'access'],
+    [429, 'capacity'],
+  ] as const) {
+    const { calls, requests, connections, ends } = harness(
+      {},
+      () => new Response('Private provider diagnostics', { status }),
+    )
+    await assert.rejects(calls.open(owner, offer), (error) => {
+      assert.ok(error instanceof VoiceSetupError)
+      assert.equal(error.reason, reason)
+      assert.doesNotMatch(error.message, /Private provider diagnostics/)
+      return true
+    })
+    assert.equal(requests.length, 1)
+    assert.equal(connections.length, 0)
+    assert.deepEqual(
+      ends.map(([, , confirmed]) => confirmed),
+      [true],
+    )
+  }
+})
+
+test('uncertain setup failures hold the reservation without retrying', async () => {
+  for (const setup of [
+    () => new Response(null, { status: 503 }),
+    () => new Response(answer, { status: 201 }), // Missing provider call ID
+    () => {
+      throw new Error('Private transport error')
+    },
+  ]) {
+    const { calls, requests, connections, ends } = harness({}, setup)
+    await assert.rejects(calls.open(owner, offer), (error) => {
+      assert.ok(error instanceof VoiceSetupError)
+      assert.doesNotMatch(error.message, /Private transport error/)
+      return true
+    })
+    assert.equal(requests.length, 1)
+    assert.equal(connections.length, 0)
+    assert.deepEqual(
+      ends.map(([, , confirmed]) => confirmed),
+      [false],
+    )
+  }
+})
+
+test('an interrupted last response ends the call even if playback never reports stopped', async () => {
+  const { calls, channel, ends } = harness({ maxResponses: 1 })
+  const { id } = await calls.open(owner, offer)
+  channel.turn()
+  channel.respond('last')
+  await settle()
+  assert.equal(ends.length, 0)
+  channel.event({ type: 'input_audio_buffer.speech_started' })
+  channel.event({ type: 'output_audio_buffer.cleared', response_id: 'last' })
+  await settle()
+  assert.deepEqual(ends, [[owner, id, true]])
 })
 
 test('only a completed function dispatches once, then the last response wraps up without tools', async () => {

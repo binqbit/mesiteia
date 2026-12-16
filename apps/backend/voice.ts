@@ -2,10 +2,13 @@ import { randomUUID } from 'node:crypto'
 import type { Result } from '../../libs/common/contract'
 import {
   RealtimeConnection,
+  VoiceSetupError,
   validateOffer,
   type Transport,
 } from './voice/openai'
 import { RealtimeTurns, type TurnHandlers } from './voice/turns'
+
+export { VoiceSetupError, validateOffer }
 
 export interface RealtimeOptions extends TurnHandlers {
   enabled: boolean
@@ -97,9 +100,10 @@ export class RealtimeCalls {
       )
       call.timer.unref()
       return { id, sdp: answer, seconds: this.seconds }
-    } catch {
+    } catch (error) {
       await this.finish(id, call)
-      throw new Error('Could not establish an authorized voice session.')
+      if (error instanceof VoiceSetupError) throw error
+      throw new VoiceSetupError('control')
     } finally {
       delete call.opening
     }
