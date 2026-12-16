@@ -49,7 +49,7 @@ If the screen says **Chat uses OpenAI**, the recognized text can go to OpenAI fo
 
 If a public term is unfamiliar, the agent can check it on the web. Try “What is Readium, the open source ebook toolkit?” A separate worker looks up the public topic. For a longer private task, try “Compare my release options using my build notes. Give me a short checklist.” The agent can continue the conversation while the worker runs.
 
-The **Activity** icon appears in the workspace when there is a task or call summary. Under **Tasks**, check progress, open a cited source or cancel work. You can also ask for an update or correct the assignment by voice. A change creates a new version. Checking progress reads the existing one. Ending a call leaves accepted work running. Cancelling work cannot reverse a charge for a request already sent.
+When a result is ready during the call, Mesiteia can mention it in a pause. If you are speaking or have asked for quiet, you can check the result later. The **Activity** icon appears in the workspace when there is a task or call summary. Under **Tasks**, check progress, open a cited source or cancel work. You can also ask for an update or correct the assignment by voice. A change creates a new version. Checking progress reads the existing one. Ending a call leaves accepted work running. Cancelling work cannot reverse a charge for a request already sent.
 
 ## What the next call remembers
 
@@ -77,6 +77,8 @@ If **Start a call** appears but connection fails, read the message above the com
 
 The browser tests use generated sound and simulated services. A local Chromium test checks that reply audio reaches the player before and during mute, the microphone level returns after unmuting and ending the call stops both paths.
 
-A separate live OpenAI Realtime check used two synthetic spoken prompts in an isolated session. Chromium received and played both replies with a mute and unmute between prompts. This check did not use a physical microphone or speakers. Recognition quality, interruption timing and calls inside Jira still need testing with real devices.
+A separate live OpenAI Realtime check used two synthetic spoken prompts in an isolated session. Chromium received and played both replies with a mute and unmute between prompts. This check did not use a physical microphone or speakers. A later check used a synthetic voice over a low hum. The assistant set reply volume to 40%, the browser opened the slider and the app saved a private summary. A spoken web request reached the worker. The live lookup had no confirmed result. A separate test with a simulated provider verified a cited result and a follow-up at a pause.
+
+Recognition quality, interruption timing and calls inside Jira still need testing with real devices.
 
 [How notes work](memory.md) · [Privacy](privacy.md) · [Back to Mesiteia](../README.md)

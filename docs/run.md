@@ -41,7 +41,7 @@ You can run a standup manually with access to the project. For an automatic run,
 
 ### Reset safely
 
-Choose **Explore the demo → Reset demo**. Confirm to restore both fictional notebooks, permissions, plans and schedule preferences in the selected workspace. This also deletes both people’s private tasks and call summaries in that workspace. The other workspace and spending ledger stay intact. Requests already sent may still cost money. The demo and automated test mode use separate data folders under the ignored `.mesiteia/` directory. A clean checkout has no personal data.
+End any calls in the selected workspace first. Choose **Explore the demo → Reset demo**. Confirm to restore both fictional notebooks, permissions, plans and schedule preferences in the selected workspace. This also deletes both people’s private tasks and call summaries in that workspace. The other workspace and spending ledger stay intact. Requests already sent may still cost money. The demo and automated test mode use separate data folders under the ignored `.mesiteia/` directory. A clean checkout has no personal data.
 
 ## Enable OpenAI
 
