@@ -1,3 +1,4 @@
+import { isVoiceControl, type VoiceControl } from '../../../libs/common/voice'
 import {
   demoWorkspaces,
   type DemoWorkspace,
@@ -138,4 +139,26 @@ export function describeError(error: unknown) {
     return 'Connection interrupted. Check the workspace before trying again.'
   }
   return error instanceof Error ? error.message : 'Something went wrong. Please try again.'
+}
+
+export async function readControls(
+  scope: RequestScope,
+  id: string,
+  after: number,
+): Promise<VoiceControl[]> {
+  const path = '/api/call-controls'
+  const body = { id, after }
+  const result = hosted
+    ? await (await import('@forge/bridge')).invoke<unknown>('api', { method: 'POST', path, body })
+    : await local(path, 'POST', body, scope)
+  if (
+    !result ||
+    typeof result !== 'object' ||
+    !('controls' in result) ||
+    !Array.isArray(result.controls) ||
+    !result.controls.every(isVoiceControl)
+  ) {
+    throw new Error('Call controls unavailable.')
+  }
+  return result.controls
 }

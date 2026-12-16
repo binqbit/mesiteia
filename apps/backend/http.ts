@@ -23,7 +23,7 @@ import { DemoSessions } from './sessions'
 import { claim, type Mode } from '../../libs/database/store'
 import { verifyForge } from './forge'
 import { Commands } from './commands'
-import { parseCommand } from './validation'
+import { parseCommand, parseControlRead } from './validation'
 
 export async function http(commands: Commands, m: Mode) {
   const sessions = m === 'LIVE' ? undefined : new DemoSessions(commands, m)
@@ -76,6 +76,11 @@ export async function http(commands: Commands, m: Mode) {
     state(@Req() req: Request, @Res({ passthrough: true }) res: Response) {
       return safe(() => local(req).workspaceRequest(req, res))
     }
+    @Post('api/call-controls')
+    @HttpCode(200)
+    controls(@Req() req: Request) {
+      return safe(() => local(req).readControls(req))
+    }
     @Post('api/action')
     @HttpCode(200)
     action(@Req() req: Request, @Res({ passthrough: true }) res: Response) {
@@ -108,6 +113,12 @@ export async function http(commands: Commands, m: Mode) {
           ))
         )
           throw new ForbiddenException()
+        if (input.path === '/api/call-controls') {
+          const { id, after } = parseControlRead(input.body)
+          return {
+            controls: commands.readControls(space, input.role, id, after),
+          }
+        }
         const v = {
           project: input.issues[0]?.key.split('-')[0] ?? 'Jira',
           role: input.role,

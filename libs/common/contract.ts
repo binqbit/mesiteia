@@ -1,3 +1,6 @@
+import type { Conversation, ConversationPreview } from './archive'
+import type { VoiceTask } from './tasks'
+
 // Shared wire types. Dates are UTC ISO strings. Identity is never an action parameter in LIVE.
 export type Role = 'maya' | 'sam'
 export interface Issue {
@@ -52,6 +55,8 @@ export interface State {
   allowance?: string
   realtime: boolean
   voiceBudgetLow?: boolean
+  tasks?: VoiceTask[]
+  history?: ConversationPreview[]
   notice?: string
 }
 export type Action =
@@ -80,13 +85,20 @@ export type Action =
   | { type: 'check'; check: State['check'] }
   | { type: 'call'; sdp: string }
   | { type: 'end'; id: string }
+  | { type: 'cancelTask'; id: string; version: number }
+  | { type: 'forgetTask'; id: string; version: number }
+  | { type: 'history'; before: string }
+  | { type: 'readConversation'; id: string }
+  | { type: 'deleteConversation'; id: string }
 
 export interface Result {
   state: State
   reply?: string
   continuation?: string
   noteId?: string
-  call?: { id: string; sdp: string; seconds: number }
+  history?: ConversationPreview[]
+  conversation?: Conversation
+  call?: { id: string; sdp: string; seconds: number; controls?: true }
 }
 // GET /api/state and POST /api/action both return Result, errors {message:string}.
 // Send Action with a unique requestId (crypto.randomUUID()) in the same JSON object on POST.

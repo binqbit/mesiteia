@@ -233,3 +233,27 @@ test('forward a LIVE answer or a safe refusal without exposing transport diagnos
   ])
     await assert.rejects(readRemoteResponse(response), /Unable to validate/)
 })
+
+test('call controls are role-bound and never read the Jira board', async () => {
+  const body = { id: 'call', after: 0 }
+  const { json } = await signCommand(
+    { method: 'POST', path: '/api/call-controls', body },
+    context,
+    JSON.stringify(config),
+    secret,
+    async () => assert.fail('Unexpected Jira read'),
+  )
+  const request = JSON.parse(json)
+  assert.equal(request.role, 'sam')
+  assert.deepEqual(request.issues, [])
+  assert.deepEqual(request.body, body)
+  const controls = [{ seq: 1, action: 'quieter' }]
+  assert.deepEqual(await readRemoteResponse(Response.json({ controls })), {
+    controls,
+  })
+  await assert.rejects(
+    readRemoteResponse(
+      Response.json({ controls: [{ seq: 1, action: 'set', percent: 200 }] }),
+    ),
+  )
+})

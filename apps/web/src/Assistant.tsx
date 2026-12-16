@@ -14,7 +14,7 @@ import {
   UsersRound,
   X,
 } from 'lucide-react'
-import { request } from './api'
+import { readControls, request } from './api'
 import type { DemoWorkspace } from '../../../libs/common/workspaces'
 import type { Action } from '../../../libs/common/contract'
 import { Dialog, firstName, type ScreenProps } from './ui'
@@ -160,6 +160,7 @@ export function Assistant({
     owner: state.project + '/' + state.role,
     chatUsesOpenAI: state.openai,
     onTurn: (question) => send(question, 'voice'),
+    controls: (id, after) => readControls({ workspace, role: state.role }, id, after),
     open: state.realtime
       ? async (sdp) => {
           setNegotiating(true)

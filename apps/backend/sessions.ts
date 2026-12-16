@@ -13,7 +13,7 @@ import {
 } from '../../libs/common/workspaces'
 import { sampleViewer } from '../../libs/assistant/standup'
 import type { Commands } from './commands'
-import { parseCommand } from './validation'
+import { parseCommand, parseControlRead } from './validation'
 
 // Keep the original Alder workspace intact across upgrades.
 const spaces: Record<DemoWorkspace, string> = {
@@ -52,7 +52,8 @@ function selectWorkspace(body: unknown) {
 export class DemoSessions {
   private readonly sessions = new Map<string, Session>()
   constructor(
-    private readonly commands: Pick<Commands, 'execute' | 'endCall'>,
+    private readonly commands: Pick<Commands, 'execute' | 'endCall'> &
+      Partial<Pick<Commands, 'readControls'>>,
     private readonly mode: 'DEMO' | 'TEST',
   ) {}
 
@@ -122,6 +123,27 @@ export class DemoSessions {
     res.clearCookie('mesiteia', cookieOptions)
     if (session) await this.revoke(session)
     return { workspace: null }
+  }
+
+  readControls(req: Request) {
+    const { id, after } = parseControlRead(req.body)
+    const session = this.current(req)
+    if (
+      !session ||
+      session.callId !== id ||
+      session.role !== req.get('x-mesiteia-role') ||
+      session.workspace.id !== req.get('x-mesiteia-workspace')
+    )
+      throw new UnauthorizedException()
+    return {
+      controls:
+        this.commands.readControls?.(
+          spaces[session.workspace.id],
+          session.role,
+          id,
+          after,
+        ) ?? [],
+    }
   }
 
   async workspaceRequest(req: Request, res: Response) {

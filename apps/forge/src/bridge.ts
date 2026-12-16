@@ -1,3 +1,4 @@
+import { isVoiceControl } from '../../../libs/common/voice'
 import { randomUUID } from 'node:crypto'
 import type { Action, Issue, Role } from '../../../libs/common/contract'
 import {
@@ -146,11 +147,18 @@ const allowedActions: ReadonlySet<string> = new Set<Action['type']>([
   'schedule',
   'call',
   'end',
+  'cancelTask',
+  'forgetTask',
+  'readConversation',
+  'deleteConversation',
+  'history',
 ])
 
 function readOperation(payload: unknown) {
   if (!isRecord(payload)) throw new Error('Invalid command')
   const { method, path, body } = payload
+  if (method === 'POST' && path === '/api/call-controls' && isRecord(body))
+    return { method, path, body }
   if (method === 'GET' && path === '/api/state' && body === undefined)
     return { method, path }
   if (
@@ -179,7 +187,11 @@ export async function signCommand(
     actor === config.maya ? 'maya' : actor === config.sam ? 'sam' : undefined
   if (!role || !installationId || cloudId !== config.cloudId)
     throw new Error('Invalid installation')
-  const board = await readBoard(config, role, read)
+  // Playback controls never need Jira data. Reuse the authenticated binding.
+  const board =
+    operation.path === '/api/call-controls'
+      ? { issues: [], names: { maya: 'API owner', sam: 'Integrator' } }
+      : await readBoard(config, role, read)
   const json = JSON.stringify({
     installationId,
     cloudId,
@@ -200,6 +212,12 @@ export async function readRemoteResponse(
 ) {
   if (response.ok) {
     const result: unknown = await response.json()
+    if (
+      isRecord(result) &&
+      Array.isArray(result.controls) &&
+      result.controls.every(isVoiceControl)
+    )
+      return { controls: result.controls }
     if (
       isRecord(result) &&
       isRecord(result.state) &&

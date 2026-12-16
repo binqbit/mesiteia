@@ -39,6 +39,9 @@ export class Commands {
   ) {
     if (config?.voice) this.calls = new Calls(db, config)
   }
+  readControls(space: string, role: Viewer['role'], id: string, after: number) {
+    return this.calls?.controls.read(space, role, id, after) ?? []
+  }
   async endCall(space: string, viewer: Viewer, id: string) {
     await this.calls?.end(space, viewer, id)
   }

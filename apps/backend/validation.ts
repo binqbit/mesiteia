@@ -10,6 +10,13 @@ const id = z.uuid(),
     .max(2000)
     .refine((v) => !v.includes('\0'))
 const requestId = z.uuid()
+export function parseControlRead(input: unknown) {
+  const result = z
+    .strictObject({ id, after: z.int().nonnegative() })
+    .safeParse(input)
+  if (!result.success) throw new Refusal('Invalid call controls request.')
+  return result.data
+}
 const command = z.discriminatedUnion('type', [
   z.strictObject({
     requestId,
@@ -28,6 +35,21 @@ const command = z.discriminatedUnion('type', [
     text,
     id: id.optional(),
   }),
+  z.strictObject({
+    requestId,
+    type: z.literal('cancelTask'),
+    id,
+    version: z.int().positive(),
+  }),
+  z.strictObject({
+    requestId,
+    type: z.literal('forgetTask'),
+    id,
+    version: z.int().positive(),
+  }),
+  z.strictObject({ requestId, type: z.literal('readConversation'), id }),
+  z.strictObject({ requestId, type: z.literal('deleteConversation'), id }),
+  z.strictObject({ requestId, type: z.literal('history'), before: id }),
   z.strictObject({ requestId, type: z.literal('forget'), id }),
   z.strictObject({ requestId, type: z.literal('withdraw'), id }),
   z.strictObject({

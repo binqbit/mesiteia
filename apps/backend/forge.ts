@@ -28,7 +28,7 @@ const command = z.strictObject({
   issuedAt: z.number().int(),
   nonce: z.uuid(),
   method: z.enum(['GET', 'POST']),
-  path: z.enum(['/api/state', '/api/action']),
+  path: z.enum(['/api/state', '/api/action', '/api/call-controls']),
   body: z.unknown().optional(),
   issues: z.array(issue).max(4),
   names: z.strictObject({
@@ -144,7 +144,7 @@ export async function authenticate(
     if (
       input.method === 'GET'
         ? input.path !== '/api/state' || input.body !== undefined
-        : input.path !== '/api/action' || !input.body
+        : input.path === '/api/state' || !input.body
     )
       throw new Error('Invalid operation')
     checkBinding(input, readJiraBinding(env.MESITEIA_JIRA_BINDING ?? ''))

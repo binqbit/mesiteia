@@ -1,3 +1,4 @@
+import { CallControls } from './controls'
 import { boardContext } from './context'
 import type { Viewer } from '../../../libs/assistant/standup'
 import { Refusal, save } from '../../../libs/assistant/workspace'
@@ -15,6 +16,7 @@ const limits = { maxSeconds: 60, maxResponses: 8, maxOutputTokens: 320 }
 export const callHold =
   limits.maxResponses * (16000 * 10 + limits.maxOutputTokens * 20)
 interface Active {
+  id?: string
   allocation: Allocation
   viewer: Viewer
   day: number
@@ -22,6 +24,7 @@ interface Active {
 const identity = (space: string, v: Viewer) => space + '/' + v.role
 
 export class Calls {
+  readonly controls = new CallControls()
   private readonly active = new Map<string, Active>()
   private readonly client: RealtimeCalls
   constructor(
@@ -47,6 +50,13 @@ export class Calls {
       onTool: async (owner, name, args, id) => {
         const context = this.active.get(owner)
         if (!context) throw Error('Call ended')
+        if (name === 'control' || name === 'volume')
+          return this.controls.enqueue(
+            context.id ?? '',
+            args.action,
+            args.percent,
+          )
+        if (name === 'task') return { error: 'Background work is unavailable.' }
         return this.db.tx(async (q) => {
           const {
             viewer,
@@ -71,6 +81,7 @@ export class Calls {
       },
       onEnd: async (owner, _id, confirmed) => {
         const current = this.active.get(owner)
+        this.controls.close(_id)
         this.active.delete(owner)
         if (confirmed && current)
           await this.db.tx((q) => settle(q, current.allocation))
@@ -94,7 +105,14 @@ export class Calls {
       day: Math.floor(Date.now() / 86400000),
     })
     try {
-      return await this.client.open(owner, sdp, JSON.stringify(boardContext(v)))
+      const call = await this.client.open(
+        owner,
+        sdp,
+        JSON.stringify(boardContext(v)),
+      )
+      this.active.get(owner)!.id = call.id
+      this.controls.open(allocation.space, v.role, call.id)
+      return { ...call, controls: true as const }
     } catch (error) {
       this.active.delete(owner)
       if (error instanceof VoiceSetupError) throw new Refusal(error.message)
