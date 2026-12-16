@@ -13,6 +13,7 @@ modules:
       title: Mesiteia
       icon: resource:web;mark.svg
       layout: blank
+      # Resolve the caller from Forge context before processing UI selections.
       resolver:
         function: bridge
   function:
@@ -24,6 +25,7 @@ resources:
 remotes:
   - key: mesiteia-api
     baseUrl: ${MESITEIA_API_ORIGIN}
+    # invokeRemote runs the assistant on the API, which also stores private notes.
     operations:
       - compute
       - storage
@@ -31,5 +33,6 @@ remotes:
       inScopeEUD: true
 permissions:
   scopes:
+    # Recheck both issues as each participant before sharing work. No Jira writes.
     read:jira-work:
       allowImpersonation: true

@@ -8,7 +8,8 @@
   "scripts": {
     "check": "tsc --noEmit",
     "test": "tsx --test test/*.test.ts",
-    "build": "node scripts/build.mjs"
+    "build": "node scripts/build.mjs",
+    "build:production": "node scripts/build.mjs --production"
   },
   "dependencies": {
     "@forge/api": "8.6.0",
