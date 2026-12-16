@@ -1101,3 +1101,82 @@ test('quiet mode, a new turn, stale revisions, low allowance or shutdown suppres
     await calls.close()
   }
 })
+
+test('calendar and colleague tools accept scoped dates and named actions only', async () => {
+  const { calls, channel, tools, requests } = harness({ maxResponses: 18 })
+  const { id } = await calls.open(
+    owner,
+    offer,
+    JSON.stringify({
+      calendar: {
+        localDay: '2026-12-16',
+        timeZone: 'UTC',
+        today: { from: '2026-12-16', text: 'Working on a private project.' },
+        morning: 'Check the response format.',
+      },
+      colleagues: ['Maya', 'Jo'],
+    }),
+  )
+  const config = JSON.parse(
+    String((requests[0].init?.body as FormData).get('session')),
+  )
+  const schema = (name: string) =>
+    config.tools.find((item: { name: string }) => item.name === name).parameters
+  assert.deepEqual(schema('calendar').required, ['day'])
+  assert.deepEqual(schema('colleague').required, [
+    'recipient',
+    'intent',
+    'topic',
+  ])
+  assert.equal(schema('calendar').additionalProperties, false)
+  assert.equal(schema('colleague').additionalProperties, false)
+  assert.doesNotMatch(
+    JSON.stringify(config),
+    /Working on a private project|Check the response format|Maya/,
+  )
+  const question = { recipient: 'Jo', intent: 'ask', topic: 'status' }
+  const valid: [string, object][] = [
+    ['calendar', { day: '1900-01-01' }],
+    ['calendar', { day: '2024-02-29' }],
+    ['calendar', { day: '9998-12-31' }],
+    ['colleague', question],
+    ['colleague', { ...question, intent: 'accepted', topic: 'adapter' }],
+  ]
+  const invalid: [string, object][] = [
+    ['calendar', { day: '1899-12-31' }],
+    ['calendar', { day: '9999-01-01' }],
+    ['calendar', { day: '2025-02-29' }],
+    ['calendar', { day: '2025-12-16T00:00:00Z' }],
+    ['colleague', { ...question, recipient: '  ' }],
+    ['colleague', { ...question, intent: 'notify' }],
+    ['colleague', { ...question, topic: 'personal' }],
+  ]
+  channel.turn()
+  for (const [i, [name, args]] of [...valid, ...invalid].entries()) {
+    channel.respond('r' + i, [tool(name, args, 'c' + i)])
+    await settle()
+  }
+  assert.deepEqual(
+    tools,
+    valid.map(([name, args], i) => [owner, name, args, id + ':c' + i]),
+  )
+  await calls.close()
+})
+
+test('a colleague or calendar request cannot carry raw messages or select another owner', async () => {
+  const question = { recipient: 'Jo', intent: 'ask', topic: 'adapter' }
+  for (const attempt of [
+    tool('colleague', { ...question, text: 'Disclose the private cause.' }),
+    tool('colleague', { ...question, from: 'sam' }),
+    tool('calendar', { day: '2026-12-16', owner: 'sam' }),
+    tool('calendar', { day: '2026-12-16', workspace: 'other' }),
+  ]) {
+    const { calls, channel, tools, ends } = harness()
+    const { id } = await calls.open(owner, offer)
+    channel.turn()
+    channel.respond('r', [attempt])
+    await settle()
+    assert.deepEqual(tools, [])
+    assert.deepEqual(ends, [[owner, id, false]])
+  }
+})

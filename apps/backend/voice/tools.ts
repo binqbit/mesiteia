@@ -1,4 +1,8 @@
 import { z } from 'zod'
+import {
+  colleagueRequest,
+  type ColleagueRequest,
+} from '../../../libs/common/colleagues'
 
 // Keep the model's parameter descriptions and local parser in sync. Validate
 // the relationships between fields again before invoking a privileged handler.
@@ -37,6 +41,12 @@ const schemas = {
   recall: z.strictObject({
     query: z.string().trim().min(1).max(160).optional(),
   }),
+  calendar: z.strictObject({
+    day: z.iso
+      .date()
+      .refine((day) => day >= '1900-01-01' && day < '9999-01-01'),
+  }),
+  colleague: colleagueRequest,
   web_search: z.strictObject({ query: task.shape.query.unwrap() }),
   task: task.refine(validTask),
   volume: volume.refine(
@@ -60,7 +70,8 @@ export type VoiceToolName = Exclude<
   keyof typeof schemas,
   'wait_for_user' | 'web_search'
 >
-export type VoiceToolArgs = {
+export type VoiceToolArgs = Partial<ColleagueRequest> & {
+  day?: string
   text?: string
   query?: string
   id?: string
@@ -71,7 +82,11 @@ export type VoiceToolArgs = {
 }
 
 const descriptions = {
-  note: 'Save a short private summary only on a direct request to remember it. Never share it.',
+  note: 'Save a concise note on explicit request. Preserve any privacy restriction. Only eligible work effects may be shared automatically.',
+  calendar:
+    'Read the owner’s saved summaries for a past or current local day and its periods. Use YYYY-MM-DD, years 1900 through 9998.',
+  colleague:
+    'On explicit request, address a named project assistant with one work question (ask) or signal that the caller took on a task (accepted). Use only a recipient name from the roster, intent and topic. Never include free text.',
   recall:
     'Get private notes relevant to a short topic query, or the most recent notes without a query.',
   volume:
