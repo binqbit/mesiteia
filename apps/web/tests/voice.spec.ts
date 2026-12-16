@@ -167,8 +167,8 @@ test('a missing device pack never starts recognition and chat remains usable', a
   ])
 })
 
-async function mockPeer(page: Page) {
-  await page.addInitScript(() => {
+async function mockPeer(page: Page, mediaFailure = '') {
+  await page.addInitScript((failure) => {
     const fixture: Fixture = { starts: 0, playback: [] }
     window.voiceFixture = fixture
     Object.defineProperty(window, 'SpeechRecognition', { value: undefined })
@@ -178,6 +178,7 @@ async function mockPeer(page: Page) {
     Object.defineProperty(navigator, 'mediaDevices', {
       value: {
         getUserMedia: async () => {
+          if (failure) throw new DOMException('Private device details', failure)
           const synthetic = new AudioContext().createMediaStreamDestination()
             .stream
           fixture.microphone = synthetic.getAudioTracks()[0]
@@ -205,7 +206,7 @@ async function mockPeer(page: Page) {
       }
     }
     Object.defineProperty(window, 'RTCPeerConnection', { value: Peer })
-  })
+  }, mediaFailure)
 }
 
 test('Realtime keeps the microphone gated until connection and stops it on end', async ({
@@ -224,6 +225,7 @@ test('Realtime keeps the microphone gated until connection and stops it on end',
     page.evaluate(() => window.voiceFixture.microphone?.enabled)
   expect(await enabled()).toBe(false)
   await page.evaluate(() => window.voiceFixture.ready?.())
+  await expect(page.getByText(/Say hello or ask a question/)).toBeVisible()
   // A reservation can consume the remaining allowance for a second call.
   state.realtime = false
   state.openai = false
@@ -232,6 +234,7 @@ test('Realtime keeps the microphone gated until connection and stops it on end',
   expect(await enabled()).toBe(true)
   await page.getByRole('button', { name: 'Mute', exact: true }).click()
   expect(await enabled()).toBe(false)
+  await expect(page.getByText(/Say hello or ask a question/)).toHaveCount(0)
   await page.getByRole('button', { name: 'Unmute' }).click()
   expect(await enabled()).toBe(true)
   await page.getByRole('button', { name: 'End call' }).click()
@@ -244,6 +247,48 @@ test('Realtime keeps the microphone gated until connection and stops it on end',
       expect.objectContaining({ type: 'call', sdp: 'mock-offer' }),
       expect.objectContaining({ type: 'end', id: 'private-call' }),
     ])
+})
+
+for (const [code, message] of [
+  ['NotAllowedError', /Allow microphone access/],
+  ['NotFoundError', /No microphone was found/],
+  ['NotReadableError', /microphone is busy/],
+] as const) {
+  test(
+    'a microphone failure before setup has no paid side effects (' + code + ')',
+    async ({ page }) => {
+      await mockPeer(page, code)
+      const { actions } = await workspace(page, true)
+      await page.getByRole('button', { name: 'Start a call' }).click()
+      await page.getByRole('button', { name: 'Use microphone' }).click()
+      await expect(page.getByText(message)).toBeVisible()
+      await expect(page.getByText(/Private device details/)).toHaveCount(0)
+      await page.getByRole('button', { name: 'Use chat' }).click()
+      await expect(
+        page.getByRole('textbox', { name: 'Message your assistant' }),
+      ).toBeFocused()
+      expect(actions).toEqual([])
+    },
+  )
+}
+
+test('a rejected call shows the public API reason and releases local audio', async ({
+  page,
+}) => {
+  await mockPeer(page)
+  await workspace(page, true)
+  const message =
+    'OpenAI denied Realtime access. Check the project’s voice model access.'
+  await page.route('**/api/action', (route) =>
+    route.fulfill({ status: 422, json: { message } }),
+  )
+  await page.getByRole('button', { name: 'Start a call' }).click()
+  await page.getByRole('button', { name: 'Use microphone' }).click()
+  await expect(page.getByText(/OpenAI denied Realtime access/)).toBeVisible()
+  expect(
+    await page.evaluate(() => window.voiceFixture.microphone?.readyState),
+  ).toBe('ended')
+  await expect(page.getByRole('button', { name: 'End call' })).toHaveCount(0)
 })
 
 test('ending during setup closes a late Realtime answer without enabling audio', async ({
