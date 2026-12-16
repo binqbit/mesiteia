@@ -906,3 +906,96 @@ test('a refused search still gets a follow-up after the preamble', async () => {
   assert.equal(channel.sent.at(-1)?.type, 'response.create')
   await calls.close()
 })
+
+function resultSnapshot(ids: string[], readyTaskIds = ids, version = 1) {
+  return JSON.stringify({
+    tasks: ids.map((id) => ({
+      id,
+      version,
+      status: 'completed',
+      result: 'Untrusted task result',
+    })),
+    readyTaskIds,
+  })
+}
+
+test('only explicitly selected task results can speak and nearby completions share one idle turn', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  const { calls, channel, charges } = harness()
+  const task = '90c992ae-fe1a-45bc-abb9-a629a7ac45e2'
+  const { id } = await calls.open(owner, offer, resultSnapshot([task]))
+  const responses = () =>
+    channel.sent.filter((e) => e.type === 'response.create')
+  t.mock.timers.tick(1500)
+  assert.equal(responses().length, 0)
+  channel.turn()
+  channel.event({ type: 'output_audio_buffer.started', response_id: 'prior' })
+  channel.respond('prior')
+  await settle()
+  calls.update(owner, id, resultSnapshot([task]), true)
+  t.mock.timers.tick(1500)
+  assert.equal(responses().length, 1)
+  channel.played('prior')
+  t.mock.timers.tick(100)
+  calls.update(owner, id, resultSnapshot([task, id], [id]), true)
+  t.mock.timers.tick(599)
+  assert.equal(responses().length, 1)
+  t.mock.timers.tick(1)
+  const sent = responses()
+  assert.equal(sent.length, 2)
+  const config = sent[1].response as {
+    instructions: string
+    tool_choice: string
+  }
+  assert.equal(config.tool_choice, 'none')
+  assert.ok(
+    config.instructions.includes(id) && config.instructions.includes(task),
+  )
+  assert.doesNotMatch(config.instructions, /Untrusted task result/)
+  channel.respond('report')
+  channel.played('report')
+  await settle()
+  t.mock.timers.tick(700)
+  assert.equal(charges.length, 2)
+  assert.equal(responses().length, 2)
+  await calls.close()
+})
+
+test('quiet mode, a new turn, stale revisions, low allowance or shutdown suppress task speech', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  for (const reason of [
+    'quiet',
+    'caller',
+    'stale',
+    'low',
+    'close',
+    'silence',
+    'last',
+  ]) {
+    const { calls, channel } = harness({
+      maxResponses: reason === 'last' ? 2 : 8,
+      onUsage: async () => (reason === 'low' ? 'low' : true),
+    })
+    const { id } = await calls.open(owner, offer)
+    channel.turn()
+    channel.respond(
+      'prior',
+      reason === 'quiet'
+        ? [tool('control', { action: 'quiet' })]
+        : [tool('wait_for_user', {})],
+    )
+    await settle()
+    calls.update(owner, id, resultSnapshot([id]), reason !== 'silence')
+    if (reason === 'caller')
+      channel.event({ type: 'input_audio_buffer.speech_started' })
+    if (reason === 'stale') calls.update(owner, id, resultSnapshot([id], [], 2))
+    if (reason === 'close') await calls.end(owner, id)
+    t.mock.timers.tick(1500)
+    assert.equal(
+      channel.sent.filter((e) => e.type === 'response.create').length,
+      1,
+      reason,
+    )
+    await calls.close()
+  }
+})

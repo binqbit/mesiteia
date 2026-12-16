@@ -136,7 +136,7 @@ export class RealtimeCalls {
     }
   }
 
-  update(owner: string, id: string, context: string) {
+  update(owner: string, id: string, context: string, notify = false) {
     const call = this.calls.get(id)
     if (
       !call ||
@@ -148,7 +148,7 @@ export class RealtimeCalls {
     )
       return false
     try {
-      call.turns.update(context)
+      call.turns.update(context, notify)
       return true
     } catch {
       void this.finish(id, call)
