@@ -1,0 +1,76 @@
+import { packager } from '@electron/packager'
+import { flipFuses, FuseV1Options as Fuse, FuseVersion } from '@electron/fuses'
+import { cp, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { execFileSync } from 'node:child_process'
+import { join, resolve } from 'node:path'
+import { tmpdir } from 'node:os'
+
+const root = resolve('../..')
+const stage = await mkdtemp(join(tmpdir(), 'mesiteia-package-'))
+const desktop = JSON.parse(await readFile('package.json', 'utf8'))
+try {
+  // Copy an explicit allowlist. Install from the server's lockfile in a fresh
+  // directory so local settings, profiles and development tools stay outside.
+  for (const file of [
+    'package.json',
+    'package-lock.json',
+    'dist/apps/backend',
+    'dist/libs',
+    'apps/web/dist',
+    'apps/desktop/icon.png',
+    'apps/desktop/dist/main.js',
+  ])
+    await cp(join(root, file), join(stage, file), { recursive: true })
+  execFileSync(
+    process.execPath,
+    [
+      process.env.npm_execpath,
+      'ci',
+      '--omit=dev',
+      '--ignore-scripts',
+      '--no-audit',
+      '--no-fund',
+    ],
+    { cwd: stage, stdio: 'inherit' },
+  )
+  await rm(join(stage, 'package-lock.json'))
+  await writeFile(
+    join(stage, 'package.json'),
+    JSON.stringify({
+      name: 'mesiteia',
+      productName: desktop.productName,
+      version: desktop.version,
+      main: 'apps/desktop/dist/main.js',
+      description: desktop.description,
+    }),
+  )
+  const [bundle] = await packager({
+    dir: stage,
+    out: resolve('dist/packages'),
+    name: desktop.productName,
+    electronVersion: desktop.devDependencies.electron,
+    asar: true,
+    prune: false,
+    overwrite: true,
+    extendInfo: {
+      NSMicrophoneUsageDescription:
+        'Use your microphone when you call your Mesiteia assistant.',
+    },
+  })
+  const binary =
+    process.platform === 'darwin'
+      ? join(bundle, 'Mesiteia.app')
+      : join(bundle, process.platform === 'win32' ? 'Mesiteia.exe' : 'Mesiteia')
+  await flipFuses(binary, {
+    version: FuseVersion.V1,
+    [Fuse.RunAsNode]: false,
+    [Fuse.EnableNodeOptionsEnvironmentVariable]: false,
+    [Fuse.EnableNodeCliInspectArguments]: false,
+    [Fuse.OnlyLoadAppFromAsar]: true,
+    [Fuse.GrantFileProtocolExtraPrivileges]: false,
+    resetAdHocDarwinSignature: true,
+  })
+  console.log('Desktop package built in ' + bundle)
+} finally {
+  await rm(stage, { recursive: true, force: true })
+}

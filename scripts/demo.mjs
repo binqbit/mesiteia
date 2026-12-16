@@ -1,4 +1,4 @@
-import { createHash } from 'node:crypto'
+import { prepare, serverSettings } from './prepare.mjs'
 import {
   existsSync,
   readFileSync,
@@ -6,8 +6,6 @@ import {
   mkdirSync,
   unlinkSync,
 } from 'node:fs'
-import { spawnSync } from 'node:child_process'
-import { parseEnv } from 'node:util'
 import { resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
@@ -20,8 +18,8 @@ if (
   throw Error(
     'Use npm run demo, npm run demo:offline, npm run demo:openai or npm run demo:test.',
   )
-if (Number(process.versions.node.split('.')[0]) !== 24)
-  throw Error('Install Node.js 24 LTS (24.11 or newer).')
+const major = Number(process.versions.node.split('.')[0])
+if (major !== 24) throw Error('Install Node.js 24 LTS (24.11 or newer).')
 const allowAI = !args.includes('--offline') && !args.includes('--test')
 const mode = args.includes('--test') ? 'TEST' : 'DEMO'
 const dir = resolve('.mesiteia')
@@ -45,49 +43,11 @@ if (existsSync(lock)) {
 writeFileSync(lock, String(process.pid), { flag: 'wx' })
 process.on('exit', () => unlinkSync(lock))
 
-const aiKeys = [
-  'OPENAI_API_KEY',
-  'OPENAI_CHAT',
-  'OPENAI_VOICE',
-  'OPENAI_FUND_USD',
-  'OPENAI_DAILY_USD',
-  'OPENAI_PERSON_USD',
-  'OPENAI_STANDUP_USD',
-]
-const settings =
-  allowAI && existsSync('.env') ? parseEnv(readFileSync('.env', 'utf8')) : {}
-for (const key of aiKeys) {
-  if (allowAI && process.env[key] !== undefined)
-    settings[key] = process.env[key]
-  delete process.env[key]
-}
-delete process.env.VITE_FORGE
-function npm(cwd, ...args) {
-  const result = spawnSync(
-    process.execPath,
-    [process.env.npm_execpath, ...args],
-    { cwd, stdio: 'inherit' },
-  )
-  if (result.status !== 0) process.exit(result.status ?? 1)
-}
-function prepare(cwd) {
-  const hash = createHash('sha256')
-    .update(readFileSync(resolve(cwd, 'package-lock.json')))
-    .update(process.version)
-    .digest('hex')
-  const marker = resolve(cwd, 'node_modules', '.mesiteia-install')
-  if (!existsSync(marker) || readFileSync(marker, 'utf8') !== hash) {
-    npm(cwd, 'ci', '--no-audit', '--no-fund')
-    writeFileSync(marker, hash)
-  }
-  npm(cwd, 'run', 'build')
-}
+const enable = serverSettings(allowAI)
 prepare('.')
 prepare('apps/web')
 if (allowAI) {
-  // Only the server receives the credential. The web build and TEST never see it.
-  for (const key of aiKeys)
-    if (settings[key]?.trim()) process.env[key] = settings[key].trim()
+  enable()
   if (
     args.includes('--openai') &&
     (!process.env.OPENAI_API_KEY ||
