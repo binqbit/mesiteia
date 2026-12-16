@@ -1,0 +1,94 @@
+.home {
+  width: min(86%, 1250px);
+  margin: auto;
+  min-height: 100svh;
+  display: flex;
+  flex-direction: column;
+}
+.home-top { padding: 28px 0; display: flex; align-items: center }
+.home-top .brand { font-size: 31px; display: flex; align-items: center; align-self: center; margin: 0 }
+.home-top .right { gap: 18px }
+.home-top .secondary { min-height: 40px; border-radius: 30px; padding: 9px 19px }
+.home-top .secondary svg { width: 16px }
+.intro {
+  flex: 1 0 auto;
+  display: grid;
+  grid-template-columns: 53% 47%;
+  align-items: center;
+  overflow: visible;
+  padding: clamp(45px, 7vh, 125px) 0 clamp(65px, 9vh, 135px);
+}
+.pitch { z-index: 1 }
+.pitch h1 { color: var(--ink); font-size: clamp(42px, 5.4vw, 80px); letter-spacing: -.05em; line-height: 1.06; font-weight: 470 }
+.pitch h1 span { display: inline-block; color: var(--accent); transform: skewX(-10deg); transform-origin: 0 80% }
+.pitch > p { font-size: clamp(16px, 1.32vw, 20px); margin-top: 22px; max-width: min(90%, 26em); color: var(--secondary); line-height: 1.68 }
+.entry { display: flex; gap: 12px; margin: 35px 0 15px }
+.entry label { display: flex; align-items: center; position: relative }
+.entry label svg { pointer-events: none; position: absolute; left: 17px; color: var(--muted); width: 18px }
+.entry label svg:last-child { left: auto; right: 14px; width: 15px }
+.entry select { border-radius: 99px; appearance: none; padding: 0 38px 0 45px; height: 51px; font-size: 15px; font-weight: 650 }
+.entry .primary { border-radius: 99px; padding: 14px 24px; font-size: 15px; gap: 16px }
+.pitch small { padding-left: 5px }
+.example { width: 100%; aspect-ratio: 1.14; position: relative; margin: 0; display: grid; place-items: center; isolation: isolate }
+.example .orb { width: 49% }
+.ripples { position: absolute; width: 100%; height: 100%; overflow: visible; color: var(--coral); z-index: -1 }
+.snippet { position: absolute; border-radius: 18px; padding: 16px 22px; font-size: clamp(13px, 1.1vw, 16px); background: color-mix(in srgb,var(--surface) 88%, transparent); border: 1px solid var(--line); box-shadow: 0 12px 36px var(--shade),0 2px 4px var(--shade); backdrop-filter: blur(10px) }
+.snippet strong { display: flex; align-items: center; gap: 7px; margin-bottom: 6px; font-size: .84em; color: var(--muted); font-weight: 750 }
+.snippet svg { width: 16px; height: 16px }
+.private-note { left: 0; top: 1% }
+.shared-note { right: 2%; bottom: 1% }
+.shared-note strong { color: var(--positive) }
+.process { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4vw; padding: 38px 0; border-top: 1px solid var(--line) }
+.process > div { position: relative; padding-left: 38px }
+.process svg { position: absolute; left: 0; top: 0; color: var(--accent); width: 22px; height: 22px }
+.process h2 { font-size: 24px }
+.process p { color: var(--secondary); margin-top: 7px; font-size: 14px; max-width: 36ch }
+.policy-link { text-align: center; font-size: 12px; color: var(--muted); padding: 10px 0 24px }
+.policy-link button { display: inline; font-size: inherit; font-weight: 600; text-decoration: underline; text-underline-offset: 2px }
+aside .brand:has(+ .space-picker) { margin-bottom: 22px }
+.space-picker { color: var(--secondary); border: 1px solid var(--field-line); padding: 10px 14px; border-radius: 12px; margin-bottom: 20px; gap: 12px }
+.space-picker svg:last-child { margin-left: auto; width: 16px }
+.space-picker:hover { background: var(--surface) }
+.call-info { margin-top: 10px; font-size: 12px }
+@media (max-width: 1050px) {
+  .home { width: 91% }
+  .pitch h1 { font-size: 5.55vw }
+  .snippet { padding: 13px 16px }
+  .process { gap: 3vw }
+}
+@media (max-width: 780px) {
+  .home { width: min(90%, 580px) }
+  .intro { grid-template-columns: 100%; gap: 45px; padding-block: 46px }
+  .pitch { text-align: center }
+  .pitch h1 { font-size: min(10.8vw, 63px) }
+  .pitch > p { max-width: 27em; margin: 18px auto 0; font-size: 16px }
+  .entry { margin: 25px 0 12px; justify-content: center; gap: 9px }
+  .example { width: min(95%, 410px); margin: auto }
+  .process { grid-template-columns: 1fr; gap: 26px; padding: 30px 4% }
+  .process p { max-width: 100% }
+  .home-top { padding: 20px 0 }
+  .home-top .right { gap: 8px }
+  .home-top .brand { font-size: 26px; gap: 6px }
+  .home-top img { width: 30px }
+  .home-top .secondary { padding: 8px 14px }
+  .home-top .secondary svg { display: none }
+}
+@media (max-width: 470px) {
+  .entry .primary { padding: 12px 17px; gap: 10px; font-size: 14px }
+  .entry select { padding-left: 38px; padding-right: 31px; height: 46px; font-size: 14px }
+  .entry label svg { left: 14px }
+  .entry label svg:last-child { right: 10px }
+  .home-top .right { gap: 3px }
+  .home-top .plain { padding: 0 5px; font-size: 13px }
+  .snippet { font-size: 12px; padding: 11px 13px; border-radius: 13px }
+  .snippet strong { font-size: 11px; margin-bottom: 3px }
+  .example .orb { width: 46% }
+  .private-note { left: -2%; top: -3% }
+  .shared-note { right: -2%; bottom: -3% }
+  .policy-link { padding-inline: 10px }
+}
+@media (max-width: 370px) {
+  .home-top .plain { display: none }
+  .entry .primary { padding-inline: 12px }
+  .pitch > p { font-size: 15px }
+}

@@ -18,6 +18,7 @@ import {
   X,
 } from 'lucide-react'
 import { request } from './api'
+import type { DemoWorkspace } from '../../../libs/common/workspaces'
 import type { Action } from '../../../libs/common/contract'
 import { Dialog, firstName, type ScreenProps } from './ui'
 import { Orb } from './Orb'
@@ -33,6 +34,7 @@ type Turn = {
   continuation?: string
 }
 type AssistantProps = ScreenProps & {
+  workspace: DemoWorkspace | null
   visible: boolean
   privacy: () => void
   refresh: () => Promise<void>
@@ -84,14 +86,23 @@ function AttachmentDialog({
   )
 }
 
-export function Assistant({ visible, privacy, state, run, busy, go, refresh }: AssistantProps) {
+export function Assistant({
+  workspace,
+  visible,
+  privacy,
+  state,
+  run,
+  busy,
+  go,
+  refresh,
+}: AssistantProps) {
   const [text, setText] = useState('')
   const [turns, setTurns] = useState<Turn[]>([])
   const [thinking, setThinking] = useState(false)
   const [file, setFile] = useState<Attachment>()
   const [preview, setPreview] = useState<Attachment>()
   const [fileError, setFileError] = useState('')
-  const [consent, setConsent] = useState(false)
+  const [setup, setSetup] = useState(false)
   const feed = useRef<HTMLDivElement>(null)
   const input = useRef<HTMLTextAreaElement>(null)
   const picker = useRef<HTMLInputElement>(null)
@@ -147,14 +158,14 @@ export function Assistant({ visible, privacy, state, run, busy, go, refresh }: A
     onTurn: (question) => send(question, 'voice'),
     open: state.realtime
       ? async (sdp) => {
-          const response = await request({ type: 'call', sdp })
+          const response = await request({ workspace, role: state.role }, { type: 'call', sdp })
           if (!response.call) throw new Error('No call was created')
           return response.call
         }
       : undefined,
     end: state.realtime
       ? async (id) => {
-          await request({ type: 'end', id })
+          await request({ workspace, role: state.role }, { type: 'end', id })
         }
       : undefined,
   })
@@ -162,7 +173,7 @@ export function Assistant({ visible, privacy, state, run, busy, go, refresh }: A
   useEffect(() => {
     if (!visible) {
       voice.stop()
-      setConsent(false)
+      setSetup(false)
       setPreview(undefined)
     } else if (feed.current) feed.current.scrollTop = feed.current.scrollHeight
   }, [visible, turns.length, thinking])
@@ -186,8 +197,8 @@ export function Assistant({ visible, privacy, state, run, busy, go, refresh }: A
     setText(question)
     input.current?.focus()
   }
-  const start = () => setConsent(true)
   const available = state.realtime || voice.localAvailable
+  const start = () => (available ? void voice.start() : setSetup(true))
   const hadCall = useRef(false)
   useEffect(() => {
     if (hadCall.current && !voice.active) void refresh()
@@ -214,6 +225,15 @@ export function Assistant({ visible, privacy, state, run, busy, go, refresh }: A
             <Phone />
             {available ? 'Start a call' : 'Voice setup'}
           </button>
+          {available && (
+            <small className="call-info">
+              {state.realtime
+                ? 'Audio goes to OpenAI · Paid by your workspace'
+                : state.openai
+                  ? 'On-device audio · Text goes to OpenAI'
+                  : 'On-device speech'}
+            </small>
+          )}
         </div>
       ) : (
         <>
@@ -388,6 +408,7 @@ export function Assistant({ visible, privacy, state, run, busy, go, refresh }: A
                 <button
                   type="button"
                   className="icon"
+                  title={state.realtime ? 'Audio goes to OpenAI · Paid by your workspace' : 'Voice'}
                   aria-label={available ? 'Start a call' : 'Voice setup'}
                   onClick={start}
                   disabled={busy}
@@ -407,8 +428,8 @@ export function Assistant({ visible, privacy, state, run, busy, go, refresh }: A
         </form>
         <button className="privacy plain" onClick={privacy}>
           <LockKeyhole />
-          {state.openai ? 'Chat uses OpenAI' : 'Rule-based chat'} · Notes stay private until you
-          share
+          {state.openai ? 'Chat uses OpenAI' : 'Rule-based chat'}
+          {state.realtime && ' · Voice uses OpenAI'} · Privacy
         </button>
       </div>
 
@@ -423,12 +444,12 @@ export function Assistant({ visible, privacy, state, run, busy, go, refresh }: A
           }}
         />
       )}
-      {consent && visible && !available && (
-        <Dialog title="Voice setup" close={() => setConsent(false)}>
+      {setup && visible && !available && (
+        <Dialog title="Voice setup" close={() => setSetup(false)}>
+          <p>No voice service is ready. You can still chat, save notes and run a standup.</p>
           <p>
-            Calls are unavailable in this browser. You can still chat, save notes and run a standup.
-          </p>
-          <p>
+            {state.mode === 'DEMO' &&
+              'Set OPENAI_API_KEY in .env and restart npm run demo. Check that OPENAI_VOICE is not disabled. '}
             For an on-device call, use a browser with English (US) speech recognition already
             installed. For live OpenAI calls, your workspace needs Realtime access and a funded
             allowance.
@@ -441,46 +462,11 @@ export function Assistant({ visible, privacy, state, run, busy, go, refresh }: A
             <button
               className="primary"
               onClick={() => {
-                setConsent(false)
+                setSetup(false)
                 requestAnimationFrame(() => input.current?.focus())
               }}
             >
               Use chat
-            </button>
-          </footer>
-        </Dialog>
-      )}
-      {consent && visible && available && (
-        <Dialog title="Start a voice call?" close={() => setConsent(false)}>
-          <p>
-            {state.realtime
-              ? 'Your microphone streams audio to OpenAI. The assistant receives project context and can recall up to four recent private notes. The call uses the workspace’s paid allowance. You can mute or end it at any time.'
-              : 'This call needs an installed English speech pack on this device. Your browser handles the microphone locally. You can mute or end the call at any time.'}
-          </p>
-          {!state.realtime && state.openai && <p>Transcribed messages go to OpenAI for replies.</p>}
-          <p>
-            Your assistant can save short private notes. Mesiteia does not keep audio recordings.
-          </p>
-          <footer>
-            <button
-              className="plain"
-              onClick={() => {
-                setConsent(false)
-                input.current?.focus()
-              }}
-            >
-              Use chat
-            </button>
-            <button
-              className="primary"
-              disabled={busy}
-              onClick={() => {
-                setConsent(false)
-                void voice.start()
-              }}
-            >
-              <Mic />
-              Use microphone
             </button>
           </footer>
         </Dialog>

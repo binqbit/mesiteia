@@ -6,6 +6,8 @@ import {
   ChevronRight,
   ChevronsUpDown,
   CircleHelp,
+  Layers,
+  LogOut,
   LoaderCircle,
   FolderKanban,
   LockKeyhole,
@@ -16,6 +18,10 @@ import {
   UsersRound,
 } from 'lucide-react'
 import { type Page, type ScreenProps, Avatar, Dialog, firstName, partner } from './ui'
+import { demoWorkspaces } from '../../../libs/common/workspaces'
+import type { WorkspaceAccess } from './session'
+import { ThemeToggle } from './Theme'
+import { Privacy } from './Privacy'
 import { Assistant } from './Assistant'
 import { Notes } from './Notes'
 import { Jira, Standups } from './Team'
@@ -27,8 +33,9 @@ const pages = {
   jira: { label: 'Jira work', Icon: FolderKanban },
 }
 
-type Popup = 'switch' | 'demo' | 'reset' | 'privacy'
+type Popup = 'workspaces' | 'policy' | 'switch' | 'demo' | 'reset' | 'privacy'
 export function Workspace({
+  access,
   state,
   page,
   go,
@@ -38,6 +45,7 @@ export function Workspace({
   checking,
   blocked,
 }: ScreenProps & {
+  access: WorkspaceAccess
   page: Page
   refresh: () => Promise<void>
   checking: boolean
@@ -67,6 +75,20 @@ export function Workspace({
         <img src="./mark.svg" width="35" alt="" />
         Mesiteia
       </button>
+      {demo && (
+        <button
+          className="space-picker"
+          onClick={() => {
+            setMobileNav(false)
+            setPopup('workspaces')
+          }}
+          aria-label={'Switch workspace, ' + state.project}
+        >
+          <Layers />
+          {state.project}
+          <ChevronsUpDown />
+        </button>
+      )}
       <nav aria-label="Workspace">
         {Object.entries(pages).map(([key, { label, Icon }]) => (
           <button
@@ -143,6 +165,7 @@ export function Workspace({
                 <span className="desktop"> mode</span>
               </button>
             )}
+            <ThemeToggle />
             {visible && (
               <button
                 className="plain"
@@ -172,6 +195,7 @@ export function Workspace({
         )}
         {state.allowance && <small className="allowance">{state.allowance}</small>}
         <Assistant
+          workspace={access.workspace}
           {...screen}
           key={JSON.stringify([chatKey, state.issues.map((issue) => issue.key).sort()])}
           refresh={refresh}
@@ -190,6 +214,35 @@ export function Workspace({
         )}
         {!checking && page === 'jira' && <Jira {...screen} refresh={refresh} />}
       </main>
+      {popup === 'workspaces' && (
+        <Dialog title="Switch workspace" close={close}>
+          <p>
+            Each demo workspace keeps its own notes, standups and plans. Switching ends this chat or
+            call.
+          </p>
+          {demoWorkspaces.map((item) => (
+            <button
+              key={item.id}
+              className="person row"
+              disabled={busy || access.workspace === item.id}
+              onClick={() => void access.change(item.id)}
+            >
+              <Layers />
+              <span>
+                {item.label}
+                <small>{item.prefix} · Demo workspace</small>
+              </span>
+              {access.workspace === item.id ? <Check /> : <ArrowRight />}
+            </button>
+          ))}
+          <footer>
+            <button className="plain" disabled={busy} onClick={() => void access.change(null)}>
+              <LogOut />
+              Log out
+            </button>
+          </footer>
+        </Dialog>
+      )}
       {popup === 'switch' && (
         <Dialog title="Switch person" close={close}>
           <p>
@@ -211,6 +264,15 @@ export function Workspace({
               {role === state.role ? <Check /> : <ArrowRight />}
             </button>
           ))}
+          <footer>
+            <button className="plain" disabled={busy} onClick={() => void access.change(null)}>
+              <LogOut />
+              Log out
+            </button>
+            <button className="secondary" onClick={() => setPopup('workspaces')}>
+              Switch workspace
+            </button>
+          </footer>
         </Dialog>
       )}
       {popup === 'demo' && (
@@ -263,6 +325,7 @@ export function Workspace({
           </footer>
         </Dialog>
       )}
+      {popup === 'policy' && <Privacy demo={demo} close={close} />}
       {popup === 'privacy' && (
         <Dialog title="Personal memory" close={close}>
           <p>
@@ -287,6 +350,9 @@ export function Workspace({
             until you remove them.
           </p>
           <footer>
+            <button className="plain" onClick={() => setPopup('policy')}>
+              Privacy policy
+            </button>
             <button className="primary" onClick={() => navigate('notes')}>
               Review my notes <ArrowRight />
             </button>
