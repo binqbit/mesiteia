@@ -1,0 +1,166 @@
+import assert from 'node:assert/strict'
+import { randomUUID } from 'node:crypto'
+import { test } from 'node:test'
+import { sampleViewer } from '../../libs/assistant/standup'
+import { migrate, openDatabase } from '../../libs/database/store'
+import { runNextTask } from '../../libs/jobs/task-worker'
+import { demoFunding } from './ai/budget'
+import { Commands } from './commands'
+import { RealtimeConnection } from './voice/openai'
+
+const sdp = 'v=0\r\nm=audio 9 UDP/TLS/RTP/SAVPF 111\r\na=sendrecv\r\n'
+const usage = { input_tokens: 100, output_tokens: 60 }
+const query = 'What is Readium?'
+const answer = 'Readium is an open source ebook toolkit.'
+const source = { title: 'Readium', url: 'https://readium.org/' }
+
+function receipt(id: string, text: string, web = false) {
+  const annotations = web ? [{ type: 'url_citation', ...source }] : []
+  return Response.json({
+    id,
+    status: 'completed',
+    usage,
+    output: [
+      ...(web ? [{ type: 'web_search_call', status: 'completed' }] : []),
+      {
+        type: 'message',
+        content: [{ type: 'output_text', text, annotations }],
+      },
+    ],
+  })
+}
+
+test('a spoken public lookup reaches the worker and returns to the same call at a pause', async (t) => {
+  const db = await openDatabase('memory://')
+  await migrate(db, 'TEST')
+  const config = demoFunding({ OPENAI_API_KEY: 'mock' })!
+  const viewer = sampleViewer('maya', 'TEST')
+  const summary = t.mock.method(globalThis, 'fetch', async () =>
+    receipt(
+      'recap',
+      JSON.stringify({
+        title: 'Reading',
+        summary: 'Asked about Readium.',
+        continuity: 'Readium',
+      }),
+    ),
+  )
+  const commands = new Commands(db, config)
+  t.after(async () => {
+    await commands.close()
+    t.mock.timers.reset()
+    await db.close()
+  })
+
+  // Exercise the real metering, tools, database and result polling. Only the
+  // provider boundary is simulated. Keep the spoken preamble playing while work finishes.
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  const transport = RealtimeConnection.prototype
+  const open = t.mock.method(
+    transport,
+    'open',
+    async (..._args: Parameters<typeof transport.open>) => sdp,
+  )
+  const sent = t.mock.method(transport, 'send', (_event: object) => {})
+  const hangup = t.mock.method(transport, 'hangup', async () => true)
+  const { call } = await commands.execute('demo', viewer, {
+    type: 'call',
+    requestId: randomUUID(),
+    sdp,
+  })
+  assert.ok(call)
+  const { onEvent } = open.mock.calls[0].arguments[4]
+  const events = () => sent.mock.calls.map(({ arguments: [event] }) => event)
+  const generations = () =>
+    events().filter(
+      (event) => 'type' in event && event.type === 'response.create',
+    )
+  await onEvent({
+    type: 'input_audio_buffer.speech_started',
+    item_id: 'question',
+  })
+  await onEvent({ type: 'input_audio_buffer.committed', item_id: 'question' })
+  await onEvent({
+    type: 'conversation.item.input_audio_transcription.completed',
+    item_id: 'question',
+    transcript: 'I am on leave. Please search the web for Readium.',
+    usage: { type: 'tokens', ...usage },
+  })
+  await onEvent({ type: 'response.created', response: { id: 'lookup' } })
+  await onEvent({ type: 'output_audio_buffer.started', response_id: 'lookup' })
+  await onEvent({
+    type: 'response.done',
+    response: {
+      id: 'lookup',
+      status: 'completed',
+      usage,
+      output: [
+        { type: 'message' },
+        {
+          type: 'function_call',
+          name: 'web_search',
+          status: 'completed',
+          call_id: 'search',
+          arguments: JSON.stringify({ query }),
+        },
+      ],
+    },
+  })
+  const task = (await commands.execute('demo', viewer)).state.tasks?.[0]
+  assert.equal(task?.status, 'accepted')
+  const search = t.mock.fn<typeof fetch>(async () =>
+    receipt('search', answer, true),
+  )
+  await runNextTask(db, config, search)
+  await runNextTask(db, config, search)
+  assert.equal(search.mock.callCount(), 1)
+  const [url, init] = search.mock.calls[0].arguments
+  assert.equal(url, 'https://api.openai.com/v1/responses')
+  const body = JSON.parse(String(init?.body))
+  assert.equal(body.input, query)
+  assert.equal(body.tools[0].type, 'web_search')
+  assert.equal(body.store, false)
+  assert.doesNotMatch(String(init?.body), /on leave|Maya|cursor is fixed/)
+  const ready = (await commands.execute('demo', viewer)).state.tasks?.[0]
+  assert.equal(ready?.id, task.id)
+  assert.equal(ready.status, 'completed')
+  assert.deepEqual(ready.sources, [source])
+
+  t.mock.timers.tick(1250)
+  // Wait for the poll transaction to release the single in-memory connection.
+  await db.tx((q) => q('SELECT 1'))
+  const update = JSON.stringify(events().at(-1))
+  assert.ok(
+    update.includes(task.id) &&
+      update.includes(answer) &&
+      update.includes('readyTaskIds'),
+  )
+  t.mock.timers.tick(1000)
+  assert.equal(generations().length, 1)
+  await onEvent({ type: 'output_audio_buffer.stopped', response_id: 'lookup' })
+  t.mock.timers.tick(599)
+  assert.equal(generations().length, 1)
+  t.mock.timers.tick(1)
+  assert.equal(generations().length, 2)
+  assert.ok(JSON.stringify(generations()[1]).includes(task.id))
+  await onEvent({ type: 'response.created', response: { id: 'report' } })
+  await onEvent({
+    type: 'response.done',
+    response: {
+      id: 'report',
+      status: 'completed',
+      usage,
+      output: [{ type: 'message' }],
+    },
+  })
+  await onEvent({ type: 'output_audio_buffer.stopped', response_id: 'report' })
+  await commands.endCall('demo', viewer, call.id)
+  await commands.close()
+  assert.equal(hangup.mock.callCount(), 1)
+  assert.equal(summary.mock.callCount(), 1)
+  const charges = await db.tx((q) => q('SELECT cost,reserved FROM spending'))
+  assert.equal(charges.length, 3)
+  assert.ok(
+    charges.every((row) => Number(row.cost) > 0 && Number(row.reserved) === 0),
+  )
+})
