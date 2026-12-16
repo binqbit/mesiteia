@@ -15,6 +15,7 @@ import {
 } from 'lucide-react'
 import { Avatar, dateLabel, firstName, partner, type ScreenProps } from './ui'
 import type { Action, Issue, State } from '../../../libs/common/contract'
+import './coordination.css'
 
 function WorkItem({ issue }: { issue: Issue }) {
   const { key, summary, status, url } = issue
@@ -42,10 +43,17 @@ const checks: Record<State['check'], string> = {
   passed: 'Build 184 passed',
 }
 
+const checkResults: Record<State['check'], string> = {
+  pending: 'Build 184 still needs verification.',
+  'wrong-build': 'Wrong target. Testing build 183 leaves build 184 unverified.',
+  passed: 'The target build passed in the simulation. A person still needs to review it.',
+}
+
 export function Jira({
   state,
   busy,
   run,
+  go,
   refresh,
 }: ScreenProps & { refresh: () => Promise<void> }) {
   const [loading, setLoading] = useState(false)
@@ -94,26 +102,53 @@ export function Jira({
           <div className="panel">
             <h2>Contract check</h2>
             <p>
-              Simulate a v2 check in staging. The adapter targets build 184. Run a new standup to
-              see how the result changes your plan.
+              The adapter targets v2 on staging build 184. Changing the simulated result makes
+              current plans out of date.
             </p>
-            <div className="segmented sim">
+            <div className="segmented sim" role="group" aria-label="Simulated staging result">
               {(Object.keys(checks) as State['check'][]).map((check) => (
                 <button
                   key={check}
                   disabled={busy}
                   aria-pressed={state.check === check}
-                  onClick={() => run({ type: 'check', check }, 'Simulation updated')}
+                  onClick={() => {
+                    if (state.check !== check) void run({ type: 'check', check })
+                  }}
                 >
+                  {state.check === check && <Check aria-hidden="true" />}
                   {checks[check]}
                 </button>
               ))}
             </div>
+            <small className={state.check === 'wrong-build' ? 'warning' : ''} role="status">
+              {checkResults[state.check]}
+            </small>
+            <footer>
+              <button className="secondary" disabled={busy} onClick={() => go('standup')}>
+                Open standup <ArrowRight />
+              </button>
+            </footer>
           </div>
         )}
       </section>
     </div>
   )
+}
+
+function scheduleStatus(state: State, person: string) {
+  if (!state.issues.length) {
+    return state.scheduled
+      ? 'You opted in. Check Jira access or turn off your preference.'
+      : 'Off. Restore Jira access to opt in.'
+  }
+  if (state.scheduled) {
+    return state.partnerScheduled
+      ? 'Scheduled. Both of you opted in.'
+      : 'You opted in. Waiting for ' + person + ' to join.'
+  }
+  return state.partnerScheduled
+    ? person + ' has opted in. Turn this on to start daily standups.'
+    : 'Off. Both people need to opt in.'
 }
 
 export function Standups({
@@ -127,6 +162,12 @@ export function Standups({
   const [checking, setChecking] = useState(false)
   const [selectedId, setSelectedId] = useState('')
   const person = firstName(state.names[partner(state.role)])
+  const workLabel =
+    state.mode === 'LIVE'
+      ? 'Jira'
+      : state.check === 'wrong-build'
+        ? 'Wrong build (183)'
+        : checks[state.check]
   const selected = state.standups.find((s) => s.id === selectedId) || state.standups[0]
   const plan = selected?.plan
   async function review(id: string) {
@@ -154,7 +195,7 @@ export function Standups({
         <header className="page-head">
           <div>
             <h1>Agent standup</h1>
-            <p>Your agent and {person}’s compare approved work details.</p>
+            <p>Your agents compare the updates you and {person} approved.</p>
           </div>
           <button
             className="primary"
@@ -179,7 +220,7 @@ export function Standups({
         <div className="row between team-strip">
           <button className="plain" onClick={() => go('jira')}>
             <Link2 />
-            {state.project} · {state.mode === 'LIVE' ? 'Jira' : checks[state.check]}
+            {state.project} · {workLabel}
             <ArrowRight />
           </button>
           {switchRole && (
@@ -204,7 +245,7 @@ export function Standups({
               tests. You each get a personal plan. Jira stays unchanged.
             </p>
             <button className="secondary" onClick={() => go('notes')}>
-              Review shared details <ArrowRight />
+              Review my notes <ArrowRight />
             </button>
           </div>
         ) : (
@@ -263,23 +304,26 @@ export function Standups({
                       ))}
                     </ul>
                     {plan.decision === 'proposed' && (
-                      <footer>
-                        <button
-                          className="plain"
-                          disabled={busy}
-                          onClick={() => void decide('declined')}
-                        >
-                          Decline
-                        </button>
-                        <button
-                          className="primary"
-                          disabled={busy}
-                          onClick={() => void decide('accepted')}
-                        >
-                          <Check />
-                          Accept plan
-                        </button>
-                      </footer>
+                      <>
+                        <small>This choice applies only to your plan. Jira stays unchanged.</small>
+                        <footer>
+                          <button
+                            className="plain"
+                            disabled={busy}
+                            onClick={() => void decide('declined')}
+                          >
+                            Decline
+                          </button>
+                          <button
+                            className="primary"
+                            disabled={busy}
+                            onClick={() => void decide('accepted')}
+                          >
+                            <Check />
+                            Accept plan
+                          </button>
+                        </footer>
+                      </>
                     )}
                   </article>
                 )}
@@ -315,22 +359,22 @@ export function Standups({
           <CalendarClock />
           <div>
             <strong>Daily standup at 09:00 UTC</strong>
-            <small>
-              {state.partnerScheduled ? person + ' has opted in.' : 'Both people need to opt in.'}{' '}
-              Current sharing limits apply.
+            <small id="schedule-status" role="status">
+              {scheduleStatus(state, person)} Current sharing limits apply.
             </small>
           </div>
           <button
-            className="toggle"
+            className="daily-switch"
             aria-label="Daily standup"
+            aria-describedby="schedule-status"
             role="switch"
             aria-checked={state.scheduled}
-            disabled={busy}
-            onClick={() =>
-              run({ type: 'schedule', enabled: !state.scheduled }, 'Schedule preference saved')
-            }
+            disabled={busy || (!state.issues.length && !state.scheduled)}
+            onClick={() => run({ type: 'schedule', enabled: !state.scheduled })}
           >
-            <span />
+            <span className="toggle" aria-hidden="true">
+              <span />
+            </span>
           </button>
         </div>
       </section>

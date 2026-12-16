@@ -14,3 +14,19 @@
     min-height: 44px;
   }
 }
+
+.schedule .daily-switch { margin-left: auto; min-width: 44px; min-height: 44px; flex: none; border-radius: 12px }
+.daily-switch .toggle { margin: 0 }
+.daily-switch[aria-checked="true"] .toggle { background: var(--switch-on) }
+.daily-switch[aria-checked="true"] .toggle span { transform: translateX(17px) }
+.sim button svg { width: 16px; height: 16px; color: var(--accent); stroke-width: 2.4 }
+.sim + small, .plan > small { display: block; margin-top: 14px }
+.plan > .row { flex-wrap: wrap }
+@media (max-width: 740px), (pointer: coarse) {
+  .team-strip .plain, .selection select, .plan .plain, .panel summary, .sim button { min-height: 44px }
+}
+@media (max-width: 540px) {
+  .segmented.sim { flex-direction: column; width: 100% }
+  .segmented.sim button { justify-content: space-between; flex-direction: row-reverse }
+  .segmented.sim button:not([aria-pressed=true]) { justify-content: flex-end }
+}

@@ -69,3 +69,49 @@ test('An expiring review never turns into a new grant and deletion identifies it
   await dialog.getByRole('button', { name: 'Cancel' }).click()
   await expect(page.getByRole('article')).toContainText(text)
 })
+
+test('Daily preference and readiness remain distinct when partner and Jira access change', async ({
+  page,
+}) => {
+  const state = await openWorkspace(page, { scheduled: true })
+  const standup = page.getByRole('button', { name: 'Standup', exact: true })
+  const daily = page.getByRole('switch', { name: 'Daily standup' })
+  const refresh = async () => {
+    await page.getByRole('button', { name: 'Assistant', exact: true }).click()
+    await standup.click()
+  }
+  await standup.click()
+  await expect(daily).toBeChecked()
+  await expect(daily).toHaveAccessibleDescription(/Waiting for Sam/)
+  state.partnerScheduled = true
+  await refresh()
+  await expect(daily).toHaveAccessibleDescription(/Scheduled. Both of you opted in/)
+  state.issues = []
+  await refresh()
+  await expect(daily).toBeEnabled()
+  await expect(daily).toHaveAccessibleDescription(/turn off your preference/)
+  state.scheduled = false
+  await refresh()
+  await expect(daily).toBeDisabled()
+  await expect(daily).toHaveAccessibleDescription(/Restore Jira access/)
+})
+
+test('Mobile Jira simulation identifies a passed check on the wrong build', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 660 })
+  await openWorkspace(page, { check: 'wrong-build' })
+  await page.getByRole('button', { name: 'Open navigation' }).click()
+  await page.getByRole('button', { name: 'Jira work' }).click()
+  const group = page.getByRole('group', { name: 'Simulated staging result' })
+  await expect(group.getByRole('button', { pressed: true })).toHaveAccessibleName(
+    'Build 183 passed',
+  )
+  await expect(page.getByRole('status')).toContainText('build 184 unverified')
+  const targets = await group
+    .getByRole('button')
+    .evaluateAll((items) => items.map((item) => item.getBoundingClientRect().height))
+  expect(targets).toHaveLength(3)
+  expect(Math.min(...targets)).toBeGreaterThanOrEqual(44)
+  expect(await page.evaluate(() => document.body.scrollWidth <= innerWidth)).toBe(true)
+  await page.getByRole('button', { name: 'Open standup' }).click()
+  await expect(page.getByRole('button', { name: 'Alder · Wrong build (183)' })).toBeVisible()
+})
