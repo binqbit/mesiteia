@@ -105,12 +105,17 @@ export async function signCommand(
     issuedAt: Date.now(),
     nonce: randomUUID(),
   })
-  return { json, signature: commandMac(key, json).toString('base64') }
+  return {
+    json,
+    signature: commandMac(key, json).toString('base64'),
+    accessLost: operation.path !== '/api/call-controls' && !board.issues.length,
+  }
 }
 
 // Only a validated refusal from our API is suitable for display. Never forward gateway diagnostics.
 export async function readRemoteResponse(
   response: Pick<Response, 'status' | 'ok' | 'json'>,
+  accessLost = false,
 ) {
   if (response.ok) {
     const result: unknown = await response.json()
@@ -144,10 +149,11 @@ export async function readRemoteResponse(
       error.statusCode === 422 &&
       isText(error.message, 512)
     )
-      return { message: error.message }
+      return { message: error.message, ...(accessLost && { refresh: true }) }
   }
   if (response.status === 503)
     return {
+      refresh: true,
       message:
         'Workspace unavailable. Check the latest state before trying again.',
     }

@@ -223,6 +223,7 @@ test('forward a LIVE answer or a safe refusal without exposing transport diagnos
   const outage = await readRemoteResponse(
     new Response('provider diagnostics', { status: 503 }),
   )
+  assert.ok('refresh' in outage && outage.refresh)
   assert.match(String(outage.message), /Workspace unavailable/)
   assert.doesNotMatch(JSON.stringify(outage), /diagnostics/)
   for (const response of [

@@ -57,7 +57,7 @@ resolver.define('jiraWork', async ({ context }) => {
 })
 resolver.define('api', async ({ payload, context }) => {
   try {
-    const { json, signature } = await signCommand(
+    const { json, signature, accessLost } = await signCommand(
       payload,
       identity(context),
       process.env.MESITEIA_JIRA_BINDING ?? '',
@@ -80,7 +80,7 @@ resolver.define('api', async ({ payload, context }) => {
         'X-Mesiteia-Signature': signature,
       },
     })
-    return await readRemoteResponse(response)
+    return await readRemoteResponse(response, accessLost)
   } catch {
     // Forge exposes resolver exceptions to the caller. Keep private details out of errors.
     throw new Error(

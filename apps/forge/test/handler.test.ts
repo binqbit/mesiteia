@@ -196,7 +196,7 @@ test('a different principal cannot reuse a choice and a failed delegated read re
     new Response(null, { status: 403 }),
     Response.json({ statusCode: 422, message }, { status: 422 }),
   )
-  assert.deepEqual(await invoke('api', payload), { message })
+  assert.deepEqual(await invoke('api', payload), { message, refresh: true })
   assert.equal(requests[5]!.target.accountId, peer)
   // The API still handles private withdrawals with an empty board.
   const body = String(requests[6]!.init.body)
