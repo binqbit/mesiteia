@@ -2,7 +2,13 @@ import type { Role } from '../common/contract'
 import type { Space } from '../assistant/standup'
 import { localDay, shift } from '../assistant/calendar'
 import { ownerZone } from '../assistant/scheduling'
-import { composePeriods, type Source, type Rollup } from '../assistant/periods'
+import {
+  composePeriods,
+  condense,
+  monthParts,
+  type Source,
+  type Rollup,
+} from '../assistant/periods'
 import type { Query } from './store'
 
 export function midnight(day: string, zone: string) {
@@ -31,12 +37,17 @@ export async function sources(q: Query, space: string, s: Space, role: Role) {
       FROM voice_tasks WHERE space=$1 AND role=$2 AND status<>'cancelled'`,
     [space, role],
   )
-  const notes = s.notes[role].map((n) => ({
-    id: n.id,
-    stamp: Date.parse(n.updatedAt),
-    kind: 'note' as const,
-    text: n.text,
-  }))
+  const recaps = new Set(
+    rows.filter((row) => row.kind === 'call').map((row) => row.id),
+  )
+  const notes = s.notes[role]
+    .filter((n) => !recaps.has(n.id))
+    .map((n) => ({
+      id: n.id,
+      stamp: Date.parse(n.updatedAt),
+      kind: 'note' as const,
+      text: n.text,
+    }))
   return [...notes, ...rows.map((r) => ({ ...r, stamp: Number(r.stamp) }))]
 }
 
@@ -51,6 +62,38 @@ export async function periods(
     `SELECT kind,start_day AS "start",end_day AS "end",total AS count,revision,summary,closed
     FROM memory_periods WHERE space=$1 AND role=$2 AND end_day>=$3 AND start_day<=$4`,
     [space, role, from ?? '', until ?? '9999-12-31'],
+  )
+}
+
+// Model input can include more detail than the compact local summary.
+// Select only the owner's sources for the period under the workspace lock.
+export async function evidenceFor(
+  q: Query,
+  space: string,
+  s: Space,
+  role: Role,
+  period: Rollup,
+) {
+  const { kind, start, end } = period
+  if (kind === 'day') {
+    const zone = ownerZone(s, role)
+    const entries = (await sources(q, space, s, role))
+      .filter((e) => localDay(e.stamp, zone) === start)
+      .sort((a, b) => a.stamp - b.stamp || a.id.localeCompare(b.id))
+      .map((e) => ({ label: e.kind, text: e.text }))
+    return condense(entries, 18000)
+  }
+  const rows = await periods(q, space, role, start, end)
+  const days = rows
+    .filter((p) => p.kind === 'day')
+    .sort((a, b) => a.start.localeCompare(b.start))
+  const parts = kind === 'week' ? days : monthParts(days, rows, start)
+  return condense(
+    parts.map((p) => ({
+      label: p.kind === 'week' ? p.start + ' to ' + p.end : p.start,
+      text: p.summary,
+    })),
+    18000,
   )
 }
 

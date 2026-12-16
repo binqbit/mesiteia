@@ -5,7 +5,7 @@ import { ownerZone } from '../assistant/scheduling'
 import type { Role } from '../common/contract'
 import type { Space } from '../assistant/standup'
 import type { Database, Query } from '../database/store'
-import { refresh } from '../database/periods'
+import { evidenceFor, refresh } from '../database/periods'
 import {
   availableForAdmission,
   meter,
@@ -24,7 +24,7 @@ const schema = z.strictObject({
   summary: z.string().trim().min(1).max(4000),
   preferences: z.array(z.string().trim().min(1).max(240)).max(4),
 })
-function prepare(period: Rollup) {
+function prepare(period: Rollup, evidence: string) {
   const limit = 1100
   const body = JSON.stringify({
     model: 'gpt-5.4-mini',
@@ -41,7 +41,7 @@ Keep the recap under 3000 characters and each preference under 200. No delivery 
     input: JSON.stringify({
       from: period.start,
       to: period.end,
-      evidence: period.summary,
+      evidence,
     }),
     text: {
       format: {
@@ -116,7 +116,10 @@ async function claim(q: Query, config: Funding | undefined, now: number) {
     row.end < localDay(data.activity.started, ownerZone(data, role))
   )
     return true
-  const { body, hold } = prepare(row)
+  const { body, hold } = prepare(
+    row,
+    await evidenceFor(q, space, data, role, row),
+  )
   const allocation = {
     space,
     owner,
@@ -183,7 +186,7 @@ export async function runMemory(
         JSON.stringify(output.preferences),
       ],
     )
-    if (changed.length && kind === 'day')
+    if (changed.length && kind !== 'month')
       await q('UPDATE memory_schedule SET due=0 WHERE space=$1 AND role=$2', [
         space,
         role,

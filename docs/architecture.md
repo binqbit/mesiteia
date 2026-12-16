@@ -39,7 +39,7 @@ If a participant loses issue access, the shared work, discussions, messages and 
 
 A change to a note, short chat summary, completed call summary or assignment schedules a refresh for its owner. The server also checks for due work when a person opens their memory. It groups records by local date, using each person's reported time zone or the workspace default. A revised note or task contributes its latest version on its update date. Cancelled tasks drop out.
 
-Local summaries combine dated entries, remove repeated text and favor recent information when space runs out. A week runs Monday through Sunday. Both week and month summaries use dated days directly, so a week spanning January and February contributes the right days to each month.
+Local summaries combine dated entries, remove repeated text and favor recent information when space runs out. A week runs Monday through Sunday. A month uses its completed weeks and individual days from incomplete weeks. A week spanning January and February contributes only the relevant days to each month.
 
 | Period | When it closes | What the optional OpenAI summary emphasizes |
 | --- | --- | --- |
