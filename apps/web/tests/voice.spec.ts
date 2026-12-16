@@ -7,6 +7,7 @@ type Fixture = {
   speak?: () => void
   microphone?: MediaStreamTrack
   ready?: () => void
+  incomingAudio?: () => void
 }
 
 declare global {
@@ -191,6 +192,7 @@ async function mockPeer(page: Page, mediaFailure = '') {
     class Peer {
       connectionState = 'new'
       onconnectionstatechange!: () => void
+      ontrack!: (event: Pick<RTCTrackEvent, 'track'>) => void
       addTrack() {}
       async createOffer() {
         return { type: 'offer', sdp: 'mock-offer' }
@@ -198,6 +200,8 @@ async function mockPeer(page: Page, mediaFailure = '') {
       async setLocalDescription() {}
       async setRemoteDescription(answer: RTCSessionDescriptionInit) {
         if (answer.sdp !== 'mock-answer') throw new Error('Unexpected answer')
+        fixture.incomingAudio = () =>
+          this.ontrack({ track: fixture.microphone!.clone() })
         fixture.ready = () => {
           this.connectionState = 'connected'
           this.onconnectionstatechange()
@@ -307,6 +311,69 @@ test('a rejected call shows the public API reason and releases local audio', asy
     await page.evaluate(() => window.voiceFixture.microphone?.readyState),
   ).toBe('ended')
   await expect(page.getByRole('button', { name: 'End call' })).toHaveCount(0)
+})
+
+test('blocked playback ends capture and offers chat without making another call', async ({
+  page,
+}) => {
+  await mockPeer(page)
+  const { actions } = await workspace(page, true)
+  await page.getByRole('button', { name: 'Start a call' }).click()
+  await page.waitForFunction(() => !!window.voiceFixture.ready)
+  await page.evaluate(() => {
+    HTMLMediaElement.prototype.play = async () => {
+      throw new DOMException('Playback is blocked', 'NotAllowedError')
+    }
+    window.voiceFixture.ready?.()
+    window.voiceFixture.incomingAudio?.()
+  })
+  await expect(page.getByText(/Enable audio playback/)).toBeVisible()
+  await expect
+    .poll(() => actions.map((action) => action.type))
+    .toEqual(['call', 'end'])
+  expect(
+    await page.evaluate(() => window.voiceFixture.microphone?.readyState),
+  ).toBe('ended')
+  await page.getByRole('button', { name: 'Use chat' }).click()
+  await expect(
+    page.getByRole('textbox', { name: 'Message your assistant' }),
+  ).toBeFocused()
+})
+
+test('a weak signal, a missing reply and a device pause have different recovery steps', async ({
+  page,
+}) => {
+  await page.clock.install()
+  await mockPeer(page)
+  await workspace(page, true)
+  await page.getByRole('button', { name: 'Start a call' }).click()
+  await page.waitForFunction(() => !!window.voiceFixture.ready)
+  const input = (amplitude: number) =>
+    page.evaluate((sample) => {
+      AnalyserNode.prototype.getFloatTimeDomainData = (buffer) =>
+        buffer.fill(sample)
+    }, amplitude)
+  await input(0.002)
+  await page.evaluate(() => window.voiceFixture.ready?.())
+  await page.clock.fastForward(6300)
+  await expect(page.getByText(/signal is very low/)).toBeVisible()
+  await input(0.1)
+  await page.clock.fastForward(200)
+  await expect(page.getByText(/signal is very low/)).toHaveCount(0)
+  await input(0)
+  await page.clock.fastForward(8300)
+  await expect(page.getByText(/No reply audio yet/)).toBeVisible()
+  await page.evaluate(() => {
+    Object.defineProperty(window.voiceFixture.microphone!, 'muted', {
+      value: true,
+    })
+  })
+  await page.clock.fastForward(200)
+  await expect(page.getByText('Mic paused', { exact: true })).toBeVisible()
+  await expect(
+    page.getByText(/Check your device or system mute setting/),
+  ).toBeVisible()
+  await page.getByRole('button', { name: 'End call' }).click()
 })
 
 test('ending during setup closes a late Realtime answer without enabling audio', async ({
