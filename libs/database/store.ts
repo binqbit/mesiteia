@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { DataSource } from 'typeorm'
+import { invalidateTaskSources, migrateTasks } from './tasks'
 import { PGlite } from '@electric-sql/pglite'
 import type { State } from '../common/contract'
 import { newSpace, type Space } from '../assistant/standup'
@@ -83,7 +84,7 @@ export async function migrate(db: Database, m: Mode) {
     const [row] = await q<{ mode: Mode; version: number }>(
       'SELECT mode,version FROM installation',
     )
-    if (row.mode !== m || row.version > 2)
+    if (row.mode !== m || row.version > 3)
       throw Error('Incompatible database. Check MODE and storage volume.')
     if (row.version === 0) {
       await q(
@@ -116,12 +117,16 @@ export async function migrate(db: Database, m: Mode) {
       await q('ALTER TABLE work ALTER COLUMN expires SET NOT NULL')
       await q('UPDATE installation SET version=2')
     }
+    if (row.version < 3) {
+      await migrateTasks(q)
+      await q('UPDATE installation SET version=3')
+    }
   })
 }
 export async function validate(db: Database, m: Mode) {
   await db.tx(async (q) => {
     const [row] = await q('SELECT mode,version FROM installation')
-    if (row?.mode !== m || row.version !== 2)
+    if (row?.mode !== m || row.version !== 3)
       throw Error('Run migrations using the configured MODE first.')
   })
 }
@@ -152,6 +157,7 @@ export async function persist(q: Query, id: string, s: Space, job?: string) {
     JSON.stringify(s),
     s.nextRun ?? null,
   ])
+  await invalidateTaskSources(q, id, s)
   if (!job) return
   const meeting = s.meetings.find((item) => item.id === job)
   if (!meeting) throw Error('Work must refer to a durable meeting')
