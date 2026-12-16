@@ -6,7 +6,7 @@ Imagine a team building search. Maya owns the API, the service that sends search
 
 ## 1. Maya calls her agent
 
-Maya chooses **Start a call** to ask what Sam is waiting for. She can see when the agent is listening or speaking, mute the microphone, or end the call. If she’s in a shared room, she can use **Chat** instead. She can also attach a file to give the agent context.
+Maya chooses **Start a call** to ask what Sam is waiting for. When she sees **Mic on**, she asks her question. She can [mute her microphone](voice.md#during-a-call) and still hear the reply. If she’s in a shared room, she can use **Chat** instead. She can also attach a file to give the agent context.
 
 > **Maya**  
 > The v2 response looks good. I still need to run the test on build 184 in staging.

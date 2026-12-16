@@ -35,9 +35,9 @@ By default, typed chat uses local rules. Type these prompts in **Assistant**. A 
 
 Follow the [short walkthrough](../README.md#try-it-in-two-minutes). Two example notes are already shared for 24 hours on a new demo. Use **Edit** on the existing note when changing the cursor. Adding a second conflicting statement instead will ask for clarification.
 
-In **Jira work**, compare the simulated build 183 and 184 checks. Only the matching result can prompt a human review of a live connection. No check connects a service. **Review sharing → Withdraw sharing** invalidates the old discussion and plan. An accepted plan remains personal. It cannot update a Jira issue.
+In **Jira work**, compare the simulated checks. Build 183 can pass while the target, build 184, remains unverified. Only a passing check for build 184 can prompt a human review of a live connection. No check connects a service. **Review sharing → Withdraw sharing** invalidates the old discussion and plan. An accepted plan remains personal. It cannot update a Jira issue.
 
-Run standup manually at any time. For an automatic run, both people must enable the 09:00 UTC schedule. The server must be running to process it. If it was stopped, one overdue run is picked up on restart. Check the current wording and expiration of each shared note.
+You can run a standup manually with access to the project. For an automatic run, switch on **Daily standup** and check the message beside it. You’ll see who still needs to join. **Scheduled** appears once both people opt in and the project is available. The server processes the standup at 09:00 UTC. If it was stopped, it picks up one overdue run on restart. Check the current wording and expiration of each shared note.
 
 ### Reset safely
 
@@ -89,4 +89,4 @@ npm exec --prefix apps/web -- playwright install chromium
 npm run test:e2e --prefix apps/web
 ```
 
-The same tests can target the [Compose TEST profile](compose.md#isolate-tests). Set `PORT` for the service script and `BASE_URL` for Playwright. Browser tests simulate specific provider errors, permission loss and voice events. Follow the [Jira guide](jira.md) for the separate live installation check.
+The same tests can target the [Compose TEST profile](compose.md#isolate-tests). Set `PORT` for the service script and use a localhost or loopback `BASE_URL` for Playwright. Browser tests simulate provider errors, permission loss and voice events. The [audio check](voice.md#what-has-been-checked) also sends generated tones between two local browser connections without using your microphone or an OpenAI account. Follow the [Jira guide](jira.md) for the separate live installation check.

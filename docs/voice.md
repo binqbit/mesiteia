@@ -1,10 +1,29 @@
 # Talk to your assistant
 
-Check the label under **Start a call** in **Assistant**. Click once to connect. Your browser may ask for microphone access. Wait for **Listening**, then speak first. The app never opens the microphone on login. You can read the [privacy policy](privacy.md) from the home page or the privacy link below the composer.
+In **Assistant**, check the label under **Start a call** to see where your speech goes. Click once to connect and allow microphone access if your browser asks. The app never opens the microphone on login. You can read the [privacy policy](privacy.md) from the home page or the link below the message box.
 
 For a live call in the [local demo](run.md#enable-openai), put `OPENAI_API_KEY` in the root `.env` and restart `npm run demo`. When the call label mentions OpenAI, starting a call spends from the organizer’s allowance. Use `npm run demo:offline` for on-device speech and local chat only.
 
-Try saying “Remember that I still need to test build 184 in staging.” Ask “What do you remember?” Then choose **End call** and check **My notes**. Correct the build number there if the assistant misheard it. To delete a note, select it in **My notes**. Sharing requires a separate decision, including a review of the wording and time limit.
+Wait for **Mic on** and speak first. Try saying “Remember that I still need to test build 184 in staging.” Pause for a reply, then ask “What do you remember?” Choose **End call** and check **My notes**. Correct the build number there if the assistant misheard it. You can also delete the note there. Sharing requires a separate decision, including a review of the wording and time limit.
+
+## During a call
+
+The badge tells you the current microphone state. The button tells you what clicking it will do.
+
+| What you see | What it means |
+| --- | --- |
+| **Mic off** | The call is connecting. You can cancel with **End call**. |
+| **Mic on** | Your microphone is enabled. In Realtime, the bar shows the sound your browser picks up. Choose **Mute mic** to stop sending your voice. |
+| **Mic muted** | You can still hear the assistant. Choose **Unmute mic** to speak again. |
+| **Mic paused** | Check the device or system mute setting. On-device speech also pauses automatically while the assistant prepares and reads a reply. |
+
+In Realtime, **Your turn** means you can speak. **Mesiteia is speaking** appears when the browser detects reply audio, even if your microphone is muted.
+
+### If you hear silence
+
+- **The bar stays empty or barely moves.** Check that the browser has the right microphone. Try moving closer, adjusting input volume or turning off the mute switch on your headset.
+- **The bar moves but there’s no reply.** Pause after your question. The bar measures sound on your device and cannot confirm that the assistant understood you. If the call stays quiet, end it and use Chat. Check **My notes** before repeating a request to save something.
+- **Mesiteia is speaking but you hear nothing.** Check whether the browser tab is muted, then check the selected speaker or headphones and their volume.
 
 ## What happens to my speech?
 
@@ -20,11 +39,11 @@ Mesiteia keeps saved notes without recording the call. Realtime does not request
 
 ## Ending a call
 
-**Mute** stops sending microphone content. **End call** stops capture and playback. If a call drops while the assistant is saving something, check **My notes** before asking again. Chat remains available. A new conversation can use saved notes, but it cannot replay unsaved speech.
+**End call** stops the microphone and playback immediately. Leaving **Assistant** also ends the call. While **Ending call…** is visible, Mesiteia is finishing the request and refreshing the workspace. You can still use Chat. A new conversation can use saved notes, but it cannot replay unsaved speech.
 
-A Realtime call lasts up to one minute and allows up to eight model responses. Looking up a note can use a response. The eighth response is reserved for wrapping up. A warning appears near the time limit. If the connection fails or the allowance runs out, the call can end before you hear a closing sentence.
+A Realtime call lasts up to one minute and allows up to eight model responses. Looking up a note can use a response. The eighth response is reserved for wrapping up. The timer shows the remaining time and a warning appears for the last ten seconds. If the connection fails or the allowance runs out, the call can end before you hear a closing sentence.
 
-Mesiteia sets aside $1.3312 of available allowance before connecting. This is a spending estimate. Actual charges depend on usage. If the server cannot confirm final usage or disconnection, the reservation stays in place.
+Mesiteia sets aside $1.3312 before connecting. This can make your available allowance look low during a call. The unused portion returns when the server confirms usage and disconnection. If it cannot confirm both, the reservation stays in place. Actual charges depend on usage.
 
 ## If you see Voice setup
 
@@ -34,8 +53,8 @@ If **Start a call** appears but connection fails, read the message above the com
 
 ## What has been checked?
 
-The automated checks simulate the speech engine, microphone and call provider. In a separate Chromium check, two local WebRTC connections exchanged generated silence in both directions. The microphone track stayed disabled until connection, mute and unmute worked, and ending the call stopped the track.
+The browser tests use generated sound and simulated services. A local Chromium test checks that reply audio reaches the player before and during mute, the microphone level returns after unmuting and ending the call stops both paths.
 
-One OpenAI text request succeeded. Live OpenAI audio, speech recognition quality, interruption timing and microphone access inside Jira still need verification.
+A separate live OpenAI Realtime check used two synthetic spoken prompts in an isolated session. Chromium received and played both replies with a mute and unmute between prompts. This check did not use a physical microphone or speakers. Recognition quality, interruption timing and calls inside Jira still need testing with real devices.
 
 [How notes work](memory.md) · [Privacy](privacy.md) · [Back to Mesiteia](../README.md)
