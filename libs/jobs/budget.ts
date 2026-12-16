@@ -32,6 +32,7 @@ export function demoFunding(env: NodeJS.ProcessEnv) {
   return funding({
     ...env,
     OPENAI_VOICE: env.OPENAI_VOICE ?? 'true',
+    OPENAI_CHAT: env.OPENAI_CHAT ?? 'true',
     OPENAI_FUND_USD: env.OPENAI_FUND_USD ?? '2',
     OPENAI_DAILY_USD: env.OPENAI_DAILY_USD ?? '2',
     OPENAI_PERSON_USD: env.OPENAI_PERSON_USD ?? '1.50',
