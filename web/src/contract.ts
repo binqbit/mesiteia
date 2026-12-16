@@ -39,7 +39,7 @@ export interface State {
   notice?: string
 }
 export type Action =
-  | { type: 'message'; text: string; source?: 'chat' | 'voice' }
+  | { type: 'message'; text: string; excerpt?: string; source?: 'chat' | 'voice' }
   | { type: 'save'; text: string; id?: string }
   | { type: 'forget'; id: string }
   | { type: 'share'; id: string; hours: 1 | 8 | 24 }
