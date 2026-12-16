@@ -1,0 +1,37 @@
+{
+  "name": "mesiteia",
+  "version": "0.1.0",
+  "private": true,
+  "engines": {
+    "node": "^24.11.0"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "test": "tsx --test server/*.test.ts",
+    "start": "node dist/server/main.js",
+    "worker": "node dist/server/worker.js",
+    "demo": "node scripts/demo.mjs"
+  },
+  "dependencies": {
+    "@electric-sql/pglite": "0.6.3",
+    "@nestjs/common": "12.7.0",
+    "@nestjs/core": "12.7.0",
+    "@nestjs/platform-express": "12.7.0",
+    "jose": "6.3.1",
+    "kafkajs": "2.2.4",
+    "pg": "8.23.1",
+    "reflect-metadata": "0.2.2",
+    "rxjs": "7.8.2",
+    "typeorm": "1.1.4",
+    "ws": "8.23.2",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@types/express": "5.0.6",
+    "@types/node": "24.19.5",
+    "@types/ws": "8.18.2",
+    "prettier": "3.10.3",
+    "tsx": "4.23.16",
+    "typescript": "6.0.3"
+  }
+}
