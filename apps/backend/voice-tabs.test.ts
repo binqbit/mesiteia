@@ -65,7 +65,7 @@ test('a verified LIVE handoff admits one audio offer and only controls for its c
         issues: allowed ? signed.issues : [],
       }
     },
-    origin,
+    { voiceOrigin: origin },
   )
   await api.listen(0, '127.0.0.1')
   t.after(async () => {

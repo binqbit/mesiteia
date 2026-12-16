@@ -322,3 +322,40 @@ test('session changes close paid calls and suppress late call answers', async (t
     'demo/maya/delayed',
   ])
 })
+
+test('desktop HTTP requires a per-launch secret even for local callers with valid guest cookies', async (t) => {
+  const db = await openDatabase('memory://')
+  await migrate(db, 'DEMO')
+  const commands = new Commands(db)
+  const desktopToken = crypto.randomUUID()
+  const app = await http(commands, 'DEMO', undefined, { desktopToken })
+  await app.listen(0, '127.0.0.1')
+  t.after(async () => {
+    await app.close()
+    await commands.close()
+    await db.close()
+  })
+  const origin = await app.getUrl()
+  const session = await fetch(origin + '/api/session', {
+    method: 'POST',
+    headers: { ...headers, 'x-mesiteia-desktop': desktopToken },
+    body: JSON.stringify({ workspace: 'alder' }),
+  })
+  assert.equal(session.status, 200)
+  const cookie = cookieOf(session)
+  for (const path of ['/', '/api/health', '/api/session', '/api/state']) {
+    const response = await fetch(origin + path, {
+      headers: { ...headers, cookie, 'X-Mesiteia-Workspace': 'alder' },
+    })
+    assert.equal(response.status, 403)
+    assert.doesNotMatch(await response.text(), /alder|notebook|Alder/)
+  }
+  assert.equal(
+    (
+      await fetch(origin + '/api/session', {
+        headers: { ...headers, cookie, 'x-mesiteia-desktop': 'stale' },
+      })
+    ).status,
+    403,
+  )
+})

@@ -30,8 +30,17 @@ export async function http(
   commands: Commands,
   m: Mode,
   authenticate = verifyForge,
-  voiceOrigin = process.env.MESITEIA_API_ORIGIN,
+  options: {
+    desktopToken?: string
+    assets?: string
+    voiceOrigin?: string
+  } = {},
 ) {
+  const {
+    desktopToken,
+    assets,
+    voiceOrigin = process.env.MESITEIA_API_ORIGIN,
+  } = options
   const tabs =
     m === 'LIVE' && voiceOrigin && commands.voiceEnabled
       ? new VoiceTabs(voiceOrigin, commands)
@@ -179,8 +188,14 @@ export async function http(
     abortOnError: false,
   })
   app.disable('x-powered-by')
-  app.use((_req: Request, res: Response, next: NextFunction) => {
+  app.use((req: Request, res: Response, next: NextFunction) => {
     res.set('Cache-Control', 'no-store')
+    // A desktop database is private to this application instance. A normal
+    // browser or a second local process cannot use its guest session routes.
+    if (desktopToken && req.get('x-mesiteia-desktop') !== desktopToken) {
+      res.sendStatus(403)
+      return
+    }
     res.set('X-Content-Type-Options', 'nosniff')
     res.set('Referrer-Policy', 'no-referrer')
     res.set(
@@ -190,7 +205,7 @@ export async function http(
     next()
   })
   app.useBodyParser('json', { limit: '128kb' })
-  if (m !== 'LIVE') app.useStaticAssets(resolve('apps/web/dist'))
+  if (m !== 'LIVE') app.useStaticAssets(assets ?? resolve('apps/web/dist'))
   if (tabs) app.useStaticAssets(resolve('apps/web/dist'), { prefix: '/voice/' })
   return app
 }
