@@ -140,3 +140,27 @@ test('The privacy policy is visible before entry and accessible in the assistant
   await policy.click()
   await expect(dialog).toContainText('Review or delete it in My notes')
 })
+
+test('An old tab refresh cannot sign the user out of the next workspace', async ({ page }) => {
+  await enterBirch(page, 'Log in')
+  let release!: () => void
+  const paused = new Promise<void>((resolve) => {
+    release = resolve
+  })
+  await page.route('**/api/state', async (route) => {
+    if (route.request().headers()['x-mesiteia-workspace'] !== 'birch') return route.continue()
+    await paused
+    await route.fulfill({ status: 401, json: { message: 'The previous session ended.' } })
+  })
+  const refresh = page.waitForRequest('**/api/state')
+  await page.getByRole('button', { name: 'Jira work' }).click()
+  await refresh
+  try {
+    await switchProject(page, 'Birch', 'Alder')
+  } finally {
+    release()
+  }
+  await page.getByRole('button', { name: 'Jira work' }).click()
+  await expect(page.getByText('ALD-42', { exact: true })).toBeVisible()
+  await expect(switcher(page, 'Alder')).toBeVisible()
+})

@@ -49,6 +49,7 @@ export function useWorkspace(workspace: DemoWorkspace | null, onExpired: () => v
   const locked = useRef(false)
   const reading = useRef(false)
   const sequence = useRef(0)
+  const active = useRef(true)
   const pendingIds = useRef(new Map<string, ReturnType<typeof crypto.randomUUID>>())
 
   const block = useCallback(
@@ -63,7 +64,7 @@ export function useWorkspace(workspace: DemoWorkspace | null, onExpired: () => v
   )
 
   const refresh = useCallback(async () => {
-    if (locked.current || document.hidden || !navigator.onLine) return
+    if (!active.current || locked.current || document.hidden || !navigator.onLine) return
     const version = ++sequence.current
     reading.current = true
     try {
@@ -95,11 +96,15 @@ export function useWorkspace(workspace: DemoWorkspace | null, onExpired: () => v
         )
       } else void refresh()
     }
+    active.current = true
     check()
     document.addEventListener('visibilitychange', check)
     window.addEventListener('online', check)
     window.addEventListener('offline', check)
     return () => {
+      // A late 401 from this workspace must not sign the user out of the next one.
+      active.current = false
+      sequence.current++
       document.removeEventListener('visibilitychange', check)
       window.removeEventListener('online', check)
       window.removeEventListener('offline', check)
@@ -163,6 +168,7 @@ export function useWorkspace(workspace: DemoWorkspace | null, onExpired: () => v
         if (success) setToast(result.reply ?? success)
         return result
       } catch (reason) {
+        if (!active.current) return
         if (reason instanceof AccessError) block(reason)
         else setError(describeError(reason))
       } finally {
