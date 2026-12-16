@@ -16,10 +16,18 @@ export function Privacy({ close, demo }: { close: () => void; demo: boolean }) {
         contain words you spoke or typed. Review or delete it in My notes.
       </p>
       <p>
-        <strong>Voice.</strong> A live call sends audio, work context, private summaries and task
-        updates to OpenAI. The assistant can look up relevant note and summary excerpts. Muting
-        stops your microphone. Asking the assistant to stay quiet leaves it listening. On-device
-        speech sends recognized text to your selected chat service.
+        <strong>Between conversations.</strong> With OpenAI chat enabled, Mesiteia can automatically
+        send excerpts from private notes, chat and call summaries and tasks to OpenAI to refine
+        daily, weekly and monthly summaries. This uses your daily allowance even when your browser
+        is closed. Marking an update private keeps it out of team discussions. Your agent can still
+        use it for personal memory.
+      </p>
+      <p>
+        <strong>Voice.</strong> A live call sends audio and work context to OpenAI. This can include
+        teammate names, recent agent replies, private summaries and task updates. The assistant can
+        look up relevant note and summary excerpts. Muting stops your microphone. Asking the
+        assistant to stay quiet leaves it listening. On-device speech sends recognized text to your
+        selected chat service.
       </p>
       <p>
         <strong>Call memory.</strong> OpenAI transcribes speech during a live call. Mesiteia uses
@@ -35,7 +43,9 @@ export function Privacy({ close, demo }: { close: () => void; demo: boolean }) {
       <p>
         <strong>Daily standup.</strong> The team’s agents meet automatically after the first day.
         Mesiteia uses your browser’s time zone and hourly activity counts to find a quiet time. You
-        can turn this off in Standup.
+        can turn this off in Standup. With OpenAI chat enabled, agents can use the team’s paid
+        reserve to prioritize questions. OpenAI receives numbered participants, shared updates and
+        suggested questions for that step.
       </p>
       <p>
         <strong>Background work.</strong> The assistant can look up public terms automatically.
@@ -45,9 +55,10 @@ export function Privacy({ close, demo }: { close: () => void; demo: boolean }) {
       </p>
       <p>
         <strong>Chat.</strong> Chat uses OpenAI when your workspace has a key and chat is enabled.
-        Messages, excerpts, up to six recent notes, personal summaries, task updates, work items, a
-        plan and one previous exchange may go to OpenAI. Rule-based chat runs locally. OpenAI
-        features use the organizer’s paid allowance and are subject to the provider’s data policies.
+        Messages, excerpts, teammate names, recent agent replies, up to six recent notes, personal
+        summaries, task updates, work items, a plan and one previous exchange may go to OpenAI.
+        Rule-based chat runs locally. OpenAI features use the organizer’s paid allowance and are
+        subject to the provider’s data policies.
       </p>
       <p>
         <strong>Team coordination.</strong> Agents can automatically share clear work updates,
