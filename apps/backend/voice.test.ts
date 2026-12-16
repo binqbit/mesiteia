@@ -1,0 +1,308 @@
+import assert from 'node:assert/strict'
+import { EventEmitter } from 'node:events'
+import { test } from 'node:test'
+import { setImmediate as settle } from 'node:timers/promises'
+import type WebSocket from 'ws'
+import { RealtimeCalls, type RealtimeOptions } from './voice'
+
+const offer = 'v=0\r\nm=audio 9 UDP/TLS/RTP/SAVPF 111\r\n'
+const answer = offer + 'a=recvonly\r\n'
+const model = 'gpt-realtime-2.1-mini'
+const owner = 'project:maya'
+const usage = { input_tokens: 12, output_tokens: 30 }
+const save = {
+  type: 'function_call',
+  name: 'note',
+  status: 'completed',
+  arguments: '{"text":"Check build 184."}',
+  call_id: 'tool1',
+}
+
+class Channel extends EventEmitter {
+  sent: { type: string; response?: object; item?: object }[] = []
+  echoModel = model
+  send(raw: string) {
+    const event = JSON.parse(raw)
+    this.sent.push(event)
+    if (event.type === 'session.update') {
+      this.event({
+        type: 'session.updated',
+        session: { ...event.session, model: this.echoModel },
+      })
+    }
+  }
+
+  event(value: object) {
+    this.emit('message', Buffer.from(JSON.stringify(value)))
+  }
+
+  turn() {
+    this.event({ type: 'input_audio_buffer.speech_started' })
+    this.event({ type: 'input_audio_buffer.committed' })
+  }
+
+  respond(
+    id: string,
+    output: object[] = [{ type: 'message' }],
+    status = 'completed',
+  ) {
+    this.event({ type: 'response.created', response: { id } })
+    this.event({
+      type: 'response.done',
+      response: { id, output, status, usage },
+    })
+  }
+
+  played(id: string) {
+    this.event({ type: 'output_audio_buffer.stopped', response_id: id })
+  }
+
+  terminate() {
+    this.emit('close')
+  }
+}
+
+function harness(options: Partial<RealtimeOptions> = {}) {
+  const channel = new Channel()
+  const requests: { url: string; init?: RequestInit }[] = []
+  const connections: string[] = []
+  const tools: Parameters<RealtimeOptions['onTool']>[] = []
+  const charges: Parameters<RealtimeOptions['onUsage']>[] = []
+  const ends: [string, string, boolean][] = []
+  const calls = new RealtimeCalls(
+    {
+      enabled: true,
+      apiKey: 'test-only',
+      onTool: async (...args) => {
+        tools.push(args)
+        return { saved: true }
+      },
+      onUsage: async (...args) => {
+        charges.push(args)
+        return true
+      },
+      onEnd: async (...args) => {
+        ends.push(args)
+      },
+      ...options,
+    },
+    {
+      fetch: async (url, init) => {
+        requests.push({ url: String(url), init })
+        if (String(url).endsWith('/hangup')) return new Response()
+        return new Response(answer, {
+          status: 201,
+          headers: { Location: '/v1/realtime/calls/rtc_mock' },
+        })
+      },
+      connect: (url, auth) => {
+        connections.push(url)
+        assert.equal(auth, 'Bearer test-only')
+        queueMicrotask(() => channel.emit('open'))
+        return channel as unknown as WebSocket
+      },
+    },
+  )
+  return { calls, channel, requests, connections, tools, charges, ends }
+}
+
+test('disabled, unconfigured and non-audio sessions never reach the provider', async () => {
+  for (const options of [{ enabled: false }, { apiKey: undefined }]) {
+    const { calls, requests } = harness(options)
+    await assert.rejects(calls.open(owner, offer), /disabled/)
+    assert.equal(requests.length, 0)
+  }
+  for (const options of [
+    { maxResponses: 0 },
+    { maxOutputTokens: 2.5 },
+    { maxSeconds: 3601 },
+  ]) {
+    assert.throws(() => harness(options), /Invalid call limit/)
+  }
+  const { calls, requests } = harness()
+  for (const bad of [
+    'v=0',
+    offer + 'm=application 9 UDP/DTLS/SCTP',
+    offer + ' M=application 9',
+    offer.repeat(1000),
+  ]) {
+    await assert.rejects(calls.open(owner, bad), /audio-only/)
+  }
+  assert.equal(requests.length, 0)
+})
+
+test('offer admits one owner once, returns an opaque app ID and closes only for that owner', async () => {
+  const { calls, requests, connections, ends } = harness({
+    maxOutputTokens: 220,
+    maxSeconds: 33,
+  })
+  const call = await calls.open(owner, offer, 'Private context')
+  const { id } = call
+  assert.deepEqual(call, { id, sdp: answer, seconds: 33 })
+  assert.match(id, /^[\da-f-]{36}$/)
+  assert.equal(requests[0].url, 'https://api.openai.com/v1/realtime/calls')
+  const form = requests[0].init?.body as FormData
+  assert.equal(form.get('sdp'), offer)
+  const config = JSON.parse(String(form.get('session')))
+  assert.equal(config.model, model)
+  assert.equal(config.audio.input.turn_detection.create_response, false)
+  assert.equal(config.audio.input.turn_detection.interrupt_response, true)
+  assert.equal(config.max_output_tokens, 220)
+  assert.equal(config.audio.input.transcription, undefined)
+  assert.deepEqual(connections, [
+    'wss://api.openai.com/v1/realtime?call_id=rtc_mock',
+  ])
+  await assert.rejects(calls.open(owner, offer), /already active/)
+  await calls.end('project:sam', id)
+  assert.equal(requests.length, 1)
+  await Promise.all([calls.end(owner, id), calls.end(owner, id)])
+  assert.deepEqual(ends, [[owner, id, true]])
+  assert.equal(requests.length, 2)
+  assert.equal(
+    requests[1].url,
+    'https://api.openai.com/v1/realtime/calls/rtc_mock/hangup',
+  )
+  await calls.close()
+  await assert.rejects(calls.open(owner, offer), /disabled/)
+})
+
+test('unexpected handshake model blocks audio and terminates the provider session', async () => {
+  const { calls, channel, requests } = harness()
+  channel.echoModel = 'unknown'
+  await assert.rejects(calls.open(owner, offer), /authorized voice session/)
+  assert.ok(requests[1].url.endsWith('/hangup'))
+})
+
+test('only a completed function dispatches once, then the last response wraps up without tools', async () => {
+  const { channel, calls, charges, tools, ends } = harness({ maxResponses: 2 })
+  const { id } = await calls.open(owner, offer)
+  channel.turn()
+  channel.event({ type: 'response.function_call_arguments.done', item: save })
+  await settle()
+  assert.equal(tools.length, 0)
+  channel.respond('r1', [save])
+  channel.event({
+    type: 'response.done',
+    response: { id: 'r1', output: [save], status: 'completed', usage },
+  })
+  await settle()
+  assert.deepEqual(charges, [[owner, id, 'r1', usage]])
+  assert.deepEqual(tools, [
+    [owner, 'note', { text: 'Check build 184.' }, id + ':tool1'],
+  ])
+  assert.deepEqual(
+    channel.sent.map((e) => e.type),
+    [
+      'session.update',
+      'response.create',
+      'conversation.item.create',
+      'response.create',
+    ],
+  )
+  assert.deepEqual(channel.sent[2].item, {
+    type: 'function_call_output',
+    call_id: 'tool1',
+    output: '{"saved":true}',
+  })
+  assert.equal(
+    (channel.sent[3].response as { tool_choice: string }).tool_choice,
+    'none',
+  )
+  channel.respond('r2')
+  channel.played('r1')
+  await settle()
+  assert.equal(ends.length, 0)
+  channel.played('r2')
+  await settle()
+  assert.deepEqual(ends, [[owner, id, true]])
+  assert.equal(charges.length, 2)
+})
+
+test('low allowance waits for playback, then offers Chat once', async () => {
+  const { channel, calls, ends } = harness({ onUsage: async () => 'low' })
+  const { id } = await calls.open(owner, offer)
+  channel.turn()
+  channel.respond('r1')
+  await settle()
+  assert.equal(channel.sent.length, 2)
+  channel.played('r1')
+  assert.equal(
+    (channel.sent[2].response as { tool_choice: string }).tool_choice,
+    'none',
+  )
+  channel.respond('r2')
+  channel.played('r2')
+  await settle()
+  assert.deepEqual(ends, [[owner, id, true]])
+})
+
+test('a turn interruption while metering invalidates the tool and keeps the new turn', async () => {
+  const { channel, calls, tools } = harness()
+  await calls.open(owner, offer)
+  channel.turn()
+  channel.respond('r1', [save])
+  channel.turn()
+  await settle()
+  assert.equal(tools.length, 0)
+  assert.deepEqual(
+    channel.sent.map((e) => e.type),
+    ['session.update', 'response.create', 'response.create'],
+  )
+  channel.respond('r2', [save], 'cancelled')
+  await settle()
+  assert.equal(tools.length, 0)
+  channel.turn()
+  channel.respond('r3', [{ ...save, name: 'recall', arguments: '{}' }])
+  await settle()
+  assert.equal(tools[0][1], 'recall')
+  await calls.close()
+})
+
+test('disallowed tools, identity fields, missing usage or depleted allowance stop dispatch', async () => {
+  for (const bad of [
+    { ...save, name: 'share' },
+    { ...save, arguments: '{"owner":"sam","text":"x"}' },
+    { ...save, arguments: 'bad' },
+    null,
+    false,
+  ]) {
+    const { channel, calls, tools, ends } = harness({
+      onUsage: async () => bad !== false,
+    })
+    const { id } = await calls.open(owner, offer)
+    channel.turn()
+    if (bad === null) {
+      channel.event({ type: 'response.created', response: { id: 'r1' } })
+      channel.event({
+        type: 'response.done',
+        response: { id: 'r1', status: 'completed', output: [save], usage: {} },
+      })
+    } else {
+      channel.respond('r1', [typeof bad === 'object' ? bad : save])
+    }
+    await settle()
+    assert.equal(tools.length, 0)
+    assert.deepEqual(ends, [[owner, id, false]])
+  }
+})
+
+test('loss of control mid-response closes once and leaves charges uncertain', async () => {
+  const { channel, calls, ends } = harness()
+  const { id } = await calls.open(owner, offer)
+  channel.turn()
+  channel.emit('close')
+  await settle()
+  assert.deepEqual(ends, [[owner, id, false]])
+})
+
+test('the server ends silent calls at the hard deadline without relying on browser events', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  const { calls, ends } = harness({ maxSeconds: 12 })
+  const { id } = await calls.open(owner, offer)
+  t.mock.timers.tick(11999)
+  await settle()
+  assert.equal(ends.length, 0)
+  t.mock.timers.tick(1)
+  await settle()
+  assert.deepEqual(ends, [[owner, id, true]])
+})
