@@ -11,6 +11,7 @@ import type {
 } from '../../../libs/common/jira-picker'
 import {
   isIssueKey,
+  jiraRoster,
   readBridgeKey,
   type JiraBinding,
 } from '../../../libs/common/jira'
@@ -19,7 +20,14 @@ import {
   sameProject,
   type JiraHandoff,
 } from '../../../libs/common/jira-handoff'
-import { isRecord, isText, parseIssue, readDependency } from './issues'
+import {
+  isRecord,
+  isText,
+  parseIssue,
+  readBoard,
+  readDependency,
+  type Reader,
+} from './issues'
 import type { Context } from './bridge'
 
 const limit = 20
@@ -156,11 +164,20 @@ export async function discoverWork(
   context: Context,
   secret: string,
   search: Search,
+  focus?: { key: string; id: string; read: Reader },
 ): Promise<JiraPicker> {
   const key = readBridgeKey(secret)
   audience(context)
-  const first = page(await search(assignedQuery, limit), limit)
-  const owned = first.items.filter((item) => item.owner === context.actor)
+  // A direct issue read works even when the assignment is older than the
+  // recent-work page. Check the immutable ID too in case Jira reused a key.
+  const first = focus
+    ? page({ issues: [await focus.read(focus.key)] }, 1)
+    : page(await search(assignedQuery, limit), limit)
+  const owned = first.items.filter(
+    (item) =>
+      item.owner === context.actor &&
+      (!focus || (item.choice.key === focus.key && item.id === focus.id)),
+  )
   const byKey = new Map(owned.map((item) => [item.choice.key, item]))
   const links = new Map<string, [string, string]>()
   const related = new Set<string>()
@@ -250,8 +267,25 @@ export async function discoverWork(
       })
     }
   }
+  if (focus && !more && pairs.length === 1 && !pairs[0]!.solo) {
+    const { ticket } = pairs[0]!
+    const { config, role, expected } = selectedWork({ ticket }, key, context)
+    // Reuse the viewer's two fresh observations for this check only. The
+    // subsequent signed workspace command still re-reads both participants.
+    const board = await readBoard(
+      config,
+      jiraRoster(config),
+      role,
+      async (key, delegate) =>
+        delegate ? focus.read(key, delegate) : byKey.get(key)?.raw,
+      expected,
+    )
+    if (board.issues.length) return { mode: 'direct', ticket }
+    pairs.length = 0
+  }
   return {
     mode: 'select',
+    ...(focus && { focused: true as const }),
     issues: owned.map(({ choice, backupEligible }) =>
       backupEligible ? { ...choice, backupEligible: true } : choice,
     ),

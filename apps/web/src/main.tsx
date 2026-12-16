@@ -102,8 +102,10 @@ function PersonalWorkspace({
 
 function Application() {
   const { page, change, leave, error, restore } = useSession()
-  const [entry, setEntry] = useState<JiraEntry>()
-  if (hosted && !entry) return <JiraStart open={setEntry} />
+  // Only the first open may follow a Jira issue shortcut. Explicitly
+  // changing work must return to the picker instead of reopening that issue.
+  const [entry, setEntry] = useState<JiraEntry | null>()
+  if (hosted && !entry) return <JiraStart open={setEntry} showAssigned={entry === null} />
   if (page.kind === 'loading') return <Blocker problem={error} refresh={restore} />
   if (page.kind === 'home') return <Landing enter={change} error={error} />
   return (
@@ -115,7 +117,7 @@ function Application() {
         ...(entry &&
           entry !== 'fixed' && {
             ...entry,
-            chooseJira: () => setEntry(undefined),
+            chooseJira: () => setEntry(null),
           }),
       }}
       onExpired={leave}

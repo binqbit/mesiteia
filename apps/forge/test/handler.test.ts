@@ -51,7 +51,7 @@ type Request = {
 
 // Replace only the two platform hooks used by the installed Forge SDK. Exercise
 // the registered resolver, route builder, asUser and invokeRemote unchanged.
-function runtime(t: TestContext) {
+function runtime(t: TestContext, currentIssue?: { id: string; key: string }) {
   const key = randomBytes(32)
   const requests: Request[] = []
   const responses: Response[] = []
@@ -66,7 +66,10 @@ function runtime(t: TestContext) {
   stub(process.env, 'MESITEIA_JIRA_BINDING', 'discover')
   stub(process.env, 'FORGE_BRIDGE_SIGNING_KEY', key.toString('base64'))
   stub(globalThis, '__forge_runtime__', {
-    appContext: { installationId: 'test-install' },
+    appContext: {
+      installationId: 'test-install',
+      moduleKey: currentIssue ? 'mesiteia-issue' : 'mesiteia',
+    },
     lambdaContext: {},
   })
   stub(
@@ -81,7 +84,13 @@ function runtime(t: TestContext) {
     handler(
       {
         call: { functionKey, payload },
-        context: { cloudId: 'site', accountId: 'spoofed' },
+        context: {
+          cloudId: 'site',
+          accountId: 'spoofed',
+          extension: currentIssue
+            ? { type: 'jira:issueAction', issue: currentIssue }
+            : { type: 'jira:globalPage' },
+        },
       },
       { principal: { accountId } },
     )
@@ -307,4 +316,179 @@ test('a peer authorization failure withholds work without asking the caller to a
   const command = JSON.parse(String(requests.at(-1)!.init.body))
   assert.deepEqual(command.issues, [])
   assert.deepEqual(command.names, { maya: 'API owner', sam: 'Integrator' })
+})
+
+const adapter = { id: '102', key: 'READ-2' }
+const apiTask = { id: '101', key: 'READ-1' }
+
+test('an issue action opens one recent or older handoff using trusted extension context and fresh checks', async (t) => {
+  const { requests, responses, invoke } = runtime(t, adapter)
+  responses.push(
+    Response.json(issue(false)),
+    Response.json({ issues: [issue(true)] }),
+    Response.json(issue(true, true)),
+    Response.json(issue(false, true)),
+  )
+  const result = (await invoke('jiraWork', {
+    issue: apiTask,
+    extension: { type: 'jira:issueAction', issue: apiTask },
+    actor: peer,
+  })) as JiraPicker
+  assert.equal(result.mode, 'direct')
+  assert.deepEqual(Object.keys(result).sort(), ['mode', 'ticket'])
+  assert.equal(requests[0]!.path, '/rest/api/3/issue/READ-2?fields=' + fields)
+  const query = new URL(requests[1]!.path, 'https://jira.invalid')
+  assert.equal(query.searchParams.get('jql'), 'key in (READ-1)')
+  assert.deepEqual(
+    requests.map((r) => r.target.accountId),
+    [undefined, undefined, peer, peer],
+  )
+  const selection = { ticket: result.ticket }
+  const cmd = { method: 'GET', path: '/api/state', selection }
+  await assert.rejects(invoke('api', cmd, peer), /Check Mesiteia access/)
+  // Losing access between the issue action and first workspace read must
+  // withhold the board before the remote sees anything about the issues.
+  responses.push(
+    Response.json(issue(true)),
+    new Response(null, { status: 403 }),
+    Response.json({ state: { mode: 'LIVE' } }),
+  )
+  await invoke('api', cmd)
+  assert.equal(requests.length, 7)
+  const signed = JSON.parse(String(requests[6]!.init.body))
+  assert.deepEqual(signed.issues, [])
+  assert.equal(signed.actor, viewer)
+  assert.equal(signed.role, 'sam')
+})
+
+test('the issue action excludes closed, reassigned, inaccessible or replaced issues without reading their links', async (t) => {
+  const { requests, responses, invoke } = runtime(t, adapter)
+  const current = issue(false)
+  for (const response of [
+    new Response(null, { status: 404 }),
+    Response.json({ ...current, id: '103' }),
+    Response.json({ ...current, key: 'READ-3' }),
+    Response.json({
+      ...current,
+      fields: { ...current.fields, assignee: { accountId: peer } },
+    }),
+    Response.json({
+      ...current,
+      fields: {
+        ...current.fields,
+        status: { name: 'Closed', statusCategory: { key: 'done' } },
+      },
+    }),
+  ]) {
+    responses.push(response)
+    assert.deepEqual(await invoke('jiraWork'), {
+      mode: 'select',
+      focused: true,
+      issues: [],
+      pairs: [],
+      more: false,
+    })
+  }
+  assert.equal(requests.length, 5)
+  responses.push(needsConsent(), new Response(null, { status: 429 }))
+  await assert.rejects(invoke('jiraWork'), NeedsAuthenticationError)
+  assert.deepEqual(await invoke('jiraWork'), {
+    mode: 'unavailable',
+    focused: true,
+  })
+  assert.ok(requests.every((r) => r.path.includes('/issue/READ-2?')))
+})
+
+test('an issue shortcut with missing peer access hides the handoff and offers the normal picker', async (t) => {
+  const { requests, responses, invoke } = runtime(t, apiTask)
+  responses.push(
+    Response.json(issue(true)),
+    Response.json({ issues: [issue(false)] }),
+    Response.json(issue(true, true)),
+    needsConsent(),
+  )
+  const result = (await invoke('jiraWork', {}, peer)) as JiraPicker
+  assert.equal(result.mode, 'select')
+  assert.equal(result.focused, true)
+  assert.deepEqual(result.pairs, [])
+  assert.doesNotMatch(
+    JSON.stringify(result),
+    /READ-2|Adapter|owner-of|Private details/,
+  )
+  responses.push(Response.json({ issues: [] }))
+  const fallback = (await invoke(
+    'jiraWork',
+    { scope: 'assigned' },
+    peer,
+  )) as JiraPicker
+  assert.equal(fallback.mode, 'select')
+  assert.equal(fallback.focused, undefined)
+  const search = new URL(requests.at(-1)!.path, 'https://jira.invalid')
+  assert.match(search.searchParams.get('jql')!, /^assignee = currentUser/)
+})
+
+test('solo and incomplete issue matches require a manual choice without a delegated read', async (t) => {
+  const { requests, responses, invoke } = runtime(t, adapter)
+  const ownApi = issue(true)
+  ownApi.fields.assignee.accountId = viewer
+  for (const [linked, truncated] of [
+    [ownApi, false],
+    [issue(true), true],
+  ] as const) {
+    responses.push(
+      Response.json(issue(false)),
+      Response.json({ issues: [linked], isLast: !truncated }),
+    )
+    const result = (await invoke('jiraWork')) as JiraPicker
+    assert.equal(result.mode, 'select')
+    assert.equal(result.focused, true)
+    assert.equal(result.more, truncated)
+    assert.equal(result.pairs.length, truncated ? 1 : 2)
+    if (!truncated) assert.ok(result.pairs.every((pair) => pair.solo))
+  }
+  assert.equal(requests.length, 4)
+  assert.ok(requests.every((r) => !r.target.accountId))
+})
+
+test('a malformed issue context cannot select a browser-supplied task or open a fixed handoff automatically', async (t) => {
+  const { requests, invoke } = runtime(t, { id: 'not-an-id', key: 'READ-2' })
+  assert.deepEqual(await invoke('jiraWork', { issue: adapter }), {
+    mode: 'unavailable',
+    focused: true,
+  })
+  process.env.MESITEIA_JIRA_BINDING = JSON.stringify({
+    cloudId: 'site',
+    maya: peer,
+    sam: viewer,
+    search: 'READ-1',
+    adapter: 'READ-2',
+  })
+  assert.deepEqual(await invoke('jiraWork'), { mode: 'configured' })
+  assert.equal(requests.length, 0)
+})
+
+test('several blocking links require a choice and never probe unrelated tasks or peers', async (t) => {
+  const { requests, responses, invoke } = runtime(t, adapter)
+  const current = issue(false)
+  const other = { ...issue(true), id: '103', key: 'READ-3' }
+  other.fields.issuelinks[0]!.id = '502'
+  current.fields.issuelinks.push({
+    id: '502',
+    type: { outward: 'blocks' },
+    inwardIssue: { id: other.id, key: other.key },
+  })
+  responses.push(
+    Response.json(current),
+    Response.json({ issues: [issue(true), other] }),
+  )
+  const result = (await invoke('jiraWork')) as JiraPicker
+  assert.equal(result.mode, 'select')
+  assert.equal(result.focused, true)
+  assert.deepEqual(
+    result.pairs.map((p) => p.search.key),
+    ['READ-1', 'READ-3'],
+  )
+  assert.equal(requests.length, 2)
+  const search = new URL(requests[1]!.path, 'https://jira.invalid')
+  assert.equal(search.searchParams.get('jql'), 'key in (READ-1,READ-3)')
 })

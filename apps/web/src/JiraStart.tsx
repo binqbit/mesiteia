@@ -65,12 +65,12 @@ function Handoff({ pair, issues, open }: { pair: JiraPair; issues: JiraChoice[];
 
 type Choices = Extract<JiraPicker, { mode: 'select' }>
 function ChooseWork({ work, open }: { work: Choices; open: Open }) {
-  const { issues, pairs, more } = work
+  const { issues, pairs, more, focused } = work
   return (
     <>
       {pairs.length > 0 ? (
         <>
-          <h1>Choose a Jira handoff</h1>
+          <h1>{focused ? 'Choose a handoff for this task' : 'Choose a Jira handoff'}</h1>
           <p>Pick the API and adapter you want your agents to coordinate.</p>
           {pairs.some((pair) => pair.solo) && (
             <p className="jira-disclosure">
@@ -90,8 +90,18 @@ function ChooseWork({ work, open }: { work: Choices; open: Open }) {
         </>
       ) : (
         <>
-          <h1>{issues.length ? 'No matching handoff yet' : 'No open tasks found'}</h1>
-          <p>Mesiteia looks for an API task that blocks an adapter in the same Jira project.</p>
+          <h1>
+            {focused
+              ? 'No handoff for this task'
+              : issues.length
+                ? 'No matching handoff yet'
+                : 'No open tasks found'}
+          </h1>
+          <p>
+            {focused
+              ? 'Check that this task is open, assigned to you and linked to work both people can access.'
+              : 'Mesiteia looks for an API task that blocks an adapter in the same Jira project.'}
+          </p>
           <section className="panel">
             <h2>Set up a handoff in Jira</h2>
             <ol className="steps">
@@ -109,8 +119,9 @@ function ChooseWork({ work, open }: { work: Choices; open: Open }) {
       )}
       {more && (
         <p className="jira-disclosure">
-          Results are limited to your 20 most recently updated open tasks and 20 blocking links. If
-          work is missing, check its assignment, access and latest update in Jira.
+          {focused
+            ? 'This task has more links than we could check. Choose a visible pair or open the other task in Jira.'
+            : 'Results are limited to your 20 most recently updated open tasks and 20 blocking links. If work is missing, check its assignment, access and latest update in Jira.'}
         </p>
       )}
       {issues.length > 0 && (
@@ -127,7 +138,8 @@ function ChooseWork({ work, open }: { work: Choices; open: Open }) {
   )
 }
 
-export function JiraStart({ open }: { open: Open }) {
+export function JiraStart({ open, showAssigned }: { open: Open; showAssigned: boolean }) {
+  const [assigned, showRecent] = useState(showAssigned)
   const [work, setWork] = useState<JiraPicker>()
   const [privacy, setPrivacy] = useState(false)
   const [attempt, retry] = useState(0)
@@ -138,9 +150,12 @@ export function JiraStart({ open }: { open: Open }) {
       const current = ++sequence
       setWork(undefined)
       if (document.hidden) return
-      const result: JiraPicker = navigator.onLine ? await jiraWork() : { mode: 'unavailable' }
+      const result: JiraPicker = navigator.onLine
+        ? await jiraWork(assigned)
+        : { mode: 'unavailable' }
       if (current !== sequence) return
-      if (result.mode === 'fixed') open('fixed')
+      if (result.mode === 'direct') open({ selection: { ticket: result.ticket } })
+      else if (result.mode === 'fixed') open('fixed')
       else setWork(result)
     }
     void refresh()
@@ -153,7 +168,7 @@ export function JiraStart({ open }: { open: Open }) {
       window.removeEventListener('online', refresh)
       window.removeEventListener('offline', refresh)
     }
-  }, [attempt, open])
+  }, [attempt, open, assigned])
   return (
     <div className="home jira-entry">
       <header className="home-top">
@@ -193,7 +208,21 @@ export function JiraStart({ open }: { open: Open }) {
             </p>
           </>
         )}
+        {work?.mode === 'configured' && (
+          <>
+            <h1>This site uses a configured handoff</h1>
+            <p>Your team’s linked work can differ from the issue you opened.</p>
+            <button className="primary" onClick={() => open('fixed')}>
+              Open configured handoff
+            </button>
+          </>
+        )}
         {work?.mode === 'select' && <ChooseWork work={work} open={open} />}
+        {work && 'focused' in work && work.focused && !assigned && (
+          <button className="secondary" onClick={() => showRecent(true)}>
+            Show my recent work
+          </button>
+        )}
       </main>
       {privacy && <Privacy demo={false} close={() => setPrivacy(false)} />}
     </div>

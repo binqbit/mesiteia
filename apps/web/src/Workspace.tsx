@@ -59,6 +59,8 @@ export function Workspace({
   const [chatKey, setChatKey] = useState(0)
   const [cleared, markCleared] = useState(0)
   const demo = state.mode !== 'LIVE'
+  const api = state.issues.find((task) => task.kind === 'search')
+  const adapter = state.issues.find((task) => task.kind === 'adapter')
   const name = state.names[state.role]
   const peers = teammates(state)
   const visible = page === 'assistant' && !blocked
@@ -215,6 +217,11 @@ export function Workspace({
             )}
           </div>
         </header>
+        {!demo && !access.solo && visible && !callMode && api && adapter && (
+          <small className="allowance jira-current">
+            Jira Cloud · {api.key} blocks {adapter.key} · Read-only
+          </small>
+        )}
         {access.solo && (
           <small className="allowance">
             Jira Cloud · Solo rehearsal · {state.role === 'maya' ? 'API owner' : 'Adapter owner'}

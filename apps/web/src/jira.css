@@ -1,3 +1,4 @@
+.jira-current { overflow-wrap: anywhere; color: var(--secondary) }
 .jira-entry {
   width: min(90%, 880px);
   padding-bottom: 48px;

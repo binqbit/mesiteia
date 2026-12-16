@@ -92,12 +92,20 @@ function isPair(pair: JiraPair) {
   )
 }
 
-export async function jiraWork(): Promise<JiraPicker> {
+export async function jiraWork(assigned: boolean): Promise<JiraPicker> {
   try {
     const { invoke } = await import('@forge/bridge')
-    const work = await invoke<JiraPicker>('jiraWork', {})
+    const work = await invoke<JiraPicker>('jiraWork', assigned ? { scope: 'assigned' } : {})
     if (!work || !('mode' in work)) return { mode: 'unavailable' }
-    if (work.mode === 'fixed') return work
+    if (work.mode === 'fixed' || work.mode === 'configured') return work
+    if (work.mode === 'unavailable' && work.focused === true) return work
+    if (
+      !assigned &&
+      work.mode === 'direct' &&
+      typeof work.ticket === 'string' &&
+      /^[\w-]{1,8192}$/.test(work.ticket)
+    )
+      return { mode: 'direct', ticket: work.ticket }
     if (
       work.mode === 'select' &&
       typeof work.more === 'boolean' &&

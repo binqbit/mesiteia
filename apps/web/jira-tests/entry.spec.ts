@@ -70,7 +70,7 @@ function staticBuild(route: Route, prefix: string, unexpected: string[]) {
 // remote responses. No requests can reach Jira, a local API or a paid service.
 async function frame(
   page: Page,
-  discover: () => unknown,
+  discover: (assigned: boolean) => unknown,
   reply: (command: Command) => unknown = () => ({ state }),
   navigate?: (location: unknown) => void,
 ) {
@@ -83,8 +83,11 @@ async function frame(
     (method: string, data: { functionKey: string; payload: Command }) => {
       if (method === 'navigate' && navigate) return navigate(data)
       const { functionKey, payload } = data
-      if (method === 'invoke' && functionKey === 'jiraWork' && Object.keys(payload).length === 0)
-        return discover()
+      if (method === 'invoke' && functionKey === 'jiraWork') {
+        if (Object.keys(payload).length === 0) return discover(false)
+        if (Object.keys(payload).length === 1 && 'scope' in payload && payload.scope === 'assigned')
+          return discover(true)
+      }
       if (method === 'invoke' && functionKey === 'api') {
         commands.push(payload)
         return reply(payload)
@@ -596,5 +599,91 @@ test('a rejected grant stays private and asks for a fresh call from Jira', async
   await expect(button(page, 'Start a call')).toHaveCount(0)
   expect(await page.content()).not.toContain(startToken)
   expect(commands).toHaveLength(1)
+  expect(unexpected).toEqual([])
+})
+
+test('a direct issue action shows the verified handoff without calling and can switch to recent work', async ({
+  page,
+}, info) => {
+  await page.setViewportSize({ width: 1000, height: 640 })
+  await mockPeer(page)
+  const { commands, unexpected } = await frame(
+    page,
+    (assigned) => (assigned ? choices : { mode: 'direct', ticket: pair.ticket }),
+    () => ({ state: { ...state, realtime: true } }),
+  )
+  await expect(button(page, 'Start a call')).toBeInViewport()
+  await expect(page.getByText('Jira Cloud · APP-1 blocks APP-2 · Read-only')).toBeVisible()
+  await expect(button(page, 'Open assistant')).toHaveCount(0)
+  expect(commands).toEqual([
+    { method: 'GET', path: '/api/state', selection: { ticket: pair.ticket } },
+  ])
+  expect(await page.evaluate(() => window.voiceFixture.constraints)).toBeUndefined()
+  expect(
+    await page.evaluate(() => JSON.stringify([sessionStorage, localStorage, location.href])),
+  ).not.toContain(pair.ticket)
+  await page.screenshot({ path: info.outputPath('jira-issue-action.png') })
+  await button(page, 'Change Jira work').click()
+  await button(page, 'Choose another handoff').click()
+  await expect(page.getByRole('heading', { name: 'Choose a Jira handoff' })).toBeVisible()
+  await expect(page.getByLabel('Backup task (optional)')).toBeVisible()
+  expect(commands).toHaveLength(1)
+  expect(unexpected).toEqual([])
+})
+
+test('an issue with several handoffs keeps the person in control and offers the full picker', async ({
+  page,
+}) => {
+  const { commands, unexpected } = await frame(page, (assigned) =>
+    assigned
+      ? choices
+      : {
+          ...choices,
+          focused: true,
+          issues: [adapter],
+          pairs: [pair, { ...pair, search: unknown, ticket: 'another-ticket' }],
+        },
+  )
+  await expect(page.getByRole('heading', { name: 'Choose a handoff for this task' })).toBeVisible()
+  await expect(button(page, 'Open assistant')).toHaveCount(2)
+  await expect(page.getByLabel('Backup task (optional)')).toHaveCount(0)
+  expect(commands).toEqual([])
+  await button(page, 'Show my recent work').click()
+  await expect(button(page, 'Open assistant')).toHaveCount(1)
+  await button(page, 'Open assistant').click()
+  await expect(page.getByRole('heading', { name: 'Hello, Dana.' })).toBeVisible()
+  expect(commands[0]?.selection).toEqual({ ticket: pair.ticket })
+  expect(unexpected).toEqual([])
+})
+
+test('a missing or inaccessible issue action offers recovery without opening any workspace', async ({
+  page,
+}) => {
+  const outcomes = [
+    { mode: 'unavailable', focused: true },
+    { mode: 'select', issues: [], pairs: [], more: false, focused: true },
+  ]
+  const { commands, unexpected } = await frame(page, (assigned) =>
+    assigned ? choices : outcomes.shift(),
+  )
+  await expect(page.getByRole('alert')).toContainText('permissions')
+  await expect(button(page, 'Show my recent work')).toBeVisible()
+  await button(page, 'Try again').click()
+  await expect(page.getByRole('heading', { name: 'No handoff for this task' })).toBeVisible()
+  await button(page, 'Show my recent work').click()
+  await expect(button(page, 'Open assistant')).toBeVisible()
+  expect(commands).toEqual([])
+  expect(unexpected).toEqual([])
+})
+
+test('a fixed-team issue action explains that it opens the configured handoff and waits for a click', async ({
+  page,
+}) => {
+  const { commands, unexpected } = await frame(page, () => ({ mode: 'configured' }))
+  await expect(page.getByText(/can differ from the issue/)).toBeVisible()
+  expect(commands).toEqual([])
+  await button(page, 'Open configured handoff').click()
+  await expect(page.getByRole('heading', { name: 'Hello, Dana.' })).toBeVisible()
+  expect(commands).toEqual([{ method: 'GET', path: '/api/state' }])
   expect(unexpected).toEqual([])
 })

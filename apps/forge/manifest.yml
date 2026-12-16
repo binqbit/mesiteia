@@ -16,6 +16,13 @@ modules:
       # Resolve the caller from Forge context before processing UI selections.
       resolver:
         function: bridge
+  jira:issueAction:
+    - key: mesiteia-issue
+      title: Open Mesiteia assistant
+      resource: web
+      viewportSize: xlarge
+      resolver:
+        function: bridge
   function:
     - key: bridge
       handler: index.handler

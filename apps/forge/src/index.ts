@@ -6,35 +6,73 @@ import api, {
 } from '@forge/api'
 import Resolver from '@forge/resolver'
 import { discoverWork } from './picker'
-import { forgePath, readJiraBinding } from '../../../libs/common/jira'
+import { isRecord } from './issues'
+import {
+  forgePath,
+  isIssueKey,
+  readJiraBinding,
+} from '../../../libs/common/jira'
 import { readRemoteResponse, signCommand } from './bridge'
 
 function identity(context: Record<string, unknown>) {
   const { accountId, cloudId, actorAccountId } = context
+  const { installationAri } = getAppContext()
   if (
     typeof accountId !== 'string' ||
     !accountId ||
     typeof cloudId !== 'string' ||
     !cloudId ||
-    actorAccountId !== undefined
+    actorAccountId !== undefined ||
+    !installationAri.installationId
   )
     throw new Error('Sign in with your own Jira account.')
   return {
-    installationId: getAppContext().installationAri.toString(),
+    installationId: installationAri.toString(),
     cloudId,
     actor: accountId,
   }
 }
 
+async function readIssue(key: string, delegate?: string) {
+  const user = delegate ? api.asUser(delegate) : api.asUser()
+  const response = await user.requestJira(
+    route`/rest/api/3/issue/${key}?fields=summary,status,assignee,issuelinks`,
+    { method: 'GET', signal: AbortSignal.timeout(4000) },
+  )
+  if (response.ok) return response.json()
+  if (response.status !== 403 && response.status !== 404)
+    throw Error('Jira issue unavailable')
+}
+
+// The browser may ask for its normal picker, never for an arbitrary issue.
+function currentIssue(extension: unknown) {
+  const issue = isRecord(extension) && extension.issue
+  if (
+    !isRecord(issue) ||
+    !isIssueKey(issue.key) ||
+    typeof issue.id !== 'string' ||
+    !/^[1-9]\d{0,31}$/.test(issue.id)
+  )
+    throw Error('Missing Jira issue context')
+  return { key: issue.key, id: issue.id, read: readIssue }
+}
+
 const resolver = new Resolver()
-resolver.define('jiraWork', async ({ context }) => {
+resolver.define('jiraWork', async ({ context, payload }) => {
+  let focused = false
   try {
     const viewer = identity(context)
+    const extension: unknown = context.extension
+    focused =
+      payload?.scope !== 'assigned' &&
+      (getAppContext().moduleKey === 'mesiteia-issue' ||
+        (isRecord(extension) && extension.type === 'jira:issueAction'))
     const binding = process.env.MESITEIA_JIRA_BINDING
     if (binding !== 'discover') {
       const config = readJiraBinding(binding ?? '')
       if (config.cloudId !== viewer.cloudId) throw Error('Incorrect site')
-      return { mode: 'fixed' }
+      // A fixed team may be unrelated to the open issue. Let the viewer decide.
+      return { mode: focused ? 'configured' : 'fixed' }
     }
     return await discoverWork(
       viewer,
@@ -49,10 +87,11 @@ resolver.define('jiraWork', async ({ context }) => {
         if (!response.ok) throw Error('Jira search unavailable')
         return response.json()
       },
+      focused ? currentIssue(extension) : undefined,
     )
   } catch (error) {
     if (error instanceof NeedsAuthenticationError) throw error
-    return { mode: 'unavailable' }
+    return { mode: 'unavailable', ...(focused && { focused: true }) }
   }
 })
 resolver.define('api', async ({ payload, context }) => {
@@ -62,14 +101,7 @@ resolver.define('api', async ({ payload, context }) => {
       identity(context),
       process.env.MESITEIA_JIRA_BINDING ?? '',
       process.env.FORGE_BRIDGE_SIGNING_KEY ?? '',
-      async (key, delegate) => {
-        const user = delegate ? api.asUser(delegate) : api.asUser()
-        const response = await user.requestJira(
-          route`/rest/api/3/issue/${key}?fields=summary,status,assignee,issuelinks`,
-          { method: 'GET', signal: AbortSignal.timeout(4000) },
-        )
-        if (response.ok) return response.json()
-      },
+      readIssue,
     )
     const response = await invokeRemote('mesiteia-api', {
       method: 'POST',
