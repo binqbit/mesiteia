@@ -4,6 +4,7 @@ import {
   authorized,
   begin,
   invalidate,
+  nextStandup,
   other,
   readMeeting,
   type Space,
@@ -107,8 +108,7 @@ export function control(s: Space, v: Viewer, a: Action, at: number): Change {
       if (a.enabled) requireAccess(v)
       s.scheduled[v.role] = a.enabled
       if (s.scheduled.maya && s.scheduled.sam) {
-        const slot = Math.floor(at / 86400000) * 86400000 + 9 * 3600000
-        s.nextRun = slot > at ? slot : slot + 86400000
+        s.nextRun = nextStandup(at)
       } else delete s.nextRun
       break
     }

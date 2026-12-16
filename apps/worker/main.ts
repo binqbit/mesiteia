@@ -1,6 +1,6 @@
 import { Kafka, logLevel, Partitioners } from 'kafkajs'
 import { mode, openDatabase, validate } from '../../libs/database/store'
-import { Queue, loop } from './queue'
+import { Queue, loop } from '../../libs/jobs/queue'
 const topic = 'mesiteia.work.v1'
 async function main() {
   const db = await openDatabase(),

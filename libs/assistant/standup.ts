@@ -11,7 +11,10 @@ export interface Meeting {
   revision: number
   deadline: number
   decisions: Partial<Pair<'accepted' | 'declined'>>
-  record?: Pick<Standup, 'recap' | 'discussion'> & { outcome: Outcome }
+  record?: Pick<
+    Extract<Standup, { status: 'ready' }>,
+    'recap' | 'discussion'
+  > & { outcome: Outcome }
 }
 export interface Space {
   notes: Pair<Note[]>
@@ -96,6 +99,11 @@ export function invalidate(space: Space) {
 }
 function current(m: Meeting, s: Space, at: number) {
   return m.revision === s.revision && m.deadline > at
+}
+
+export function nextStandup(at: number) {
+  const slot = Math.floor(at / 86400000) * 86400000 + 9 * 3600000
+  return slot > at ? slot : slot + 86400000
 }
 
 export function begin(s: Space, at: number) {
@@ -268,6 +276,7 @@ export function readMeeting(
   return {
     ...base,
     status: 'ready',
+    validUntil: new Date(m.deadline).toISOString(),
     recap,
     discussion,
     plan: { title, steps, decision: m.decisions[v.role] ?? 'proposed' },

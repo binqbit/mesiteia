@@ -16,14 +16,26 @@ export interface Note {
   preview: string[]
   sharedUntil?: string
 }
-export interface Standup {
-  id: string
-  createdAt: string
-  status: 'pending' | 'ready' | 'outdated'
-  recap?: string
-  discussion?: { role: Role; text: string }[]
-  plan?: { title: string; steps: string[]; decision: 'proposed' | 'accepted' | 'declined' }
-}
+export type Standup = { id: string; createdAt: string } & (
+  | {
+      status: 'pending' | 'outdated'
+      validUntil?: never
+      recap?: never
+      discussion?: never
+      plan?: never
+    }
+  | {
+      status: 'ready'
+      validUntil: string
+      recap: string
+      discussion: { role: Role; text: string }[]
+      plan: {
+        title: string
+        steps: string[]
+        decision: 'proposed' | 'accepted' | 'declined'
+      }
+    }
+)
 export interface State {
   mode: 'DEMO' | 'TEST' | 'LIVE'
   role: Role
@@ -41,7 +53,12 @@ export interface State {
   notice?: string
 }
 export type Action =
-  | { type: 'message'; text: string; excerpt?: string; source?: 'chat' | 'voice' }
+  | {
+      type: 'message'
+      text: string
+      excerpt?: string
+      source?: 'chat' | 'voice'
+    }
   | { type: 'save'; text: string; id?: string }
   | { type: 'forget'; id: string }
   | { type: 'share'; id: string; hours: 1 | 8 | 24 }

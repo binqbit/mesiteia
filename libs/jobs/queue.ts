@@ -1,11 +1,6 @@
 import { randomUUID } from 'node:crypto'
-import { begin, finish } from '../../libs/assistant/standup'
-import {
-  lockSpace,
-  persist,
-  type Database,
-  type Mode,
-} from '../../libs/database/store'
+import { begin, finish, nextStandup } from '../assistant/standup'
+import { lockSpace, persist, type Database, type Mode } from '../database/store'
 
 export class Queue {
   constructor(
@@ -20,8 +15,7 @@ export class Queue {
       )
       for (const { id } of due) {
         const s = await lockSpace(q, id, this.mode, now)
-        s.nextRun =
-          Math.floor((now - 9 * 3600000) / 86400000) * 86400000 + 33 * 3600000
+        s.nextRun = nextStandup(now)
         await persist(q, id, s, begin(s, now))
       }
       await q('DELETE FROM receipts WHERE expires<$1', [now])

@@ -6,9 +6,9 @@ import {
   openDatabase,
   persist,
   claim,
-} from '../../libs/database/store'
+} from '../database/store'
 import { Queue } from './queue'
-import { begin } from '../../libs/assistant/standup'
+import { begin } from '../assistant/standup'
 test('durable scheduling, lease recovery, deduplication and mode guard', async () => {
   const db = await openDatabase('memory://')
   try {
