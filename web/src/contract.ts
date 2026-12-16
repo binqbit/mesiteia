@@ -1,0 +1,65 @@
+// Shared wire types. Dates are UTC ISO strings. Identity is never an action parameter in LIVE.
+export type Role = 'maya' | 'sam'
+export interface Issue {
+  key: string
+  kind: 'search' | 'adapter' | 'filters' | 'shortcut'
+  summary: string
+  status: string
+  url?: string
+}
+export interface Note {
+  id: string
+  text: string
+  updatedAt: string
+  source: 'chat' | 'voice' | 'manual'
+  // The only statements that can leave this owner's memory. No raw text is forwarded.
+  preview: string[]
+  sharedUntil?: string
+}
+export interface Standup {
+  id: string
+  createdAt: string
+  status: 'pending' | 'ready' | 'outdated'
+  recap?: string
+  discussion?: { role: Role; text: string }[]
+  plan?: { title: string; steps: string[]; decision: 'proposed' | 'accepted' | 'declined' }
+}
+export interface State {
+  mode: 'DEMO' | 'TEST' | 'LIVE'
+  role: Role
+  names: Record<Role, string>
+  project: string
+  issues: Issue[]
+  notes: Note[]
+  standups: Standup[] // newest first
+  check: 'pending' | 'wrong-build' | 'passed' // simulated only
+  scheduled: boolean // owner opts into daily standup
+  partnerScheduled: boolean
+  realtime: boolean
+  notice?: string
+}
+export type Action =
+  | { type: 'message'; text: string; source?: 'chat' | 'voice' }
+  | { type: 'save'; text: string; id?: string }
+  | { type: 'forget'; id: string }
+  | { type: 'share'; id: string; hours: 1 | 8 | 24 }
+  | { type: 'withdraw'; id: string }
+  | { type: 'standup' }
+  | { type: 'decision'; id: string; decision: 'accepted' | 'declined' }
+  | { type: 'schedule'; enabled: boolean } // 09:00 UTC
+  | { type: 'switch'; role: Role }
+  | { type: 'reset' }
+  | { type: 'check'; check: State['check'] }
+  | { type: 'call'; sdp: string }
+  | { type: 'end'; id: string }
+
+export interface Result {
+  state: State
+  reply?: string
+  noteId?: string
+  call?: { id: string; sdp: string; seconds: number }
+}
+// GET /api/state and POST /api/action both return Result, errors {message:string}.
+// Send Action with a unique requestId (crypto.randomUUID()) in the same JSON object on POST.
+// Local requests must include header X-Mesiteia: 1. Keep the local session cookie.
+// In Forge use invoke('api', {method, path, body?}). Poll state while standup is pending.
