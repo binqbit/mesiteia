@@ -741,3 +741,26 @@ test('sustained overlap cancels only the active generation and handles a crossed
   await settle()
   assert.deepEqual(ends, [[owner, id, false]])
 })
+
+test('hangup drains a known usage receipt without dispatching its proposed action', async () => {
+  let release!: () => void
+  const receipt = new Promise<void>((resolve) => {
+    release = resolve
+  })
+  const { calls, channel, ends, tools } = harness({
+    onUsage: async () => {
+      await receipt
+      return true
+    },
+  })
+  const { id } = await calls.open(owner, offer)
+  channel.turn()
+  channel.respond('r1', [save])
+  const ended = calls.end(owner, id)
+  await settle()
+  assert.equal(ends.length, 0)
+  release()
+  await ended
+  assert.deepEqual(tools, [])
+  assert.deepEqual(ends, [[owner, id, true]])
+})

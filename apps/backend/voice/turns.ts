@@ -62,6 +62,7 @@ export class RealtimeTurns {
   private turn = 0
   private responseTurn = 0
   private responseId?: string
+  private accounting?: Promise<void>
   private stoppedId?: string
   private readonly committed = new Set<string>()
   private readonly measured = new Set<string>()
@@ -85,8 +86,20 @@ export class RealtimeTurns {
     clearTimeout(this.endTimer)
   }
 
-  get settled() {
+  private get settled() {
     return this.phase === 'idle'
+  }
+
+  // A received response.done may still be writing usage or an accepted
+  // task when the owner leaves. Stop the media first and drain only that
+  // receipt. No pending generation is treated as confirmed.
+  async drain() {
+    try {
+      await this.accounting
+      return this.settled
+    } catch {
+      return false
+    }
   }
 
   allowance(allowed: boolean | 'low') {
@@ -138,9 +151,13 @@ export class RealtimeTurns {
       case 'response.created':
         this.beginResponse(event.response)
         return
-      case 'response.done':
-        await this.completeResponse(result.parse(event.response))
+      case 'response.done': {
+        const response = result.parse(event.response)
+        if (this.measured.has(response.id)) return
+        this.accounting = this.completeResponse(response)
+        await this.accounting
         return
+      }
       case 'output_audio_buffer.started':
         if (typeof event.response_id === 'string')
           this.playback.started(event.response_id)
@@ -214,7 +231,6 @@ export class RealtimeTurns {
   }
 
   private async completeResponse(response: Response) {
-    if (this.measured.has(response.id)) return
     if (this.phase !== 'generating' || response.id !== this.responseId) {
       this.phase = 'uncertain'
       throw new Error('Unexpected response.')
@@ -229,14 +245,19 @@ export class RealtimeTurns {
     )
     if (!allowed) throw new Error('No call allowance left.')
     this.allowance(allowed)
-    if (this.actions.closed()) return
-
-    if (response.status === 'completed' && this.turn === this.responseTurn) {
+    if (this.phase !== 'accounting') return
+    if (
+      !this.actions.closed() &&
+      response.status === 'completed' &&
+      this.turn === this.responseTurn
+    ) {
       await this.authorizeTool(response)
     }
     if (!['completed', 'cancelled', 'incomplete'].includes(response.status))
       throw new Error('Failed generation.')
+    if (this.phase !== 'accounting') return
     this.phase = 'idle'
+    if (this.actions.closed()) return
 
     if (
       this.final &&

@@ -178,10 +178,11 @@ export class RealtimeCalls {
       .then(async () => {
         const ended = await call.connection.hangup()
         const metered = await call.transcript?.close(this.seconds)
+        const settled = await call.turns.drain()
         await this.options.onEnd?.(
           call.owner,
           id,
-          ended && metered !== false && call.turns.settled,
+          ended && metered !== false && settled,
         )
       })
       .catch(() => {
