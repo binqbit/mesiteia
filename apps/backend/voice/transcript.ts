@@ -47,6 +47,7 @@ export class CallTranscript {
   private missingUsage = false
   private closed = false
   private playbackStopped = false
+  private finishTail?: () => void
 
   constructor(
     private readonly owner: string,
@@ -60,6 +61,7 @@ export class CallTranscript {
     if (this.closed) return
     const input = event.item_id
     if (typeof input === 'string' && !this.done.has(input)) {
+      if (this.playbackStopped && !this.awaiting.has(input)) return
       switch (event.type) {
         case 'input_audio_buffer.speech_started':
         case 'input_audio_buffer.committed':
@@ -80,6 +82,7 @@ export class CallTranscript {
               ? event.transcript.trim()
               : ''
           this.save({ seq, role: 'user', text, interrupted: !text })
+          if (!this.awaiting.size) this.finishTail?.()
           return
         }
       }
@@ -165,9 +168,13 @@ export class CallTranscript {
     void work.finally(() => this.writes.delete(work))
   }
 
-  stopPlayback() {
+  stopPlayback(collectUsage = false) {
     this.playbackStopped = true
     for (const [id, part] of this.outputs) this.finish(id, part, '')
+    if (collectUsage && this.awaiting.size)
+      return new Promise<void>((resolve) => {
+        this.finishTail = resolve
+      })
   }
 
   async close(maxSeconds: number) {

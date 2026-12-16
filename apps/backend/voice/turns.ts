@@ -89,30 +89,26 @@ export class RealtimeTurns {
     this.notice.cancel()
     this.playback.release()
     clearTimeout(this.endTimer)
-    if (
-      !collectUsage ||
-      (this.phase !== 'requested' && this.phase !== 'generating')
-    )
-      return
-    // The browser stopped local media immediately. Keep the sideband briefly
-    // for the cancelled generation's usage before terminating the socket.
-    return new Promise<void>((resolve) => {
-      const finish = () => {
-        clearTimeout(timer)
-        this.finishTail = undefined
-        resolve()
-      }
-      const timer = setTimeout(finish, 850)
-      this.finishTail = finish
-      try {
-        // If response.created has yet to arrive, target the default conversation.
-        if (this.phase === 'requested')
-          this.actions.send({ type: 'response.cancel' })
-        this.playback.interrupt()
-      } catch {
-        finish()
-      }
-    })
+    if (!collectUsage) return
+    let receipt: Promise<void> | undefined
+    if (this.phase === 'requested' || this.phase === 'generating') {
+      receipt = new Promise<void>((resolve) => {
+        this.finishTail = () => {
+          this.finishTail = undefined
+          resolve()
+        }
+      })
+    }
+    try {
+      // Before response.created, cancel the default conversation.
+      if (this.phase === 'requested')
+        this.actions.send({ type: 'response.cancel' })
+      // Stop playback even when only the input transcription is pending.
+      this.playback.interrupt()
+    } catch {
+      this.finishTail?.()
+    }
+    return receipt
   }
 
   private get settled() {

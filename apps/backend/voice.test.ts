@@ -490,7 +490,8 @@ test('delayed input transcripts keep original order and assistant text waits for
   assert.deepEqual(ends, [[owner, id, true]])
 })
 
-test('cleared and unfinished assistant replies keep no generated words in the archive', async () => {
+test('cleared and unfinished assistant replies keep no generated words in the archive', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
   const entries: Parameters<NonNullable<RealtimeOptions['onTranscript']>>[2][] =
     []
   const { calls, channel, charges, ends } = harness({
@@ -525,7 +526,9 @@ test('cleared and unfinished assistant replies keep no generated words in the ar
     transcript: 'Hi',
     usage: { type: 'duration', seconds: 1.5 },
   })
-  await calls.end(owner, id)
+  const ended = calls.end(owner, id)
+  t.mock.timers.tick(850)
+  await ended
   assert.equal(entries.length, 6)
   assert.ok(
     entries.every((entry) =>
@@ -807,6 +810,105 @@ test('explicit hangup collects a second, cancelled generation without publishing
   assert.deepEqual(transcript, [''])
   assert.deepEqual(ends, [[owner, id, true]])
   assert.equal(requests.length, 2)
+})
+
+test('the server deadline cancels generation and collects both pending receipts without accepting new input', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  const transcript: string[] = []
+  const { calls, channel, charges, tools, requests, ends } = harness({
+    maxSeconds: 1,
+    onTranscript: async (_owner, _id, entry) => {
+      transcript.push(entry.text)
+    },
+  })
+  const { id } = await calls.open(owner, offer)
+  channel.event({ type: 'input_audio_buffer.committed', item_id: 'last' })
+  channel.event({ type: 'response.created', response: { id: 'answer' } })
+  t.mock.timers.tick(1000)
+  assert.equal(channel.sent.at(-1)?.type, 'response.cancel')
+  channel.event({
+    type: 'response.done',
+    response: { id: 'answer', status: 'cancelled', usage, output: [save] },
+  })
+  await settle()
+  assert.equal(requests.length, 1)
+  t.mock.timers.tick(800)
+  channel.event({ type: 'input_audio_buffer.committed', item_id: 'late' })
+  for (const item_id of ['late', 'last']) {
+    channel.event({
+      type: 'conversation.item.input_audio_transcription.completed',
+      item_id,
+      transcript: item_id,
+      usage: { type: 'tokens', ...usage },
+    })
+  }
+  await settle()
+  assert.deepEqual(transcript, ['last'])
+  assert.deepEqual(
+    charges.map(([, , receipt]) => receipt),
+    ['answer', 'asr:last'],
+  )
+  assert.deepEqual(tools, [])
+  assert.equal(channel.sent.at(-1)?.type, 'response.cancel')
+  assert.deepEqual(ends, [[owner, id, true]])
+})
+
+test('hangup waits for all previously committed transcripts even when the reply has finished', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  const transcript: string[] = []
+  const { calls, channel, charges, requests, ends } = harness({
+    onTranscript: async (_owner, _id, entry) => {
+      transcript.push(entry.text)
+    },
+  })
+  const { id } = await calls.open(owner, offer)
+  for (const item_id of ['i1', 'i2']) {
+    channel.event({ type: 'input_audio_buffer.committed', item_id })
+    channel.respond('r' + item_id)
+    await settle()
+  }
+  const end = calls.end(owner, id)
+  channel.event({
+    type: 'conversation.item.input_audio_transcription.failed',
+    item_id: 'i2',
+  })
+  await settle()
+  assert.equal(requests.length, 1)
+  channel.event({
+    type: 'conversation.item.input_audio_transcription.completed',
+    item_id: 'i1',
+    transcript: 'Hello',
+    usage: { type: 'duration', seconds: 1 },
+  })
+  await end
+  assert.deepEqual(transcript, ['', 'Hello'])
+  assert.deepEqual(
+    charges.map(([, , receipt]) => receipt),
+    ['ri1', 'ri2', 'asr:i1'],
+  )
+  assert.deepEqual(ends, [[owner, id, true]])
+})
+
+test('one deadline bounds both the cancelled generation and a missing transcription', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  const { calls, channel, charges, ends } = harness({
+    maxSeconds: 1,
+    onTranscript: async () => {},
+  })
+  const { id } = await calls.open(owner, offer)
+  channel.event({ type: 'input_audio_buffer.committed', item_id: 'pending' })
+  t.mock.timers.tick(1000)
+  t.mock.timers.tick(840)
+  channel.respond('last', [], 'cancelled')
+  await settle()
+  assert.equal(ends.length, 0)
+  t.mock.timers.tick(10)
+  await settle()
+  assert.deepEqual(
+    charges.map(([, , receipt]) => receipt),
+    ['last', 'asr:estimate'],
+  )
+  assert.deepEqual(ends, [[owner, id, true]])
 })
 
 test('hangup before response.created collects an in-flight receipt and forbids late tool execution', async () => {

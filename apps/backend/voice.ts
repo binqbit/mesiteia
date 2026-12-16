@@ -41,6 +41,19 @@ type Call = {
   closing?: Promise<void>
 }
 
+// The last response and its input transcription can finish in either order.
+// Share a single grace period, even if only one of the receipts arrives.
+function waitForReceipts(...pending: (Promise<void> | undefined)[]) {
+  if (!pending.some(Boolean)) return
+  let timer: ReturnType<typeof setTimeout>
+  const timeout = new Promise<void>((resolve) => {
+    timer = setTimeout(resolve, 850)
+  })
+  return Promise.race([Promise.all(pending), timeout]).finally(() => {
+    clearTimeout(timer)
+  })
+}
+
 // One active call per owner on this API instance. Durable admission and billing
 // are owned by the caller. A failed termination never confirms final charges.
 export class RealtimeCalls {
@@ -122,7 +135,7 @@ export class RealtimeCalls {
         throw new Error('Voice setup cancelled.')
       if (context) turns.update(context)
       call.timer = setTimeout(
-        () => void this.finish(id, call),
+        () => void this.finish(id, call, true),
         this.seconds * 1000,
       )
       call.timer.unref()
@@ -173,8 +186,10 @@ export class RealtimeCalls {
   private finish(id: string, call: Call, collectUsage = false): Promise<void> {
     if (call.closing) return call.closing
     clearTimeout(call.timer)
-    call.transcript?.stopPlayback()
-    const tail = call.turns.stop(collectUsage)
+    const tail = waitForReceipts(
+      call.transcript?.stopPlayback(collectUsage),
+      call.turns.stop(collectUsage),
+    )
     call.closing = Promise.resolve()
       .then(async () => {
         if (tail) await tail
