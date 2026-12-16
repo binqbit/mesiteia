@@ -1,3 +1,4 @@
+import { storedText } from '../database/text'
 import { z } from 'zod'
 import { purposes, type Rollup } from '../assistant/periods'
 import { localDay } from '../assistant/calendar'
@@ -21,8 +22,8 @@ import {
 } from './response'
 
 const schema = z.strictObject({
-  summary: z.string().trim().min(1).max(4000),
-  preferences: z.array(z.string().trim().min(1).max(240)).max(4),
+  summary: storedText.max(4000),
+  preferences: z.array(storedText.max(240)).max(4),
 })
 function prepare(period: Rollup, evidence: string) {
   const limit = 1100
@@ -71,8 +72,7 @@ function result(response: WorkerResponse) {
   if (part?.type !== 'output_text' || typeof part.text !== 'string') return
   try {
     const parsed = schema.safeParse(JSON.parse(part.text))
-    if (parsed.success && !JSON.stringify(parsed.data).includes('\\u0000'))
-      return parsed.data
+    if (parsed.success) return parsed.data
   } catch {
     // Malformed output still counts toward spending. Keep the local version.
   }

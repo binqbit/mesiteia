@@ -1,3 +1,4 @@
+import { storedText } from '../../../libs/database/text'
 import {
   advanceLanguage,
   languageInstructions,
@@ -30,10 +31,10 @@ On the first morning greeting use the fresh briefing if present. Consider yester
 ${disclosureInstructions}`
 
 const answer = z.strictObject({
-  memory: z.string().trim().min(1).max(600).nullable().optional(),
+  memory: storedText.max(600).nullable().optional(),
   updates: z.array(z.string()).optional(),
-  reply: z.string().trim().min(1).max(1800),
-  note: z.string().trim().min(1).max(500).nullable(),
+  reply: storedText.max(1800),
+  note: storedText.max(500).nullable(),
 })
 const response = z.object({
   id: z.string(),

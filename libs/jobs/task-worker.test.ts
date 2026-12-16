@@ -243,7 +243,7 @@ test('unknown dispatch is never replayed, rejection releases its hold and insuff
 })
 
 test('analysis requests input only on a validated question and rejects missing note references', () => {
-  const verify = (evidence: number[]) =>
+  const verify = (evidence: number[], answer = 'Which version?') =>
     verifiedResult(
       {
         id: 'fixture',
@@ -257,7 +257,7 @@ test('analysis requests input only on a validated question and rejects missing n
                 type: 'output_text',
                 text: JSON.stringify({
                   status: 'waiting',
-                  answer: 'Which version?',
+                  answer,
                   evidence,
                 }),
               },
@@ -270,4 +270,7 @@ test('analysis requests input only on a validated question and rejects missing n
     )
   assert.deepEqual(verify([1]), { status: 'waiting', error: 'Which version?' })
   assert.equal(verify([2]).status, 'failed')
+  assert.equal(verify([1], 'Invalid\0answer').status, 'failed')
+  assert.equal(verify([1], 'Invalid\ud800answer').status, 'failed')
+  assert.equal(verify([1], 'Clarify the design 🎨').status, 'waiting')
 })

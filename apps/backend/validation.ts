@@ -1,3 +1,4 @@
+import { storedText } from '../../libs/database/text'
 import { languageName } from '../../libs/assistant/language'
 import { colleagueRequest } from '../../libs/common/colleagues'
 import { z } from 'zod'
@@ -5,12 +6,7 @@ import type { Action } from '../../libs/common/contract'
 import { Refusal } from '../../libs/assistant/workspace'
 
 const id = z.uuid(),
-  text = z
-    .string()
-    .trim()
-    .min(1)
-    .max(2000)
-    .refine((v) => !v.includes('\0'))
+  text = storedText.max(2000)
 const requestId = z.uuid()
 const code = z
   .string()

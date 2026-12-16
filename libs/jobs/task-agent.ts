@@ -1,3 +1,4 @@
+import { storedText } from '../database/text'
 import { z } from 'zod'
 import type { Note } from '../common/contract'
 import type { VoiceTask } from '../common/tasks'
@@ -134,7 +135,7 @@ const message = z.object({
     .array(
       z.object({
         type: z.literal('output_text'),
-        text: z.string().trim().min(1),
+        text: storedText,
         annotations: z.array(z.unknown()).optional(),
       }),
     )
@@ -144,7 +145,7 @@ const message = z.object({
 const citation = z.object({
   type: z.literal('url_citation'),
   url: z.url({ protocol: /^https?$/ }).max(2048),
-  title: z.string().trim().min(1),
+  title: storedText,
 })
 
 function sourcesFor(annotations: unknown[]) {
@@ -155,7 +156,7 @@ function sourcesFor(annotations: unknown[]) {
     const { url, title } = parsed.data
     const link = new URL(url)
     if (link.username || link.password) continue
-    links.set(link.href, title.slice(0, 160))
+    links.set(link.href, Array.from(title).slice(0, 160).join(''))
     if (links.size === 6) break
   }
   return [...links].map(([url, title]) => ({ url, title }))
@@ -194,7 +195,7 @@ export function verifiedResult(
     if (
       searches.length ||
       evidence.some((n) => n < 1 || n > noteCount) ||
-      !answer.trim() ||
+      !storedText.safeParse(answer).success ||
       answer.length > 1800
     )
       return failed

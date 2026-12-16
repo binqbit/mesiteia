@@ -1,3 +1,4 @@
+import { storedText } from '../../../libs/database/text'
 import { z } from 'zod'
 import {
   colleagueRequest,
@@ -18,7 +19,7 @@ const task = z.strictObject({
   kind: z.enum(['analysis', 'web']).optional(),
   id: z.uuid().optional(),
   version: z.int().positive().optional(),
-  text: z.string().trim().min(1).max(600).optional(),
+  text: storedText.max(600).optional(),
   query: z
     .string()
     .trim()
@@ -37,7 +38,7 @@ function validTask(args: z.infer<typeof task>) {
 }
 
 const schemas = {
-  note: z.strictObject({ text: z.string().trim().min(1).max(500) }),
+  note: z.strictObject({ text: storedText.max(500) }),
   recall: z.strictObject({
     query: z.string().trim().min(1).max(160).optional(),
   }),

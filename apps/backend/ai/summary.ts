@@ -1,3 +1,4 @@
+import { storedText } from '../../../libs/database/text'
 import {
   advanceLanguage,
   languageName,
@@ -55,9 +56,9 @@ ${disclosureInstructions}`
 
 const recap = z.strictObject({
   updates: z.array(z.string()).optional(),
-  title: z.string().trim().min(1).max(140),
-  summary: z.string().trim().min(1).max(8000),
-  continuity: z.string().trim().min(1).max(600),
+  title: storedText.max(140),
+  summary: storedText.max(8000),
+  continuity: storedText.max(600),
 })
 
 export type CallReceipt = {

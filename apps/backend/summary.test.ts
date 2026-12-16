@@ -33,7 +33,7 @@ const output = {
   summary: 'Review the release on Thursday. The client still needs to confirm.',
   continuity: 'Thursday is tentative.',
 }
-function response(updates: string[] = []) {
+function response(updates: string[] = [], summary = output.summary) {
   return Response.json({
     id: randomUUID(),
     status: 'completed',
@@ -42,7 +42,10 @@ function response(updates: string[] = []) {
       {
         type: 'message',
         content: [
-          { type: 'output_text', text: JSON.stringify({ ...output, updates }) },
+          {
+            type: 'output_text',
+            text: JSON.stringify({ ...output, updates, summary }),
+          },
         ],
       },
     ],
@@ -141,6 +144,29 @@ test('voice summaries retain context, never raw speech, and respect deletion whi
     q('SELECT count(*) FROM spending WHERE reserved>0'),
   )
   assert.equal(Number(unsettled.count), 0)
+})
+
+test('invalid recap text cannot leave a paid call stuck summarizing', async (t) => {
+  const db = await openDatabase('memory://')
+  t.after(() => db.close())
+  await migrate(db, 'TEST')
+  const commands = new Commands(db)
+  await commands.execute('a', v)
+  for (const invalid of ['bad\0recap', 'bad\ud800recap']) {
+    const id = randomUUID()
+    const writer = new CallSummaries(db, config, async () =>
+      response([], invalid),
+    )
+    await writer.begin(allocation, v, id, turns, [], undefined)
+    await writer.close()
+    const rows = await db.tx((q) => history(q, 'a', 'maya'))
+    assert.equal(rows.find((row) => row.id === id)?.status, 'failed')
+    const [charge] = await db.tx((q) =>
+      q('SELECT reserved,cost FROM spending WHERE id=$1', ['summary/' + id]),
+    )
+    assert.equal(Number(charge.reserved), 0)
+    assert.ok(Number(charge.cost) > 0)
+  }
 })
 
 test('spoken no-memory requests veto the recap before admission, including across interruptions', async (t) => {
