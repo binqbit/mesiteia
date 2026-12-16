@@ -1,0 +1,184 @@
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+import { demoWorkspaces } from '../../libs/common/workspaces'
+import { openDatabase, migrate } from '../../libs/database/store'
+import { sampleViewer } from '../../libs/assistant/standup'
+import { facts } from '../../libs/assistant/memory'
+import { releaseCandidates } from '../../libs/assistant/disclosure'
+import { demoFunding } from '../../libs/jobs/budget'
+import { Queue } from '../../libs/jobs/queue'
+import { Commands } from './commands'
+import { parseCommand } from './validation'
+
+const space = 'birch'
+const jo = sampleViewer('member-1', 'TEST', demoWorkspaces[1])
+const maya = sampleViewer('maya', 'TEST', demoWorkspaces[1])
+const cfg = demoFunding({ OPENAI_API_KEY: 'mock', OPENAI_VOICE: 'false' })!
+const command = (data: object) =>
+  parseCommand({ ...data, requestId: crypto.randomUUID() })
+const say = (text: string) =>
+  command({ type: 'message', useOpenAI: true, text })
+
+function response(fields: object) {
+  return Response.json({
+    id: crypto.randomUUID(),
+    status: 'completed',
+    usage: { input_tokens: 100, output_tokens: 80 },
+    output: [
+      {
+        type: 'message',
+        content: [
+          {
+            type: 'output_text',
+            text: JSON.stringify({
+              reply: 'Understood.',
+              note: null,
+              memory: null,
+              updates: [],
+              ...fields,
+            }),
+          },
+        ],
+      },
+    ],
+  })
+}
+
+test('private chat informs later turns while a three-person standup and morning briefing use only live effects', async (t) => {
+  const db = await openDatabase('memory://')
+  t.after(() => db.close())
+  await migrate(db, 'TEST')
+  const prompts: string[] = []
+  const commands = new Commands(db, cfg, async (_url, options) => {
+    const body = JSON.parse(String(options?.body))
+    prompts.push(body.input)
+    if (prompts.length === 1)
+      return response({ memory: 'Considered a blue prototype.' })
+    if (prompts.length === 2)
+      return response({
+        note: 'Blocked by a personal appointment.',
+        updates: [facts.blocked, facts.done, 'Personal appointment.'],
+      })
+    return response({ note: 'Should never persist.', updates: [facts.ready] })
+  })
+  const first = await commands.execute(
+    space,
+    jo,
+    say('What if we tried a different shade?'),
+  )
+  const chat = first.state.context!.chat[0]
+  assert.match(first.state.context!.today.summary, /blue prototype/)
+  assert.doesNotMatch(JSON.stringify(first.state), /different shade/)
+  const saved = await commands.execute(
+    space,
+    jo,
+    say('I am blocked because of an appointment.'),
+  )
+  assert.match(prompts[1], /blue prototype/)
+  assert.deepEqual(saved.state.preparation?.facts, [facts.blocked])
+  assert.ok(saved.state.notes[0].automatic)
+  const answer = await commands.execute(
+    space,
+    maya,
+    say('Ask Jo about blockers'),
+  )
+  assert.match(answer.reply!, /blocked/)
+  assert.doesNotMatch(JSON.stringify(answer), /appointment|prototype/)
+  const job = await commands.execute(space, maya, command({ type: 'standup' }))
+  await new Queue(db, 'TEST').consume(job.state.standups[0].id, Date.now())
+  const morning = await commands.execute(space, jo, say('Доброго ранку!'))
+  assert.match(morning.reply!, /unblock/)
+  assert.equal(morning.state.standups[0].meeting!.updates.length, 3)
+  const other = await commands.execute(space, maya, say('Good morning'))
+  assert.doesNotMatch(JSON.stringify(other), /appointment|prototype/)
+  assert.notEqual(morning.reply, other.reply)
+  assert.equal(prompts.length, 2)
+  const clean = await commands.execute(
+    space,
+    jo,
+    command({ type: 'forgetChat', id: chat.id }),
+  )
+  assert.doesNotMatch(JSON.stringify(clean), /prototype/)
+  await commands.execute(
+    space,
+    jo,
+    command({ type: 'withdraw', id: saved.noteId }),
+  )
+  const after = (await commands.execute(space, maya)).state
+  assert.equal(after.context!.briefing, undefined)
+  assert.equal(after.standups[0].status, 'outdated')
+  assert.doesNotMatch(after.exchanges![0].answer, /blocked/)
+  const declined = await commands.execute(
+    space,
+    jo,
+    say('Не зберігай це. Задача готова до перевірки.'),
+  )
+  assert.equal(declined.noteId, undefined)
+  assert.doesNotMatch(
+    JSON.stringify(declined),
+    /Should never persist|prototype/,
+  )
+  assert.doesNotMatch(prompts[2], /prototype/)
+})
+
+test('missing project access and insufficient credit cannot publish or spend on a private update', async (t) => {
+  const db = await openDatabase('memory://')
+  t.after(() => db.close())
+  await migrate(db, 'TEST')
+  let requests = 0
+  const provider = async () => {
+    requests++
+    return response({ note: 'Only for Jo.', updates: [facts.blocked] })
+  }
+  const disconnected = { ...jo, issues: [] }
+  const commands = new Commands(db, cfg, provider)
+  const paid = await commands.execute(space, disconnected, say('I am blocked.'))
+  assert.equal(paid.state.notes[0].sharedUntil, undefined)
+  const limited = new Commands(db, { ...cfg, person: 5000 }, provider)
+  const local = await limited.execute(
+    'other',
+    disconnected,
+    say('I am blocked.'),
+    'other',
+  )
+  assert.equal(requests, 1)
+  assert.equal(local.state.notes[0].text, facts.blocked)
+  assert.equal(local.state.notes[0].sharedUntil, undefined)
+  assert.deepEqual(
+    (await limited.execute('other', jo)).state.preparation?.facts,
+    [],
+  )
+  assert.throws(() => command({ type: 'context', day: '2026-02-30' }))
+  assert.throws(() =>
+    command({
+      type: 'colleague',
+      request: {
+        recipient: 'Jo',
+        intent: 'ask',
+        topic: 'status',
+        text: 'Unfiltered',
+      },
+    }),
+  )
+})
+
+test('automatic updates separate availability from unrelated work and respect uncertainty or private instructions', () => {
+  const release = (text: string) => releaseCandidates('member-1', text)
+  assert.deepEqual(
+    release('У п’ятницю я буду зайнята на іншому проєкті. Завершила задачу.'),
+    ['Unavailable on Friday.'],
+  )
+  assert.deepEqual(release('У мене блокер.'), [facts.blocked])
+  assert.deepEqual(release('Я вже закрила цю задачу.'), [facts.done])
+  for (const text of [
+    'Не розповідай. У мене блокер.',
+    'Do not tell anyone. I am blocked.',
+    'Sam is busy Friday.',
+    'If I am away Friday for another project, I’ll call.',
+    'Someone wrote “I am blocked.”',
+    'Я не закрила цю задачу.',
+    'Можливо в середу мене не буде.',
+    'I am working on a different project.',
+  ])
+    assert.deepEqual(release(text), [], text)
+})

@@ -7,10 +7,13 @@ type Reply = { reply: string } | { memory: string }
 export function allowsMemory(message: Message) {
   return (
     !message.excerpt &&
-    !/не (?:запам[’']?ятовуй|зберігай|записуй|сохраняй|запоминай)/iu.test(
+    !/off the record|no (?:notes|recording|summary|memory)\b|без запису|не роби (?:заміток|нотаток|підсумку)/iu.test(
       message.text,
     ) &&
-    !/\b(?:don’t|don't|do not|never) (?:save|remember|record|store)\b/i.test(
+    !/не (?:треба |потрібно |хочу (?:щоб ти )?)?(?:це |нічого |цю розмову |це все )?(?:запам[’']?ятовуй|зберігай|записуй|зберігати|записувати|сохраняй|запоминай)/iu.test(
+      message.text,
+    ) &&
+    !/\b(?:don['’]?t|do not|never) (?:ever |want you to )?(?:save|remember|record|store|keep|take notes|summari[sz]e)\b/i.test(
       message.text,
     )
   )

@@ -12,7 +12,11 @@ import { createHash } from 'node:crypto'
 import { allowsMemory } from '../../../libs/assistant/conversation'
 import type { State, Action, Result } from '../../../libs/common/contract'
 import { save, view, Refusal } from '../../../libs/assistant/workspace'
-import type { Viewer, Space } from '../../../libs/assistant/standup'
+import {
+  authorized,
+  type Viewer,
+  type Space,
+} from '../../../libs/assistant/standup'
 import { lockSpace, persist, type Database } from '../../../libs/database/store'
 import { meter, settle, type Allocation } from './budget'
 import { requestText, RequestRejected } from './text'
@@ -96,16 +100,14 @@ export async function completeText(
       }
     if (!allowsMemory(action)) return { state, reply: answer.reply }
     let noteId: string | undefined
-    if (answer.note) {
-      const note = save(s, viewer, at, answer.note, action.source ?? 'chat')
+    const updates = authorized(viewer)
+      ? releaseCandidates(viewer.role, action.text, answer.updates ?? [])
+      : []
+    const content = answer.note ?? updates.join(' ')
+    if (content) {
+      const note = save(s, viewer, at, content, action.source ?? 'chat')
       noteId = note.id
-      grantAutomatic(
-        s,
-        viewer.role,
-        note,
-        at,
-        releaseCandidates(viewer.role, action.text, answer.updates ?? []),
-      )
+      grantAutomatic(s, viewer.role, note, at, updates)
       await persist(q, allocation.space, s)
     } else
       await captureChat(

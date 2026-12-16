@@ -130,7 +130,7 @@ export function control(s: Space, v: Viewer, a: Action, at: number): Change {
   return {}
 }
 
-// Natural language can never grant access. Forget only one unambiguous match.
+// Direct commands cannot bypass the disclosure policy. Forget one unambiguous match.
 export function privacyCommand(
   s: Space,
   v: Viewer,
@@ -165,7 +165,7 @@ export function privacyCommand(
   if (/^(?:please )?(?:share|tell the team|publish)\b/.test(q))
     return {
       reply:
-        'Open My notes and review the exact wording and time limit. I’ll only use what you approve there.',
+        'I share confirmed project updates automatically. You can review the wording and time limit in My notes.',
     }
   if (
     /\b(?:what (?:can|could|would|will) you (?:share|tell)|what (?:do you (?:remember|know)|did i say)|where (?:did (?:i|we) leave off|was i)|daily summary|weekly summary|monthly summary)\b/.test(
@@ -187,7 +187,7 @@ export function localMessage(
   const result = interpretLocal(view(s, v, at), a, at)
   if ('reply' in result) return result
   const note = save(s, v, at, result.memory, a.source ?? 'chat')
-  const eligible = releaseCandidates(v.role, text)
+  const eligible = authorized(v) ? releaseCandidates(v.role, text) : []
   grantAutomatic(s, v.role, note, at, eligible)
   const follow = note.preview.length
     ? 'Your assistant can share the work update. Review or withdraw it in My notes.'

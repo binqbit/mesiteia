@@ -40,24 +40,28 @@ export function releaseCandidates(
   text: string,
   proposed?: string[],
 ) {
+  // A quoted example or a third party's status is never evidence about the owner.
   if (
     restricted(text) ||
-    /\b(?:hypothetical|suppose|if|imagine|pretend|another project|other project)\b|іншому проєкті|припустимо/iu.test(
+    /["“”«»?]|\b(?:hypothetical|suppose|if|imagine|pretend|maybe|might|possibly|unless|would|unsure|said|says|wrote|claims|reportedly|they|he|she)\b|якщо|можливо|припустимо|мабуть|не впевн|сказа(?:в|ла)|каже|написа(?:в|ла)/iu.test(
+      text,
+    )
+  )
+    return []
+  let evidence = preview(text, owner)
+  const elsewhere =
+    /\b(?:another|other|different|second) (?:project|client|team)\b|інш(?:ому|ий|ого|ій) (?:про[еє]кт|клієнт|команд)/iu.test(
+      text,
+    )
+  if (elsewhere) evidence = evidence.filter((x) => x.startsWith('Unavailable'))
+  // A weekday alone or another person's absence is not this person's availability.
+  if (
+    !/\b(?:i(?:['’]m| am|['’]ll be| will be| cannot| can['’]t| plan to be| have)|me booked|my day off)\b|(?:^|\s)(?:я |буду |мене |не зможу |у мене )/iu.test(
       text,
     )
   ) {
-    // Another project's identity and progress are private. A specific absence
-    // may still constrain this owner's work in the current project.
-    if (
-      restricted(text) ||
-      !/another project|other project|іншому проєкті/iu.test(text)
-    )
-      return []
-    return preview(text, owner).filter(
-      (x) => x.startsWith('Unavailable') && (!proposed || proposed.includes(x)),
-    )
+    evidence = evidence.filter((x) => !x.startsWith('Unavailable'))
   }
-  const evidence = preview(text, owner)
   const approved = proposed ?? evidence
   return [...new Set(approved)].filter(
     (x) => wording.includes(x) && evidence.includes(x),

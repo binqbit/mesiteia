@@ -18,7 +18,7 @@ export const facts = {
 } as const
 
 export function restricted(text: string) {
-  return /(?:\b(?:private|secret|confidential|off the record|between us|keep it to yourself|keep this to yourself|(?:never|don['’]?t|do not) (?:share|tell|mention|disclose|forward|report|publish))\b|не (?:розповідай|кажи|ділись|ділися|поширюй|передавай|розкривай|рассказывай|говори|делись)|приватн|конфіденц|між нами|между нами)/iu.test(
+  return /(?:\b(?:private|secret|confidential|off the record|between us|keep it to yourself|keep this to yourself|just for me|not for (?:the )?(?:team|sharing|standup)|no sharing|(?:never|don['’]?t|do not) (?:share|tell|mention|disclose|forward|report|publish))\b|не (?:треба |потрібно |хочу |можна )?(?:це |нікому )?(?:ділитись|ділитися|розповідати|розповідай|кажи|ділись|ділися|поширюй|передавай|розкривай|рассказывай|говори|делись)|тільки (?:для мене|між нами)|особисте|приватн|конфіденц|між нами|между нами)/iu.test(
     text,
   )
 }
@@ -34,7 +34,7 @@ export function preview(text: string, owner: Role): string[] {
     return []
   const result: string[] = []
   if (
-    !/\b(?:not|never|if|maybe|would|might|isn't|will be|no longer)\b|можливо|якщо|не буде|не готов/iu.test(
+    !/\b(?:not|never|if|maybe|would|might|isn't|will be|no longer)\b|можливо|якщо|мабуть|не буде|не готов|не (?:заверш|викон|закінч|закри|дороби|заблок|працюю)|немає блокер/iu.test(
       s,
     )
   ) {
@@ -45,13 +45,13 @@ export function preview(text: string, owner: Role): string[] {
     )
       result.push(facts.ready)
     else if (
-      /\b(?:(?:the |my |this )?(?:task|ticket|work|issue) is (?:complete|done|finished)|i (?:finished|completed) (?:my|the|this) (?:task|ticket|work))\b|(?:завдання|задач[ау]) (?:виконано|завершено)|завершив (?:завдання|задачу)/iu.test(
+      /\b(?:(?:the |my |this )?(?:task|ticket|work|issue) is (?:complete|done|finished)|i (?:finished|completed) (?:my|the|this) (?:task|ticket|work))\b|(?:завдання|задач[ау]) (?:виконано|завершено)|(?:завершив|завершила|закінчи[вл]а?|дороби[вл]а?|закри[вл]а?) (?:це |цю |свою )?(?:завдання|задачу|таску)|(?:задачу|завдання) (?:вже )?(?:закри|дороби|заверши)(?:в|ла)/iu.test(
         s,
       )
     )
       result.push(facts.done)
     else if (
-      /\b(?:i am|i'm|(?:my |the )?(?:work|task|ticket|issue)) (?:is )?blocked\b|(?:завдання|задача|робота) заблокован/iu.test(
+      /\b(?:i am|i'm|(?:my |the )?(?:work|task|ticket|issue)) (?:is )?blocked\b|(?:завдання|задача|робота|я) заблокован|у мене (?:є )?блокер|я застряг(?:ла)? (?:на|з) (?:задач|завдан)|(?:задача|завдання) (?:на паузі|заблокован)/iu.test(
         s,
       )
     )
@@ -129,6 +129,26 @@ export function preview(text: string, owner: Role): string[] {
       result.push(
         'Unavailable on ' + days[0][0].toUpperCase() + days[0].slice(1) + '.',
       )
+  }
+  if (
+    /(?:буду (?:зайнят|недоступн)|у відпустці|у мене вихідний|мене не буде|не зможу (?:працювати|взяти)|я (?:зайнят|недоступн))/u.test(
+      s,
+    ) &&
+    !/не (?:буду зайнят|зайнят|у відпустці)|можливо|якщо|мабуть/u.test(s)
+  ) {
+    const weekdays = [
+      [/понеділок/gu, 'Monday'],
+      [/вівторок/gu, 'Tuesday'],
+      [/серед[ау]/gu, 'Wednesday'],
+      [/четвер(?![а-яієї])/gu, 'Thursday'],
+      [/п[’']?ятниц[яю]/gu, 'Friday'],
+      [/субот[ау]/gu, 'Saturday'],
+      [/неділ[яю]/gu, 'Sunday'],
+    ] as const
+    const matches = weekdays.flatMap(([pattern, day]) =>
+      Array.from(s.matchAll(pattern), () => day),
+    )
+    if (matches.length === 1) result.push('Unavailable on ' + matches[0] + '.')
   }
   return [...new Set(result)]
 }
