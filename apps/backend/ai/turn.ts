@@ -82,10 +82,14 @@ export async function completeText(
       )
     },
   )
-  return db.tx(async (q) => {
-    const s = await lockSpace(q, allocation.space, viewer.mode, Date.now())
+  // An external charge survives even if the notebook transaction fails.
+  // Keep its receipt and release unused funds before attempting any writes.
+  await db.tx(async (q) => {
     await meter(q, allocation, response.responseId, response.cost)
     await settle(q, allocation)
+  })
+  return db.tx(async (q) => {
+    const s = await lockSpace(q, allocation.space, viewer.mode, Date.now())
     const at = Date.now(),
       state = view(s, viewer, at)
     const memory = await textMemory(q, allocation.space, state, s, at)

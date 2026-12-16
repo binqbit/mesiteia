@@ -1,6 +1,12 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { migrate, openDatabase } from '../../libs/database/store'
+import { createNote } from '../../libs/assistant/memory'
+import {
+  lockSpace,
+  migrate,
+  openDatabase,
+  persist,
+} from '../../libs/database/store'
 import { newSpace, sampleViewer } from '../../libs/assistant/standup'
 import { view, Refusal } from '../../libs/assistant/workspace'
 import {
@@ -208,6 +214,57 @@ test('the AI runs outside the transaction, deduplicates requests and cannot rest
   } finally {
     await db.close()
   }
+})
+
+test('a full notebook cannot roll back a confirmed charge or bill the retry', async (t) => {
+  const db = await openDatabase('memory://')
+  t.after(() => db.close())
+  await migrate(db, 'TEST')
+  const v = sampleViewer('maya', 'TEST')
+  await db.tx(async (q) => {
+    const now = Date.now()
+    const s = await lockSpace(q, 'demo', 'TEST', now)
+    s.notes.maya = Array.from({ length: 500 }, (_, index) =>
+      createNote('Note ' + index, v.role, now),
+    )
+    await persist(q, 'demo', s)
+  })
+  let calls = 0
+  const commands = new Commands(db, config, async () => {
+    calls++
+    return Response.json({
+      id: 'paid',
+      status: 'completed',
+      usage: { input_tokens: 300, output_tokens: 50 },
+      output: [
+        {
+          type: 'message',
+          content: [
+            {
+              type: 'output_text',
+              text: JSON.stringify({
+                reply: 'Understood.',
+                note: 'Away on Friday.',
+              }),
+            },
+          ],
+        },
+      ],
+    })
+  })
+  const ask = parseCommand({
+    useOpenAI: true,
+    type: 'message',
+    requestId: crypto.randomUUID(),
+    text: 'Remember that I am away Friday.',
+  })
+  await assert.rejects(commands.execute('demo', v, ask), /500 notes/)
+  const retry = await commands.execute('demo', v, ask)
+  assert.equal(retry.state.notes.length, 500)
+  assert.equal(calls, 1)
+  const [charge] = await db.tx((q) => q('SELECT cost,reserved FROM spending'))
+  assert.equal(Number(charge.cost), textCost(300, 50))
+  assert.equal(Number(charge.reserved), 0)
 })
 
 test('local messages cannot silently become paid and explicit rejections release their hold', async () => {
