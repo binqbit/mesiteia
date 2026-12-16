@@ -332,7 +332,10 @@ export class RealtimeTurns {
     } else if (name === 'wait_for_user') {
       this.receipt(call_id, { waiting: true }, false)
     } else {
-      await this.dispatch(name, args, call_id)
+      const preamble = response.output.some(
+        (item) => item.type === 'message' && item.status !== 'incomplete',
+      )
+      await this.dispatch(name, args, call_id, preamble)
     }
   }
 
@@ -345,6 +348,7 @@ export class RealtimeTurns {
     name: VoiceToolName,
     args: VoiceToolArgs,
     callId: string,
+    preamble = false,
   ) {
     const outcome = await this.actions
       .onTool(this.owner, name, args, this.id + ':' + callId)
@@ -362,7 +366,12 @@ export class RealtimeTurns {
         this.endTimer.unref()
       }
     }
-    const answer = !this.quiet && !this.endTimer && (name !== 'volume' || error)
+    const acknowledged =
+      name === 'volume' ||
+      (preamble &&
+        name === 'task' &&
+        (args.action === 'accept' || args.action === 'update'))
+    const answer = !this.quiet && !this.endTimer && (!acknowledged || error)
     this.receipt(callId, outcome, answer)
   }
 

@@ -37,6 +37,7 @@ const schemas = {
   recall: z.strictObject({
     query: z.string().trim().min(1).max(160).optional(),
   }),
+  web_search: z.strictObject({ query: task.shape.query.unwrap() }),
   task: task.refine(validTask),
   volume: volume.refine(
     (args) => (args.action === 'set') === (args.percent !== undefined),
@@ -45,7 +46,20 @@ const schemas = {
   wait_for_user: z.strictObject({}),
 }
 
-export type VoiceToolName = Exclude<keyof typeof schemas, 'wait_for_user'>
+// Keep one authorization and persistence path for all delegated searches.
+const lookup = schemas.web_search
+  .transform<z.input<typeof task>>(({ query }) => ({
+    action: 'accept',
+    kind: 'web',
+    text: query,
+    query,
+  }))
+  .pipe(schemas.task)
+
+export type VoiceToolName = Exclude<
+  keyof typeof schemas,
+  'wait_for_user' | 'web_search'
+>
 export type VoiceToolArgs = {
   text?: string
   query?: string
@@ -64,7 +78,9 @@ const descriptions = {
     'Adjust the assistant playback level or show the slider. Send percent only for set, as an integer from 0 to 100.',
   control:
     'Use quiet to keep listening silently, resume to end quiet mode and end only to hang up this call. Never use to cancel work.',
-  task: 'Use status with an optional id to inspect work. Accept or update a concise task with kind and text. For web only, include a standalone public query on both accept and update. Update and cancel require an exact id and version from current tasks. Cancel takes no other fields.',
+  web_search:
+    'First choice for a new public lookup. Submit one short standalone search query, excluding personal or workspace data. Check the task result before citing findings.',
+  task: 'Use web_search for simple lookups. Use status with an optional id to inspect work. Accept or update a concise task with kind and text. For web only, include a standalone public query on both accept and update. Update and cancel require an exact id and version from current tasks. Cancel takes no other fields.',
   wait_for_user:
     'Wait without speaking for incidental sound, a simple acknowledgement, an unfinished thought or a request to stop speaking and let the caller finish.',
 }
@@ -90,14 +106,19 @@ const functionItem = z.object({
 
 export function readTool(item: unknown) {
   const { name, call_id, arguments: raw } = functionItem.parse(item)
-  const result = schemas[name].safeParse(JSON.parse(raw))
+  const parser = name === 'web_search' ? lookup : schemas[name]
+  const result = parser.safeParse(JSON.parse(raw))
   // Never forward caller-supplied identity, scope or other unauthorized fields.
   if (
     !result.success &&
     result.error.issues.some((x) => x.code === 'unrecognized_keys')
   )
     throw new Error('Unexpected tool field.')
-  return { name, call_id, args: result.data }
+  return {
+    name: name === 'web_search' ? ('task' as const) : name,
+    call_id,
+    args: result.data,
+  }
 }
 
 // Quiet listening and short overlapping sounds may only be classified. No

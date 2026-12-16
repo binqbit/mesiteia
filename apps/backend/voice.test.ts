@@ -834,3 +834,75 @@ test('explicit hangup keeps the reservation if no final usage arrives before the
   assert.deepEqual(ends, [[owner, id, false]])
   assert.equal(requests.length, 2)
 })
+
+test('a single public lookup query becomes a validated task without repeating a spoken preamble', async () => {
+  const { calls, channel, tools, requests } = harness()
+  const { id } = await calls.open(owner, offer)
+  const config = JSON.parse(
+    String((requests[0].init?.body as FormData).get('session')),
+  )
+  const lookup = config.tools.find(
+    (t: { name: string }) => t.name === 'web_search',
+  )
+  assert.deepEqual(Object.keys(lookup.parameters.properties), ['query'])
+  assert.deepEqual(lookup.parameters.required, ['query'])
+  const query = 'What does VAD mean?'
+  channel.turn()
+  channel.respond('search', [
+    { type: 'message' },
+    tool('web_search', { query }),
+  ])
+  await settle()
+  assert.deepEqual(tools, [
+    [
+      owner,
+      'task',
+      { action: 'accept', kind: 'web', text: query, query },
+      id + ':web_search',
+    ],
+  ])
+  assert.equal(channel.sent.at(-1)?.type, 'conversation.item.create')
+  channel.played('search')
+  assert.equal(
+    channel.sent.filter((e) => e.type === 'response.create').length,
+    1,
+  )
+  channel.turn()
+  channel.respond('edit', [
+    { type: 'message' },
+    tool('task', {
+      action: 'update',
+      kind: 'web',
+      text: query,
+      query,
+      id,
+      version: 1,
+    }),
+  ])
+  await settle()
+  assert.equal(channel.sent.at(-1)?.type, 'conversation.item.create')
+  assert.equal(tools[1][2].action, 'update')
+  channel.turn()
+  channel.respond('invalid', [
+    tool('web_search', { query: 'not\na single query' }, 'bad'),
+  ])
+  await settle()
+  assert.equal(tools.length, 2)
+  assert.equal(channel.sent.at(-1)?.type, 'response.create')
+  await calls.close()
+})
+
+test('a refused search still gets a follow-up after the preamble', async () => {
+  const { calls, channel } = harness({
+    onTool: async () => ({ error: 'Use a public term.' }),
+  })
+  await calls.open(owner, offer)
+  channel.turn()
+  channel.respond('search', [
+    { type: 'message' },
+    tool('web_search', { query: 'private' }),
+  ])
+  await settle()
+  assert.equal(channel.sent.at(-1)?.type, 'response.create')
+  await calls.close()
+})
