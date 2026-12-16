@@ -105,6 +105,7 @@ export function newSpace(at: number, mode: State['mode']): Space {
         at,
       )
       // Cover the first automatic standup after a full local day.
+      note.automatic = true
       note.sharedUntil = new Date(at + 48 * 3600000).toISOString()
       space.notes[role].push(note)
     }
