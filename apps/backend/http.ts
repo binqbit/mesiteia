@@ -1,0 +1,129 @@
+import {
+  Controller,
+  ForbiddenException,
+  Get,
+  HttpCode,
+  Module,
+  Post,
+  Req,
+  Res,
+  ServiceUnavailableException,
+  UnprocessableEntityException,
+  type RawBodyRequest,
+} from '@nestjs/common'
+import { NestFactory } from '@nestjs/core'
+import type { NestExpressApplication } from '@nestjs/platform-express'
+import { createHash } from 'node:crypto'
+import { resolve } from 'node:path'
+import type { Request, Response, NextFunction } from 'express'
+import { sampleViewer } from '../../libs/assistant/standup'
+import { Refusal } from '../../libs/assistant/workspace'
+import { DemoSessions } from './sessions'
+import { claim, type Mode } from '../../libs/database/store'
+import { verifyForge } from './forge'
+import { Commands } from './commands'
+import { parseCommand } from './validation'
+
+export async function http(commands: Commands, m: Mode) {
+  const sessions = new DemoSessions()
+  function local(req: Request, res: Response) {
+    if (m === 'LIVE') throw new ForbiddenException()
+    sessions.checkOrigin(req)
+    const action = req.method === 'POST' ? parseCommand(req.body) : undefined
+    const role = sessions.resolve(req, res, action)
+    return commands.execute('demo', sampleViewer(role, m), action)
+  }
+  async function safe<T>(op: () => Promise<T>) {
+    try {
+      return await op()
+    } catch (err) {
+      if (err instanceof Refusal)
+        throw new UnprocessableEntityException(err.message)
+      if (err instanceof ForbiddenException) throw err
+      throw new ServiceUnavailableException(
+        'Workspace unavailable. Check the server and retry.',
+      )
+    }
+  }
+  @Controller()
+  class Api {
+    @Get('api/health')
+    async health() {
+      const [worker] = await commands.db.tx((q) =>
+        q('SELECT id FROM heartbeat WHERE seen>$1', [Date.now() - 15000]),
+      )
+      if (!worker) throw new ServiceUnavailableException()
+      return { ready: true }
+    }
+    @Get('api/state')
+    state(@Req() req: Request, @Res({ passthrough: true }) res: Response) {
+      return safe(() => local(req, res))
+    }
+    @Post('api/action')
+    @HttpCode(200)
+    action(@Req() req: Request, @Res({ passthrough: true }) res: Response) {
+      return safe(() => local(req, res))
+    }
+    @Post('forge/commands')
+    @HttpCode(200)
+    async forge(@Req() req: RawBodyRequest<Request>) {
+      if (m !== 'LIVE' || !req.rawBody) throw new ForbiddenException()
+      const input = await verifyForge(
+        req.rawBody,
+        req.get('authorization') ?? '',
+        req.get('x-mesiteia-signature') ?? '',
+      ).catch(() => {
+        throw new ForbiddenException()
+      })
+      const space = createHash('sha256')
+        .update(
+          JSON.stringify([
+            input.installationId,
+            input.cloudId,
+            input.bindingId,
+          ]),
+        )
+        .digest('hex')
+      return safe(async () => {
+        if (
+          !(await commands.db.tx((q) =>
+            claim(q, space, 'nonce/' + input.nonce, Date.now() + 120000),
+          ))
+        )
+          throw new ForbiddenException()
+        const v = {
+          role: input.role,
+          issues: input.issues,
+          names: input.names,
+          mode: m,
+        }
+        const action =
+          input.method === 'POST' ? parseCommand(input.body) : undefined
+        if (action && ['switch', 'reset', 'check'].includes(action.type))
+          throw new ForbiddenException()
+        return commands.execute(space, v, action)
+      })
+    }
+  }
+  @Module({ controllers: [Api] })
+  class AppModule {}
+  const app = await NestFactory.create<NestExpressApplication>(AppModule, {
+    rawBody: true,
+    logger: false,
+    abortOnError: false,
+  })
+  app.disable('x-powered-by')
+  app.use((req: Request, res: Response, next: NextFunction) => {
+    res.set('Cache-Control', 'no-store')
+    res.set('X-Content-Type-Options', 'nosniff')
+    res.set('Referrer-Policy', 'no-referrer')
+    res.set(
+      'Content-Security-Policy',
+      "default-src 'self'; connect-src 'self'; frame-ancestors 'none'; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'none'",
+    )
+    next()
+  })
+  app.useBodyParser('json', { limit: '128kb' })
+  if (m !== 'LIVE') app.useStaticAssets(resolve('apps/web/dist'))
+  return app
+}

@@ -1,0 +1,49 @@
+import 'reflect-metadata'
+import { resolve } from 'node:path'
+import { mkdirSync } from 'node:fs'
+import {
+  mode,
+  openDatabase,
+  migrate,
+  validate,
+} from '../../libs/database/store'
+import { Queue, loop } from '../../libs/jobs/queue'
+import { Commands } from './commands'
+import { http } from './http'
+
+async function start() {
+  const m = mode(),
+    embedded = process.env.EMBEDDED === '1'
+  if (embedded && m === 'LIVE') throw Error('Invalid mode')
+  const folder = resolve('.mesiteia', m.toLowerCase())
+  if (embedded) mkdirSync(folder, { recursive: true, mode: 0o700 })
+  const db = await openDatabase(embedded ? folder : undefined)
+  if (embedded) await migrate(db, m)
+  await validate(db, m)
+  const commands = new Commands(db)
+  const app = await http(commands, m)
+  const queue = new Queue(db, m)
+  const stop = embedded
+    ? loop(queue, async (id) => {
+        await queue.consume(id, Date.now())
+      })
+    : undefined
+  const port = Number(process.env.PORT ?? 3000)
+  const host = embedded ? '127.0.0.1' : (process.env.HOST ?? '127.0.0.1')
+  await app.listen(port, host)
+  console.log('Mesiteia ' + m + ' ready at http://' + host + ':' + port)
+  const shutdown = async () => {
+    await app.close()
+    await stop?.()
+    await db.close()
+  }
+  process.once('SIGINT', shutdown)
+  process.once('SIGTERM', shutdown)
+}
+start().catch((error) => {
+  console.error(
+    'Mesiteia startup failed. Verify the port, database and mode.',
+    error?.code ?? error?.name,
+  )
+  process.exit(1)
+})

@@ -1,0 +1,74 @@
+import { z } from 'zod'
+import type { Action } from '../../libs/common/contract'
+import { Refusal } from '../../libs/assistant/workspace'
+
+const id = z.uuid(),
+  text = z
+    .string()
+    .trim()
+    .min(1)
+    .max(2000)
+    .refine((v) => !v.includes('\0'))
+const requestId = z.uuid()
+const command = z.discriminatedUnion('type', [
+  z.strictObject({
+    requestId,
+    type: z.literal('message'),
+    text,
+    excerpt: z.string().max(8000).optional(),
+    source: z.enum(['chat', 'voice']).optional(),
+  }),
+  z.strictObject({
+    requestId,
+    type: z.literal('save'),
+    text,
+    id: id.optional(),
+  }),
+  z.strictObject({ requestId, type: z.literal('forget'), id }),
+  z.strictObject({ requestId, type: z.literal('withdraw'), id }),
+  z.strictObject({
+    requestId,
+    type: z.literal('share'),
+    id,
+    hours: z.literal([1, 8, 24]),
+  }),
+  z.strictObject({ requestId, type: z.literal('standup') }),
+  z.strictObject({
+    requestId,
+    type: z.literal('decision'),
+    id,
+    decision: z.enum(['accepted', 'declined']),
+  }),
+  z.strictObject({
+    requestId,
+    type: z.literal('schedule'),
+    enabled: z.boolean(),
+  }),
+  z.strictObject({
+    requestId,
+    type: z.literal('switch'),
+    role: z.enum(['maya', 'sam']),
+  }),
+  z.strictObject({ requestId, type: z.literal('reset') }),
+  z.strictObject({
+    requestId,
+    type: z.literal('check'),
+    check: z.enum(['pending', 'wrong-build', 'passed']),
+  }),
+  z.strictObject({
+    requestId,
+    type: z.literal('call'),
+    sdp: z.string().min(1).max(80000),
+  }),
+  z.strictObject({
+    requestId,
+    type: z.literal('end'),
+    id: z.string().min(1).max(200),
+  }),
+])
+export function parseCommand(input: unknown): Action & { requestId: string } {
+  const result = command.safeParse(input)
+  if (!result.success)
+    throw new Refusal('Invalid command. Check the fields and try again.')
+  return result.data
+}
