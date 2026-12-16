@@ -126,3 +126,10 @@ export async function settle(q: Query, a: Allocation) {
     a.id,
   ])
 }
+
+// Integer microdollars. Cached tokens form part of the total input count.
+export function textCost(input: number, output: number, cached = 0) {
+  return Math.ceil(
+    ((input - cached) * 750 + cached * 75 + output * 4500) / 1000,
+  )
+}

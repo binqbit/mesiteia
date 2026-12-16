@@ -1,3 +1,4 @@
+import { textCost } from './budget'
 import { boardContext } from './context'
 import { z } from 'zod'
 import type { Action, State } from '../../../libs/common/contract'
@@ -38,12 +39,7 @@ const message = z.object({
 const outputLimit = 384
 type Message = Extract<Action, { type: 'message' }>
 
-// Integer microdollars. Cached tokens form part of the total input count.
-export function textCost(input: number, output: number, cached = 0) {
-  return Math.ceil(
-    ((input - cached) * 750 + cached * 75 + output * 4500) / 1000,
-  )
-}
+export { textCost } from './budget'
 
 export function prepareText(
   state: State,
