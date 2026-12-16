@@ -12,7 +12,7 @@ export function npm(cwd, ...args) {
   )
   if (result.status !== 0) process.exit(result.status ?? 1)
 }
-export function prepare(cwd) {
+export function prepare(cwd, build = true) {
   const hash = createHash('sha256')
     .update(readFileSync(resolve(cwd, 'package-lock.json')))
     .update(process.version)
@@ -22,7 +22,7 @@ export function prepare(cwd) {
     npm(cwd, 'ci', '--no-audit', '--no-fund')
     writeFileSync(marker, hash)
   }
-  npm(cwd, 'run', 'build')
+  if (build) npm(cwd, 'run', 'build')
 }
 
 // Keep configured secrets out of dependency installers and the client build.

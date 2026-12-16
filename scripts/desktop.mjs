@@ -11,7 +11,7 @@ if (!['start', 'offline', 'package', 'test'].includes(action))
 const major = Number(process.versions.node.split('.')[0])
 if (major !== 24) throw Error('Use Node 24 LTS, version 24.11 or later.')
 const enable = serverSettings(action === 'start')
-prepare('.')
+prepare('.', action !== 'package')
 prepare('apps/web')
 prepare('apps/desktop')
 

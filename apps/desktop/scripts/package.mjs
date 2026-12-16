@@ -1,5 +1,11 @@
 import { packager } from '@electron/packager'
-import { flipFuses, FuseV1Options as Fuse, FuseVersion } from '@electron/fuses'
+import {
+  flipFuses,
+  FuseV1Options as Fuse,
+  FuseVersion,
+  getCurrentFuseWire,
+  FuseState,
+} from '@electron/fuses'
 import { cp, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { execFileSync } from 'node:child_process'
 import { join, resolve } from 'node:path'
@@ -14,13 +20,24 @@ try {
   for (const file of [
     'package.json',
     'package-lock.json',
-    'dist/apps/backend',
-    'dist/libs',
     'apps/web/dist',
     'apps/desktop/icon.png',
     'apps/desktop/dist/main.js',
   ])
     await cp(join(root, file), join(stage, file), { recursive: true })
+  // Compile this entry point into the empty stage. A previous build's dist
+  // can contain unrelated code or stale files removed from the source tree.
+  execFileSync(
+    process.execPath,
+    [
+      resolve('node_modules/typescript/bin/tsc'),
+      '-p',
+      'tsconfig.service.json',
+      '--outDir',
+      join(stage, 'dist'),
+    ],
+    { stdio: 'inherit' },
+  )
   execFileSync(
     process.execPath,
     [
@@ -61,15 +78,23 @@ try {
     process.platform === 'darwin'
       ? join(bundle, 'Mesiteia.app')
       : join(bundle, process.platform === 'win32' ? 'Mesiteia.exe' : 'Mesiteia')
-  await flipFuses(binary, {
-    version: FuseVersion.V1,
+  const switches = {
     [Fuse.RunAsNode]: false,
     [Fuse.EnableNodeOptionsEnvironmentVariable]: false,
     [Fuse.EnableNodeCliInspectArguments]: false,
     [Fuse.OnlyLoadAppFromAsar]: true,
     [Fuse.GrantFileProtocolExtraPrivileges]: false,
+  }
+  await flipFuses(binary, {
+    version: FuseVersion.V1,
+    ...switches,
     resetAdHocDarwinSignature: true,
   })
+  const actual = await getCurrentFuseWire(binary)
+  for (const [key, enabled] of Object.entries(switches)) {
+    if (actual[key] !== (enabled ? FuseState.ENABLE : FuseState.DISABLE))
+      throw Error('Unable to verify Electron fuse ' + Fuse[key])
+  }
   console.log('Desktop package built in ' + bundle)
 } finally {
   await rm(stage, { recursive: true, force: true })
