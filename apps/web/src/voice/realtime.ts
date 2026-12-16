@@ -1,4 +1,5 @@
 import { describeError } from '../api'
+import { CallSignals, levelReader } from './signals'
 import type { LiveActions, SessionEvents, VoiceSession } from './session'
 
 function browserProblem(): string | undefined {
@@ -37,20 +38,23 @@ function mediaProblem(error: unknown): string {
 // WebRTC exchanges media only. All commands and tool results use the backend.
 export class RealtimeAudio implements VoiceSession {
   private stream?: MediaStream
-  private player?: AudioContext
+  private context?: AudioContext
+  private playback?: HTMLAudioElement
+  private outputLevel?: () => number
+  private readonly signals: CallSignals
   private peer?: RTCPeerConnection
   private id?: string
   private setupTimer?: number
   private expiry?: number
   private warning?: number
   private meter?: number
-  private firstPrompt?: number
-  private nearLimit = false
 
   constructor(
     private readonly events: SessionEvents,
     private readonly api: LiveActions,
-  ) {}
+  ) {
+    this.signals = new CallSignals(events)
+  }
 
   async start() {
     const unavailable = browserProblem()
@@ -63,9 +67,25 @@ export class RealtimeAudio implements VoiceSession {
       25000,
     )
     try {
-      // Activate playback from the user gesture before requesting the microphone.
-      const player = await this.openPlayer()
+      // Resume the audio context during the user gesture, before permissions.
+      const context = new AudioContext()
+      this.context = context
+      await context.resume().catch(() => {
+        this.events.fail(
+          'Enable audio playback for this site, then start a new call.',
+        )
+      })
       if (!this.events.active()) return
+      if (context.state !== 'running') {
+        this.events.fail(
+          'Audio processing is unavailable. Please continue in Chat.',
+        )
+        return
+      }
+      context.onstatechange = () => {
+        if (context.state !== 'running')
+          this.events.fail('Audio processing stopped. Please continue in Chat.')
+      }
       const stream = await navigator.mediaDevices.getUserMedia({
         audio: { echoCancellation: true },
         video: false,
@@ -82,44 +102,37 @@ export class RealtimeAudio implements VoiceSession {
         this.events.fail(
           'The microphone disconnected. Use Chat or start a new call.',
         )
-      const peer = this.preparePeer(player, mic, stream)
+      const peer = this.preparePeer(context, mic, stream)
       await this.negotiate(peer)
     } catch (error) {
       this.events.fail(mediaProblem(error))
     }
   }
 
-  private async openPlayer() {
-    const player = new AudioContext()
-    this.player = player
-    await player.resume()
-    if (player.state !== 'running') throw new Error('Playback blocked.')
-    player.onstatechange = () => {
-      if (player.state !== 'running')
-        this.events.fail('Audio playback stopped. Please continue in Chat.')
-    }
-    return player
-  }
-
   private preparePeer(
-    player: AudioContext,
+    context: AudioContext,
     mic: MediaStreamTrack,
     stream: MediaStream,
   ) {
     const peer = new RTCPeerConnection()
     this.peer = peer
+    const inputLevel = levelReader(context, stream)
     peer.addTrack(mic, stream)
     peer.onconnectionstatechange = () => {
       if (!this.events.active()) return
       if (peer.connectionState === 'connected') {
         window.clearTimeout(this.setupTimer)
         mic.enabled = !this.events.muted()
-        this.events.activity('listening')
-        // Calls wait for the owner to speak. A paid greeting would use a turn.
-        if (mic.enabled && !this.nearLimit) {
-          this.events.notice('You’re connected. Say hello or ask a question.')
-          this.firstPrompt = window.setTimeout(() => this.clearPrompt(), 6000)
-        }
+        this.signals.connected()
+        window.clearInterval(this.meter)
+        this.meter = window.setInterval(() => {
+          if (!this.events.active()) return
+          this.signals.sample(
+            mic.enabled ? inputLevel() : 0,
+            this.outputLevel?.() ?? 0,
+            mic.muted,
+          )
+        }, 80)
       } else if (
         ['closed', 'failed', 'disconnected'].includes(peer.connectionState)
       ) {
@@ -127,38 +140,34 @@ export class RealtimeAudio implements VoiceSession {
       }
     }
     peer.ontrack = ({ track }) => {
-      if (!this.events.active()) return
-      try {
-        this.playTrack(player, track)
-      } catch {
-        this.events.fail('Enable audio playback or continue in Chat.')
-      }
+      if (!this.events.active() || this.playback) return
+      void this.playTrack(context, track).catch(() =>
+        this.events.fail(
+          'Enable audio playback for this site, then start a new call.',
+        ),
+      )
     }
     return peer
   }
 
-  private playTrack(player: AudioContext, track: MediaStreamTrack) {
+  private async playTrack(context: AudioContext, track: MediaStreamTrack) {
+    // A native media element drives WebRTC playout in Chromium. The analyser
+    // is only a tap, so we never double-play the agent or feed the mic back.
+    const stream = new MediaStream([track])
+    const playback = new Audio()
+    this.playback = playback
     track.onended = () =>
       this.events.fail('The call ended. You can continue in Chat.')
-    const incoming = player.createMediaStreamSource(new MediaStream([track]))
-    const analyser = player.createAnalyser()
-    incoming.connect(analyser)
-    analyser.connect(player.destination)
-
-    const samples = new Float32Array(analyser.fftSize)
-    window.clearInterval(this.meter)
-    this.meter = window.setInterval(() => {
-      if (
-        !this.events.active() ||
-        this.events.muted() ||
-        this.peer?.connectionState !== 'connected'
+    playback.onerror = () =>
+      this.events.fail(
+        'Audio playback failed. Check your speakers or continue in Chat.',
       )
-        return
-      analyser.getFloatTimeDomainData(samples)
-      const speaking = samples.some((n) => Math.abs(n) > 0.01)
-      if (speaking) this.clearPrompt()
-      this.events.activity(speaking ? 'speaking' : 'listening')
-    }, 180)
+    playback.srcObject = stream
+    await playback.play()
+    if (!this.events.active()) return
+    playback.onpause = () =>
+      this.events.fail('Audio playback stopped. Please continue in Chat.')
+    this.outputLevel = levelReader(context, stream)
   }
 
   private async negotiate(peer: RTCPeerConnection) {
@@ -184,25 +193,13 @@ export class RealtimeAudio implements VoiceSession {
     await peer.setRemoteDescription({ type: 'answer', sdp: answer.sdp })
   }
 
-  private clearPrompt() {
-    if (this.firstPrompt === undefined) return
-    window.clearTimeout(this.firstPrompt)
-    this.firstPrompt = undefined
-    this.events.notice('')
-  }
-
   private setDeadline(seconds: number) {
     if (!Number.isSafeInteger(seconds) || seconds < 1 || seconds > 3600)
       throw new Error('Invalid deadline.')
     const ms = seconds * 1000
+    this.events.deadline?.(Date.now() + ms)
     this.warning = window.setTimeout(
-      () => {
-        this.nearLimit = true
-        this.clearPrompt()
-        this.events.notice(
-          'The call limit is close. Finish your update or switch to Chat.',
-        )
-      },
+      () => this.signals.limit(),
       Math.max(0, ms - 10000),
     )
     this.expiry = window.setTimeout(
@@ -212,9 +209,9 @@ export class RealtimeAudio implements VoiceSession {
   }
 
   mute(muted: boolean) {
-    if (muted) this.clearPrompt()
     const mic = this.stream?.getAudioTracks()[0]
     if (mic) mic.enabled = !muted && this.peer?.connectionState === 'connected'
+    this.signals.resetInput()
   }
 
   private endRemote(id: string) {
@@ -228,12 +225,17 @@ export class RealtimeAudio implements VoiceSession {
     window.clearTimeout(this.setupTimer)
     window.clearTimeout(this.expiry)
     window.clearTimeout(this.warning)
-    window.clearTimeout(this.firstPrompt)
     window.clearInterval(this.meter)
     this.stream?.getTracks().forEach((track) => track.stop())
+    if (this.playback) {
+      this.playback.onpause = null
+      this.playback.onerror = null
+      this.playback.pause()
+      this.playback.srcObject = null
+    }
     this.peer?.close()
-    if (this.player && this.player.state !== 'closed')
-      void this.player
+    if (this.context && this.context.state !== 'closed')
+      void this.context
         .close()
         .catch(() => console.warn('Unable to release the audio player.'))
     if (this.id) this.endRemote(this.id)
