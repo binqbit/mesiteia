@@ -764,3 +764,73 @@ test('hangup drains a known usage receipt without dispatching its proposed actio
   assert.deepEqual(tools, [])
   assert.deepEqual(ends, [[owner, id, true]])
 })
+
+test('explicit hangup collects a second, cancelled generation without publishing unplayed words', async () => {
+  const transcript: string[] = []
+  const { calls, channel, charges, tools, requests, ends } = harness({
+    onTranscript: async (_owner, _id, entry) => {
+      transcript.push(entry.text)
+    },
+  })
+  const { id } = await calls.open(owner, offer)
+  channel.turn()
+  channel.respond('first', [tool('recall', {})])
+  await settle()
+  channel.event({ type: 'response.created', response: { id: 'second' } })
+  channel.event({ type: 'output_audio_buffer.started', response_id: 'second' })
+  channel.event({
+    type: 'response.output_audio_transcript.done',
+    response_id: 'second',
+    transcript: 'Unplayed reply',
+  })
+  const end = calls.end(owner, id)
+  await settle()
+  assert.equal(requests.length, 1)
+  assert.deepEqual(
+    channel.sent.slice(-2).map((e) => e.type),
+    ['response.cancel', 'output_audio_buffer.clear'],
+  )
+  channel.played('second')
+  channel.event({
+    type: 'response.done',
+    response: { id: 'second', status: 'cancelled', usage, output: [save] },
+  })
+  await end
+  assert.deepEqual(
+    charges.map(([, , receipt]) => receipt),
+    ['first', 'second'],
+  )
+  assert.deepEqual(
+    tools.map(([, name]) => name),
+    ['recall'],
+  )
+  assert.deepEqual(transcript, [''])
+  assert.deepEqual(ends, [[owner, id, true]])
+  assert.equal(requests.length, 2)
+})
+
+test('hangup before response.created collects an in-flight receipt and forbids late tool execution', async () => {
+  const { calls, channel, ends, tools } = harness()
+  const { id } = await calls.open(owner, offer)
+  channel.turn()
+  const end = calls.end(owner, id)
+  channel.respond('late', [save])
+  await end
+  assert.deepEqual(ends, [[owner, id, true]])
+  assert.deepEqual(tools, [])
+})
+
+test('explicit hangup keeps the reservation if no final usage arrives before the cutoff', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  const { calls, channel, requests, ends } = harness()
+  const { id } = await calls.open(owner, offer)
+  channel.turn()
+  channel.event({ type: 'response.created', response: { id: 'pending' } })
+  const end = calls.end(owner, id)
+  await settle()
+  assert.equal(requests.length, 1)
+  t.mock.timers.tick(850)
+  await end
+  assert.deepEqual(ends, [[owner, id, false]])
+  assert.equal(requests.length, 2)
+})

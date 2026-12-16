@@ -63,6 +63,7 @@ export class RealtimeTurns {
   private responseTurn = 0
   private responseId?: string
   private accounting?: Promise<void>
+  private finishTail?: () => void
   private stoppedId?: string
   private readonly committed = new Set<string>()
   private readonly measured = new Set<string>()
@@ -81,9 +82,33 @@ export class RealtimeTurns {
     )
   }
 
-  stop() {
+  stop(collectUsage: boolean) {
     this.playback.release()
     clearTimeout(this.endTimer)
+    if (
+      !collectUsage ||
+      (this.phase !== 'requested' && this.phase !== 'generating')
+    )
+      return
+    // The browser stopped local media immediately. Keep the sideband briefly
+    // for the cancelled generation's usage before terminating the socket.
+    return new Promise<void>((resolve) => {
+      const finish = () => {
+        clearTimeout(timer)
+        this.finishTail = undefined
+        resolve()
+      }
+      const timer = setTimeout(finish, 850)
+      this.finishTail = finish
+      try {
+        // If response.created has yet to arrive, target the default conversation.
+        if (this.phase === 'requested')
+          this.actions.send({ type: 'response.cancel' })
+        this.playback.interrupt()
+      } catch {
+        finish()
+      }
+    })
   }
 
   private get settled() {
@@ -126,7 +151,10 @@ export class RealtimeTurns {
   }
 
   async receive(event: ProviderEvent) {
-    if (this.actions.closed() || this.endTimer) return
+    if (this.finishTail) {
+      if (event.type !== 'response.created' && event.type !== 'response.done')
+        return
+    } else if (this.actions.closed() || this.endTimer) return
     switch (event.type) {
       case 'input_audio_buffer.speech_started':
         this.turn++
@@ -155,6 +183,7 @@ export class RealtimeTurns {
         const response = result.parse(event.response)
         if (this.measured.has(response.id)) return
         this.accounting = this.completeResponse(response)
+        this.finishTail?.()
         await this.accounting
         return
       }

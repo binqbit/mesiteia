@@ -158,7 +158,7 @@ export class RealtimeCalls {
 
   async end(owner: string, id: string) {
     const call = this.calls.get(id)
-    if (call?.owner === owner) await this.finish(id, call)
+    if (call?.owner === owner) await this.finish(id, call, true)
   }
 
   async close() {
@@ -170,12 +170,14 @@ export class RealtimeCalls {
     await Promise.all(pending.map(([id, call]) => this.finish(id, call)))
   }
 
-  private finish(id: string, call: Call): Promise<void> {
+  private finish(id: string, call: Call, collectUsage = false): Promise<void> {
     if (call.closing) return call.closing
     clearTimeout(call.timer)
-    call.turns.stop()
+    call.transcript?.stopPlayback()
+    const tail = call.turns.stop(collectUsage)
     call.closing = Promise.resolve()
       .then(async () => {
+        if (tail) await tail
         const ended = await call.connection.hangup()
         const metered = await call.transcript?.close(this.seconds)
         const settled = await call.turns.drain()

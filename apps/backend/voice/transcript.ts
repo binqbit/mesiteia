@@ -46,6 +46,7 @@ export class CallTranscript {
   private certain = true
   private missingUsage = false
   private closed = false
+  private playbackStopped = false
 
   constructor(
     private readonly owner: string,
@@ -83,6 +84,7 @@ export class CallTranscript {
         }
       }
     }
+    if (this.playbackStopped) return
     const response = event.response as
       { id?: string; status?: string } | undefined
     const id = event.response_id ?? response?.id
@@ -163,9 +165,14 @@ export class CallTranscript {
     void work.finally(() => this.writes.delete(work))
   }
 
+  stopPlayback() {
+    this.playbackStopped = true
+    for (const [id, part] of this.outputs) this.finish(id, part, '')
+  }
+
   async close(maxSeconds: number) {
     this.closed = true
-    for (const [id, part] of this.outputs) this.finish(id, part, '')
+    this.stopPlayback()
     for (const seq of this.inputs.values()) {
       this.save({ seq, role: 'user', text: '', interrupted: true })
     }
