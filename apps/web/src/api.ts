@@ -70,6 +70,8 @@ function isResult(value: unknown): value is Result {
           typeof run.recap === 'string' &&
           Array.isArray(run.discussion) &&
           Array.isArray(run.plan?.steps) &&
+          typeof run.plan.id === 'string' &&
+          /^[a-f0-9]{64}$/.test(run.plan.id) &&
           Number.isFinite(Date.parse(run.validUntil))),
     )
   )

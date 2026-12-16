@@ -14,7 +14,7 @@ import {
   UsersRound,
 } from 'lucide-react'
 import { Avatar, dateLabel, firstName, partner, type ScreenProps } from './ui'
-import type { Issue, State } from '../../../libs/common/contract'
+import type { Action, Issue, State } from '../../../libs/common/contract'
 
 function WorkItem({ issue }: { issue: Issue }) {
   const { key, summary, status, url } = issue
@@ -138,6 +138,14 @@ export function Standups({
       setChecking(false)
     }
   }
+  async function decide(decision: Extract<Action, { type: 'decision' }>['decision']) {
+    if (!plan || plan.decision !== 'proposed') return
+    const result = await run(
+      { type: 'decision', id: selected.id, planId: plan.id, decision },
+      decision === 'accepted' ? 'Personal plan accepted' : 'Plan declined',
+    )
+    if (!result) await review(selected.id)
+  }
   const pending = state.standups[0]?.status === 'pending'
 
   return (
@@ -259,24 +267,14 @@ export function Standups({
                         <button
                           className="plain"
                           disabled={busy}
-                          onClick={() =>
-                            run(
-                              { type: 'decision', id: selected.id, decision: 'declined' },
-                              'Plan declined',
-                            )
-                          }
+                          onClick={() => void decide('declined')}
                         >
                           Decline
                         </button>
                         <button
                           className="primary"
                           disabled={busy}
-                          onClick={() =>
-                            run(
-                              { type: 'decision', id: selected.id, decision: 'accepted' },
-                              'Personal plan accepted',
-                            )
-                          }
+                          onClick={() => void decide('accepted')}
                         >
                           <Check />
                           Accept plan

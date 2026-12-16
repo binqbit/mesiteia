@@ -100,7 +100,7 @@ export function Assistant({ visible, privacy, state, run, busy, go, refresh }: A
   async function send(content: string, source: Turn['source'] = 'chat') {
     const question = content.trim()
     if (!question || busy || thinking) return ''
-    const action: Action = { type: 'message', text: question, source }
+    const action: Action = { type: 'message', text: question, source, useOpenAI: state.openai }
     if (source === 'chat' && file) action.excerpt = file.text
     setThinking(true)
     const result = await run(action)
@@ -111,7 +111,7 @@ export function Assistant({ visible, privacy, state, run, busy, go, refresh }: A
     }
     const answer = result.reply || 'I could not prepare a reply. Please review your notes.'
     const latest = result.state.standups[0]
-    const planId = latest?.status === 'ready' ? latest.id : undefined
+    const planId = latest?.plan?.id
     setTurns((items) => [...items, { question, answer, source, noteId: result.noteId, planId }])
     if (source === 'chat') {
       setText('')
@@ -229,8 +229,7 @@ export function Assistant({ visible, privacy, state, run, busy, go, refresh }: A
           )}
           <div className="conversation" ref={feed} role="log" aria-label="Current conversation">
             {turns.map(({ question, answer, source, noteId, planId }, index) => {
-              const expired =
-                planId && !state.standups.some((run) => run.id === planId && run.status === 'ready')
+              const expired = planId && !state.standups.some((run) => run.plan?.id === planId)
               const saved = noteId && state.notes.some((note) => note.id === noteId)
               return (
                 <article key={index}>

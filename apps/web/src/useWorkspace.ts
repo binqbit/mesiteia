@@ -28,6 +28,14 @@ function nextExpiry(state: State) {
   return Math.min(...deadlines.flatMap((deadline) => (deadline ? [Date.parse(deadline)] : [])))
 }
 
+// Keep only a digest of an unresolved intent. An ambiguous response can mean
+// the server has already saved the note or charged the workspace.
+async function intentKey(state: State, action: Action) {
+  const payload = JSON.stringify([state.mode, state.project, state.role, action])
+  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(payload))
+  return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, '0')).join('')
+}
+
 export function useWorkspace() {
   const [state, setState] = useState<State>()
   const [page, setPage] = useState<Page>('assistant')
@@ -40,11 +48,10 @@ export function useWorkspace() {
   const locked = useRef(false)
   const reading = useRef(false)
   const sequence = useRef(0)
-  const retry = useRef<{ action: Action; id: ReturnType<typeof crypto.randomUUID> }>()
+  const pendingIds = useRef(new Map<string, ReturnType<typeof crypto.randomUUID>>())
 
   const block = useCallback((reason: unknown) => {
     if (reason instanceof AccessError) {
-      retry.current = undefined
       setState(undefined)
     }
     setProblem(describeError(reason))
@@ -129,38 +136,30 @@ export function useWorkspace() {
 
   const run: Run = useCallback(
     async (action, success) => {
-      if (locked.current) return
+      if (!state || locked.current) return
       locked.current = true
       reading.current = false
       const version = ++sequence.current
-      const last = retry.current
-      const id =
-        last && JSON.stringify(last.action) === JSON.stringify(action)
-          ? last.id
-          : crypto.randomUUID()
       setBusy(true)
       setToast('')
       setError('')
       try {
+        const key = await intentKey(state, action)
+        const id = pendingIds.current.get(key) ?? crypto.randomUUID()
+        pendingIds.current.set(key, id)
         const result = await request(action, id)
-        retry.current = undefined
+        pendingIds.current.delete(key)
         setState(currentSnapshot(result.state, Date.now()))
         if (action.type === 'reset') {
+          pendingIds.current.clear()
           setEpoch((value) => value + 1)
           setPage('assistant')
         }
-        if (success) setToast(success)
+        if (success) setToast(result.reply ?? success)
         return result
       } catch (reason) {
         if (reason instanceof AccessError) block(reason)
-        else {
-          // A network failure can arrive after the command was committed.
-          retry.current =
-            reason instanceof TypeError || reason instanceof DOMException
-              ? { action, id }
-              : undefined
-          setError(describeError(reason))
-        }
+        else setError(describeError(reason))
       } finally {
         locked.current = false
         setBusy(false)
@@ -168,7 +167,7 @@ export function useWorkspace() {
         if (version !== sequence.current) void refresh()
       }
     },
-    [refresh, block],
+    [refresh, block, state],
   )
 
   function go(next: Page) {

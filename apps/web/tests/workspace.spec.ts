@@ -40,7 +40,13 @@ test('Chat saves a private note and the owner can share only its preview, revoke
 }) => {
   const message = 'Remember I’m away Friday to go snowboarding.'
   await page.getByLabel('Message your assistant').fill(message)
+  const offlineRequest = page.waitForRequest('**/api/action')
   await button(page, 'Send message').click()
+  expect((await offlineRequest).postDataJSON()).toMatchObject({
+    type: 'message',
+    source: 'chat',
+    useOpenAI: false,
+  })
   await button(page, 'Saved to My notes').click()
   await page.getByRole('searchbox').fill('snowboarding')
   await expect(page.getByRole('article')).toHaveCount(1)
@@ -179,28 +185,51 @@ test('Mobile navigation, schedule, simulated build verification and reset', asyn
   await expect(page.getByText('Can the adapter start today?')).toBeVisible()
 })
 
-test('A dropped response after commit can be retried without saving a duplicate note', async ({
-  page,
-}) => {
-  await page.route(
-    '**/api/action',
-    async (route) => {
-      const committed = await route.fetch()
-      await expect(committed).toBeOK()
-      await route.abort()
-    },
-    { times: 1 },
-  )
-  const message = page.getByLabel('Message your assistant')
-  await message.fill('Remember the team prefers a short email.')
-  await button(page, 'Send message').click()
-  await expect(page.getByRole('alert')).toContainText('Connection interrupted')
-  await expect(message).toHaveValue('Remember the team prefers a short email.')
-  await button(page, 'Send message').click()
-  await button(page, /^My notes/).click()
-  await page.getByRole('searchbox').fill('short email')
-  await expect(page.getByRole('article')).toHaveCount(1)
-})
+for (const failure of [
+  'dropped connection',
+  'workspace unavailable',
+  'access interruption',
+] as const) {
+  test('Retry after commit saves just one note despite ' + failure, async ({ page }) => {
+    const message = page.getByLabel('Message your assistant')
+    const text = 'Remember the team prefers a short email.'
+    await page.route(
+      '**/api/action',
+      async (route) => {
+        const committed = await route.fetch()
+        await expect(committed).toBeOK()
+        if (failure === 'dropped connection') return route.abort()
+        await route.fulfill({
+          status: failure === 'workspace unavailable' ? 503 : 403,
+          json: { message: failure },
+        })
+      },
+      { times: 1 },
+    )
+    await message.fill(text)
+    await button(page, 'Send message').click()
+    if (failure === 'access interruption') {
+      await button(page, 'Try again').click()
+      await message.fill(text)
+    } else {
+      await expect(page.getByRole('alert')).toContainText(
+        failure === 'dropped connection' ? 'Connection interrupted' : failure,
+      )
+      await expect(message).toHaveValue(text)
+    }
+    // A successful intervening command must not consume the failed intent.
+    await button(page, 'Open standup').click()
+    const schedule = page.getByRole('switch', { name: 'Daily standup' })
+    await schedule.click()
+    await expect(schedule).toBeChecked()
+    await button(page, 'Assistant').click()
+    await button(page, 'Send message').click()
+    await expect(page.getByRole('log')).toContainText('already received')
+    await button(page, /^My notes/).click()
+    await page.getByRole('searchbox').fill('short email')
+    await expect(page.getByRole('article')).toHaveCount(1)
+  })
+}
 
 test('Offline access check protects an unsaved draft and restores it after reconnection', async ({
   page,
@@ -256,4 +285,20 @@ test('The browser hides a plan after simulated expiry and leaves the notebook us
   await button(page, /^My notes/).click()
   await button(page, 'Review sharing').click()
   await expect(button(page, 'Withdraw sharing')).toBeEnabled()
+})
+
+test('A superseded plan cannot be accepted from a stale browser tab', async ({ page }) => {
+  await button(page, 'Open standup').click()
+  await button(page, 'Run standup').click()
+  await expect(button(page, 'Accept plan')).toBeVisible({ timeout: 15000 })
+  const change = await page.request.post('/api/action', {
+    headers,
+    data: { type: 'check', check: 'passed', requestId: randomUUID() },
+  })
+  await expect(change).toBeOK()
+  await button(page, 'Accept plan').click()
+  await expect(page.getByRole('alert')).toContainText('plan is out of date')
+  await expect(page.getByText('This plan needs a fresh check')).toBeVisible()
+  await expect(button(page, 'Accept plan')).toHaveCount(0)
+  await expect(page.getByText('accepted', { exact: true })).toHaveCount(0)
 })
