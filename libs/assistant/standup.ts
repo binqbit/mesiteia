@@ -1,9 +1,13 @@
 import { createHash, randomUUID } from 'node:crypto'
 import type { Issue, Note, Role, Standup, State } from '../common/contract'
+import { demoWorkspaces } from '../common/workspaces'
 import { active, createNote, facts } from './memory'
 
 export type Pair<T> = Record<Role, T>
-export type Viewer = Pick<State, 'mode' | 'names' | 'issues' | 'role'>
+export type Viewer = Pick<
+  State,
+  'mode' | 'names' | 'issues' | 'role' | 'project'
+>
 export interface Meeting {
   id: string
   createdAt: string
@@ -28,16 +32,17 @@ export const other = (role: Role): Role => (role === 'maya' ? 'sam' : 'maya')
 export function sampleViewer(
   role: Role,
   mode: 'DEMO' | 'TEST' = 'DEMO',
+  workspace: (typeof demoWorkspaces)[number] = demoWorkspaces[0],
 ): Viewer {
   const issues: Issue[] = [
     {
-      key: 'ALD-42',
+      key: workspace.prefix + '-42',
       kind: 'search',
       summary: 'Search API v2',
       status: 'In Progress',
     },
     {
-      key: 'ALD-51',
+      key: workspace.prefix + '-51',
       kind: 'adapter',
       summary: 'Connect the search adapter',
       status: 'Blocked',
@@ -46,19 +51,25 @@ export function sampleViewer(
   if (role === 'sam')
     issues.push(
       {
-        key: 'ALD-37',
+        key: workspace.prefix + '-37',
         kind: 'filters',
         summary: 'Finish search filters',
         status: 'In Progress',
       },
       {
-        key: 'ALD-56',
+        key: workspace.prefix + '-56',
         kind: 'shortcut',
         summary: 'Fix the keyboard shortcut',
         status: 'To Do',
       },
     )
-  return { mode, role, issues, names: { maya: 'Maya', sam: 'Sam' } }
+  return {
+    mode,
+    role,
+    project: workspace.label,
+    issues,
+    names: { maya: 'Maya', sam: 'Sam' },
+  }
 }
 
 export function newSpace(at: number, mode: State['mode']): Space {

@@ -92,6 +92,7 @@ export async function http(commands: Commands, m: Mode) {
         )
           throw new ForbiddenException()
         const v = {
+          project: input.issues[0]?.key.split('-')[0] ?? 'Jira',
           role: input.role,
           issues: input.issues,
           names: input.names,

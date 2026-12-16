@@ -17,8 +17,6 @@ export function view(s: Space, v: Viewer, at: number): State {
   const linked = authorized(v)
   return {
     ...v,
-    project:
-      v.mode === 'LIVE' ? (v.issues[0]?.key.split('-')[0] ?? 'Jira') : 'Alder',
     notes: ownNotes(s.notes[v.role], at),
     standups: linked ? s.meetings.map((m) => readMeeting(m, s, v, at)) : [],
     check: s.check,
