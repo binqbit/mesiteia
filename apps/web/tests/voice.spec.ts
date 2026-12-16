@@ -20,7 +20,7 @@ async function workspace(page: Page, realtime = false) {
   const actions: Action[] = []
   const state: State = {
     project: 'Alder',
-    mode: 'TEST',
+    mode: 'DEMO',
     role: 'maya',
     names: { maya: 'Maya', sam: 'Sam' },
     notes: [],
@@ -109,14 +109,14 @@ async function localSpeech(page: Page, available = true) {
   }, available)
 }
 
-test('local speech needs consent, uses Chat and ignores late results after mute or end', async ({
+test('local speech starts in one click and ignores late results after mute or end', async ({
   page,
 }) => {
   await localSpeech(page)
   const { actions } = await workspace(page)
-  await page.getByRole('button', { name: 'Start a call' }).click()
+  await expect(page.getByRole('button', { name: 'Start a call' })).toBeVisible()
   expect(await page.evaluate(() => window.voiceFixture.starts)).toBe(0)
-  await page.getByRole('button', { name: 'Use microphone' }).click()
+  await page.getByRole('button', { name: 'Start a call' }).click()
   await expect(page.getByText('Listening', { exact: true })).toBeVisible()
   await page.evaluate(() => window.voiceFixture.speak?.())
   await expect
@@ -150,6 +150,8 @@ test('a missing device pack never starts recognition and chat remains usable', a
   await localSpeech(page, false)
   const { actions } = await workspace(page)
   await page.getByRole('button', { name: 'Voice setup' }).click()
+  await expect(page.getByRole('dialog')).toContainText('OPENAI_API_KEY')
+  await expect(page.getByRole('dialog')).toContainText('English (US)')
   await expect(
     page.getByRole('button', { name: 'Start a call' }),
   ).toBeDisabled()
@@ -214,12 +216,14 @@ test('Realtime keeps the microphone gated until connection and stops it on end',
 }) => {
   await mockPeer(page)
   const { actions, state } = await workspace(page, true)
-  await page.getByRole('button', { name: 'Start a call' }).click()
-  await expect(page.getByRole('dialog')).toContainText('OpenAI')
+  await expect(page.getByRole('button', { name: 'Start a call' })).toBeVisible()
+  await expect(page.getByText(/Audio goes to OpenAI/)).toBeVisible()
   expect(
     await page.evaluate(() => window.voiceFixture.microphone),
   ).toBeUndefined()
-  await page.getByRole('button', { name: 'Use microphone' }).click()
+  expect(actions).toEqual([])
+  await page.getByRole('button', { name: 'Start a call' }).click()
+  await expect(page.getByRole('dialog')).toHaveCount(0)
   await page.waitForFunction(() => !!window.voiceFixture.ready)
   const enabled = () =>
     page.evaluate(() => window.voiceFixture.microphone?.enabled)
@@ -260,7 +264,6 @@ for (const [code, message] of [
       await mockPeer(page, code)
       const { actions } = await workspace(page, true)
       await page.getByRole('button', { name: 'Start a call' }).click()
-      await page.getByRole('button', { name: 'Use microphone' }).click()
       await expect(page.getByText(message)).toBeVisible()
       await expect(page.getByText(/Private device details/)).toHaveCount(0)
       await page.getByRole('button', { name: 'Use chat' }).click()
@@ -283,7 +286,6 @@ test('a rejected call shows the public API reason and releases local audio', asy
     route.fulfill({ status: 422, json: { message } }),
   )
   await page.getByRole('button', { name: 'Start a call' }).click()
-  await page.getByRole('button', { name: 'Use microphone' }).click()
   await expect(page.getByText(/OpenAI denied Realtime access/)).toBeVisible()
   expect(
     await page.evaluate(() => window.voiceFixture.microphone?.readyState),
@@ -308,7 +310,6 @@ test('ending during setup closes a late Realtime answer without enabling audio',
     await route.fallback()
   })
   await page.getByRole('button', { name: 'Start a call' }).click()
-  await page.getByRole('button', { name: 'Use microphone' }).click()
   await started
   await page.getByRole('button', { name: 'End call' }).click()
   release()
@@ -321,19 +322,49 @@ test('ending during setup closes a late Realtime answer without enabling audio',
   expect(await page.evaluate(() => !!window.voiceFixture.ready)).toBe(false)
 })
 
-test('a change in where Chat processes speech requires new consent', async ({
+test('a change in where Chat processes speech stops capture until another explicit click', async ({
   page,
 }) => {
   await localSpeech(page)
   const { state, actions } = await workspace(page)
   await page.getByRole('button', { name: 'Start a call' }).click()
-  await page.getByRole('button', { name: 'Use microphone' }).click()
   await expect(page.getByText('Listening', { exact: true })).toBeVisible()
   state.openai = true
   await page.evaluate(() => window.dispatchEvent(new Event('online')))
   await expect(page.getByText(/Chat processing changed/)).toBeVisible()
   await page.evaluate(() => window.voiceFixture.speak?.())
+  expect(actions).toEqual([])
+  expect(await page.evaluate(() => window.voiceFixture.starts)).toBe(1)
   await page.getByRole('button', { name: 'Start a call' }).click()
-  await expect(page.getByRole('dialog')).toContainText('OpenAI')
+  await expect(page.getByText('Listening', { exact: true })).toBeVisible()
+  await page.evaluate(() => window.voiceFixture.speak?.())
+  await expect
+    .poll(() => actions)
+    .toEqual([
+      expect.objectContaining({
+        type: 'message',
+        source: 'voice',
+        useOpenAI: true,
+      }),
+    ])
+})
+
+test('the host can block microphone access before a device or paid call starts', async ({
+  page,
+}) => {
+  await mockPeer(page)
+  await page.route('**/', async (route) => {
+    const response = await route.fetch()
+    await route.fulfill({
+      response,
+      headers: { ...response.headers(), 'Permissions-Policy': 'microphone=()' },
+    })
+  })
+  const { actions } = await workspace(page, true)
+  await page.getByRole('button', { name: 'Start a call' }).click()
+  await expect(page.getByText(/page blocks microphone access/)).toBeVisible()
+  expect(
+    await page.evaluate(() => window.voiceFixture.microphone),
+  ).toBeUndefined()
   expect(actions).toEqual([])
 })
