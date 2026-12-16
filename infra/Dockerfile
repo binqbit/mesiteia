@@ -2,7 +2,14 @@
 FROM node:24-bookworm-slim@sha256:115c0283a4266dd3efe6c0cd3841738842d8fd66fb8b4fd2eebbaee2ff7d27b8 AS base
 WORKDIR /app
 
-FROM base AS ui
+# Install only locked runtime packages in a clean layer. Pruning the compiler
+# layer can fail on rootless overlay filesystems and invalidates the cache on edits.
+FROM base AS dependencies
+COPY package*.json ./
+RUN npm ci --omit=dev --ignore-scripts --no-audit --no-fund
+
+# Shared TypeScript contracts import dependencies from the repository root.
+FROM dependencies AS ui
 COPY apps/web/package*.json apps/web/
 RUN npm ci --prefix apps/web --no-audit --no-fund
 COPY apps/web apps/web
@@ -16,12 +23,12 @@ COPY tsconfig.json ./
 COPY apps/backend apps/backend
 COPY apps/worker apps/worker
 COPY libs libs
-RUN npm run build && npm prune --omit=dev --no-audit --no-fund
+RUN npm run build
 
 FROM base AS runtime
 ENV NODE_ENV=production
 COPY --from=server /app/package.json ./
-COPY --from=server /app/node_modules node_modules
+COPY --from=dependencies /app/node_modules node_modules
 COPY --from=server /app/dist dist
 COPY --from=ui /app/apps/web/dist apps/web/dist
 USER node
