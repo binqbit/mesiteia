@@ -166,3 +166,145 @@ test('First entry sets the calendar from the device once and keeps the saved tim
   await expect(button(page, 'Memory')).toBeVisible()
   expect(count).toBe(1)
 })
+
+test('A third teammate can be selected for a short agent exchange and a personal plan', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 375, height: 780 })
+  const state = fixture()
+  state.names['member-1'] = 'Jo'
+  let sent = 0
+  await show(page, state, (action) => {
+    if (action.type === 'switch') {
+      expect(action.role).toBe('member-1')
+      state.role = action.role
+      return {}
+    }
+    expect(action).toMatchObject({
+      type: 'colleague',
+      request: { recipient: 'Jo', intent: 'ask', topic: 'availability' },
+    })
+    sent++
+    state.exchanges = [
+      {
+        id: 'reply',
+        from: 'maya',
+        to: 'member-1',
+        intent: 'ask',
+        topic: 'availability',
+        question: 'Are there any dates we should plan around?',
+        answer: 'Unavailable on Monday.',
+        validUntil: expires,
+        createdAt: new Date(now).toISOString(),
+      },
+    ]
+    return { exchangeId: 'reply' }
+  })
+  await button(page, 'Open standup').click()
+  await button(page, 'Agent messages').click()
+  const dialog = page.getByRole('dialog')
+  await dialog.getByRole('combobox', { name: 'Send to' }).selectOption('member-1')
+  await dialog.getByRole('combobox', { name: 'Topic' }).selectOption('availability')
+  await expect(dialog).toContainText('Are there any dates we should plan around?')
+  expect(sent).toBe(0)
+  await button(page, 'Send to agent').click()
+  await expect(dialog).toContainText('Unavailable on Monday.')
+  expect(sent).toBe(1)
+  await dialog.getByRole('combobox', { name: 'Message' }).selectOption('accepted')
+  await expect(dialog).toContainText('I accepted the task.')
+  await expect(dialog.getByRole('combobox', { name: 'Topic' })).toHaveValue('status')
+  expect(await dialog.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true)
+  await page.clock.fastForward(21_000)
+  await expect(dialog).not.toContainText('Unavailable on Monday.')
+  await page.keyboard.press('Escape')
+  await button(page, 'Switch teammate').click()
+  await dialog.getByRole('button', { name: /^Jo/ }).click()
+  await expect(dialog).toHaveCount(0)
+  await button(page, 'Open navigation').click()
+  await dialog.getByRole('button', { name: 'Assistant' }).click()
+  await expect(page.getByRole('heading', { name: 'Hello, Jo.' })).toBeVisible()
+})
+
+test('Standup distinguishes suggested questions, the shared discussion and pending decisions', async ({
+  page,
+}) => {
+  const state = fixture()
+  state.preparation = { facts: ['Stable response format.'], questions: ['Can Sam use samples?'] }
+  state.standups = [
+    {
+      id: 'meeting',
+      status: 'ready',
+      createdAt: new Date(now).toISOString(),
+      validUntil: expires,
+      recap: 'Try samples first.',
+      discussion: [
+        { role: 'maya', phase: 'update', text: 'Test payloads are ready.' },
+        { role: 'sam', phase: 'clarify', text: 'Can I start now?' },
+        { role: 'maya', phase: 'sync', text: 'Send the file this morning.' },
+        { role: 'sam', phase: 'handoff', text: 'I will check with Sam.' },
+      ],
+      meeting: {
+        updates: [{ role: 'maya', facts: ['Samples available.'] }],
+        coordination: ['Use a sample before release.'],
+        openQuestions: [{ role: 'sam', question: 'When will the adapter be ready?' }],
+      },
+      plan: {
+        id: 'f'.repeat(64),
+        title: 'Check the sample',
+        steps: ['Verify staging.'],
+        decision: 'proposed',
+      },
+    },
+  ]
+  await show(page, state)
+  await button(page, 'Open standup').click()
+  await page.getByText('My talking points').click()
+  await expect(page.getByText('Can Sam use samples?')).toBeVisible()
+  await expect(page.getByText('Use a sample before release.')).toBeVisible()
+  await expect(page.getByText(/When will the adapter be ready/)).toContainText('Sam')
+  await page.getByText('Team updates').click()
+  await expect(page.getByText('Samples available.')).toBeVisible()
+  await page.getByText('Detailed report').click()
+  for (const label of [
+    'Team update',
+    'Questions and answers',
+    'Coordinating the work',
+    'Follow-ups',
+  ])
+    await expect(page.getByRole('heading', { name: label, exact: true })).toBeVisible()
+  await page.clock.fastForward(21_000)
+  await expect(page.getByText('Use a sample before release.')).toHaveCount(0)
+})
+
+test('An agent answer in chat follows current permission even if its exchange id survives', async ({
+  page,
+}) => {
+  const state = fixture()
+  await show(page, state, () => {
+    state.exchanges = [
+      {
+        id: 'entry',
+        from: 'maya',
+        to: 'sam',
+        intent: 'ask',
+        topic: 'adapter',
+        question: 'Status?',
+        answer: 'Samples work.',
+        createdAt: new Date(now).toISOString(),
+        validUntil: expires,
+      },
+    ]
+    return { reply: 'Samples work.', exchangeId: 'entry' }
+  })
+  await page.getByLabel('Message your assistant').fill('Ask Sam about the adapter')
+  await button(page, 'Send message').click()
+  await expect(page.getByRole('log')).toContainText('Samples work.')
+  state.exchanges![0].answer = 'No current update.'
+  await button(page, 'Standup').click()
+  await expect(button(page, 'Agent messages')).toBeVisible()
+  await button(page, 'Assistant').click()
+  await expect(page.getByRole('log')).toContainText('No current update.')
+  await expect(page.getByRole('log')).not.toContainText('Samples work.')
+  await page.clock.fastForward(21_000)
+  await expect(page.getByRole('log')).toContainText('This agent reply is no longer available.')
+})

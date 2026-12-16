@@ -29,6 +29,7 @@ type Turn = {
   source: 'chat' | 'voice'
   noteId?: string
   planId?: string
+  exchangeId?: string
   continuation?: string
 }
 export type CallMode = 'realtime' | 'device' | null
@@ -147,11 +148,12 @@ export function Assistant({
       ...items,
       {
         question,
-        answer,
+        answer: result.exchangeId ? '' : answer,
+        exchangeId: result.exchangeId,
         source,
         noteId: result.noteId,
         planId,
-        continuation: result.continuation,
+        continuation: result.exchangeId ? undefined : result.continuation,
       },
     ])
     if (source === 'chat') {
@@ -266,8 +268,10 @@ export function Assistant({
         <>
           {voice.active && <CallPanel voice={voice} />}
           <div className="conversation" ref={feed} role="log" aria-label="Current conversation">
-            {turns.map(({ question, answer, source, noteId, planId }, index) => {
+            {turns.map(({ question, answer, source, noteId, planId, exchangeId }, index) => {
               const expired = planId && !state.standups.some((run) => run.plan?.id === planId)
+              const exchange =
+                exchangeId && state.exchanges?.find((entry) => entry.id === exchangeId)
               const saved = noteId && state.notes.some((note) => note.id === noteId)
               return (
                 <article key={index}>
@@ -278,9 +282,13 @@ export function Assistant({
                   <div className="reply">
                     <img src="./mark.svg" alt="Mesiteia" width="25" />
                     <p>
-                      {expired
-                        ? 'The plan behind this reply changed. Ask again for a current answer.'
-                        : answer}
+                      {exchangeId
+                        ? exchange
+                          ? state.names[exchange.to] + '’s agent · ' + exchange.answer
+                          : 'This agent reply is no longer available.'
+                        : expired
+                          ? 'The plan behind this reply changed. Ask again for a current answer.'
+                          : answer}
                     </p>
                   </div>
                   {saved && (

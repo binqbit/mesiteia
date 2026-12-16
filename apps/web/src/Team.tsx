@@ -4,8 +4,6 @@ import {
   ArrowLeftRight,
   CalendarClock,
   Check,
-  ChevronDown,
-  ClipboardList,
   ExternalLink,
   Link2,
   LoaderCircle,
@@ -15,6 +13,8 @@ import {
 } from 'lucide-react'
 import { Avatar, dateLabel, firstName, roster, teammates, type ScreenProps } from './ui'
 import type { Action, Issue, State } from '../../../libs/common/contract'
+import { AgentMessages } from './AgentMessages'
+import { Meeting, TalkingPoints } from './Meeting'
 import './coordination.css'
 
 function WorkItem({ issue }: { issue: Issue }) {
@@ -230,6 +230,7 @@ export function Standups({
             {state.project} · {workLabel}
             <ArrowRight />
           </button>
+          {!!state.issues.length && <AgentMessages {...{ state, busy, run, go }} />}
           {switchRole && (
             <button className="plain accent" disabled={busy} onClick={switchRole}>
               <ArrowLeftRight />
@@ -237,6 +238,7 @@ export function Standups({
             </button>
           )}
         </div>
+        {state.preparation && <TalkingPoints preparation={state.preparation} />}
         {!state.issues.length ? (
           <div className="panel">The linked work is unavailable. Check Jira access.</div>
         ) : !selected ? (
@@ -336,30 +338,7 @@ export function Standups({
                     )}
                   </article>
                 )}
-                <article className="panel">
-                  <div className="eyebrow">
-                    <UsersRound />
-                    Shared recap
-                  </div>
-                  <p>{selected.recap || 'There is no shared update yet.'}</p>
-                  {!!selected.discussion?.length && (
-                    <details>
-                      <summary>
-                        <ClipboardList />
-                        Detailed report <ChevronDown />
-                      </summary>
-                      {selected.discussion.map(({ role, text }, index) => (
-                        <div className="exchange" key={index}>
-                          <Avatar role={role} name={state.names[role]} />
-                          <div>
-                            <strong>{state.names[role]}’s agent</strong>
-                            <p>{text}</p>
-                          </div>
-                        </div>
-                      ))}
-                    </details>
-                  )}
-                </article>
+                <Meeting key={selected.id} selected={selected} names={state.names} />
               </>
             )}
           </>
@@ -369,8 +348,8 @@ export function Standups({
           <div>
             <strong>Daily standup</strong>
             <small id="schedule-status" role="status">
-              {scheduleStatus(state, person)} Agents meet during a quiet time after everyone’s
-              first workday.
+              {scheduleStatus(state, person)} Agents look for a quiet time after a full day of
+              activity.
             </small>
           </div>
           <button

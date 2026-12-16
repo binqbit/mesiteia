@@ -1,0 +1,32 @@
+.talking-points { padding-block: 12px }
+.talking-points[open] { padding-bottom: 24px }
+.talking-points small { margin: 8px 0 14px }
+.talking-points summary, .meeting summary { min-height: 42px }
+.talking-points summary:hover, .meeting summary:hover { color: var(--accent) }
+.talking-points h3, .meeting h3 { font-size: 15px; margin: 18px 0 8px; font-weight: 720 }
+.talking-points ul, .meeting ul { margin-top: 8px }
+.meeting details { margin-top: 16px; padding-top: 12px }
+.meeting .phase { font-size: 13px; color: var(--accent); margin: 27px 0 10px }
+.meeting .phase + .exchange { margin-top: 10px }
+.meeting .exchange { overflow-wrap: anywhere }
+.team-strip .count { margin-left: 2px }
+.agent-form { display: grid; gap: 12px }
+.agent-form label { display: block; min-width: 0; color: var(--secondary); font-size: 13px; font-weight: 610 }
+.agent-form select { width: 100%; min-height: 44px; color: var(--ink); font-size: 14px; margin-top: 5px }
+.agent-form .row { display: grid; grid-template-columns: 1fr 1.2fr; gap: 12px }
+.agent-form blockquote { margin: 0; padding: 13px 16px; border-radius: 14px; background: var(--tint) }
+.agent-form small:empty { display: none }
+.agent-form small { text-align: center }
+.agent-form + section h3 { margin: 26px 0 4px; color: var(--ink); font-size: 15px }
+.agent-message { padding: 16px 0 0; margin-top: 16px; border-top: 1px solid var(--line); overflow-wrap: anywhere }
+.agent-message time { display: block; font-size: 12px }
+.agent-message strong { color: var(--ink) }
+.agent-message p { margin: 10px 0 0; color: var(--ink); font-size: 14px }
+.agent-message .agent-answer { padding: 11px 15px; border-radius: 13px; background: var(--soft) }
+.agent-message .agent-answer + small { margin-top: 14px }
+.agent-message .plain { min-height: 44px; margin-left: -10px }
+@media (max-width: 419px) {
+  .agent-form .row { grid-template-columns: 1fr }
+  .agent-form .row, .agent-form { gap: 9px }
+  .agent-form select { margin-top: 3px }
+}
