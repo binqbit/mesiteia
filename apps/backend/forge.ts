@@ -48,7 +48,12 @@ const command = z.strictObject({
   issuedAt: z.number().int(),
   nonce: z.uuid(),
   method: z.enum(['GET', 'POST']),
-  path: z.enum(['/api/state', '/api/action', '/api/call-controls']),
+  path: z.enum([
+    '/api/state',
+    '/api/action',
+    '/api/call-controls',
+    '/api/voice-link',
+  ]),
   body: z.unknown().optional(),
   issues: z.array(issue).max(4),
   names: z.record(role, z.string().min(1).max(256)),

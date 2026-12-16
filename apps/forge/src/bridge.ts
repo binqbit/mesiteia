@@ -12,7 +12,11 @@ import {
 import { handoffId } from '../../../libs/common/jira-handoff'
 import { selectedWork } from './picker'
 import { emptyBoard, isRecord, isText, readBoard, type Reader } from './issues'
-export type Context = { installationId: string; cloudId: string; actor: string }
+export type Context = {
+  installationId: string
+  cloudId: string
+  actor: string
+}
 
 // Nest performs full action validation. Reject local-only actions before consulting Jira.
 const allowedActions: ReadonlySet<string> = new Set<Action['type']>([
@@ -40,7 +44,11 @@ const allowedActions: ReadonlySet<string> = new Set<Action['type']>([
 function readOperation(payload: unknown) {
   if (!isRecord(payload)) throw new Error('Invalid command')
   const { method, path, body } = payload
-  if (method === 'POST' && path === '/api/call-controls' && isRecord(body))
+  if (
+    method === 'POST' &&
+    (path === '/api/call-controls' || path === '/api/voice-link') &&
+    isRecord(body)
+  )
     return { method, path, body }
   if (method === 'GET' && path === '/api/state' && body === undefined)
     return { method, path }
@@ -106,6 +114,16 @@ export async function readRemoteResponse(
 ) {
   if (response.ok) {
     const result: unknown = await response.json()
+    if (isRecord(result) && isText(result.voiceLink, 512)) {
+      const url = new URL(result.voiceLink)
+      if (
+        url.protocol === 'https:' &&
+        /^#[\w-]{43}$/.test(url.hash) &&
+        url.origin + '/voice/' + url.hash === result.voiceLink
+      )
+        return { voiceLink: result.voiceLink }
+      throw new Error('Invalid voice page')
+    }
     if (
       isRecord(result) &&
       Array.isArray(result.controls) &&

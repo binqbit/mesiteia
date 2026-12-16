@@ -10,6 +10,7 @@ services:
     networks: [edge]
     environment:
       MODE: LIVE
+      MESITEIA_API_ORIGIN: ${MESITEIA_API_ORIGIN:?Set the Forge Remote HTTPS origin}
       FORGE_APP_ID: ${FORGE_APP_ID:?Set the registered Forge app ARI}
       FORGE_ENVIRONMENT_ID: ${FORGE_ENVIRONMENT_ID:?Set the target environment ARI}
       FORGE_BRIDGE_SIGNING_KEY: ${FORGE_BRIDGE_SIGNING_KEY:?Set a per-environment signing key}

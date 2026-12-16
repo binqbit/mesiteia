@@ -22,6 +22,7 @@ import { Refusal } from '../../libs/assistant/workspace'
 import { DemoSessions } from './sessions'
 import { claim, type Mode } from '../../libs/database/store'
 import { verifyForge } from './forge'
+import { VoiceTabs } from './voice-tabs'
 import { Commands } from './commands'
 import { parseCommand, parseControlRead } from './validation'
 
@@ -29,7 +30,16 @@ export async function http(
   commands: Commands,
   m: Mode,
   authenticate = verifyForge,
+  voiceOrigin = process.env.MESITEIA_API_ORIGIN,
 ) {
+  const tabs =
+    m === 'LIVE' && voiceOrigin && commands.voiceEnabled
+      ? new VoiceTabs(voiceOrigin, commands)
+      : undefined
+  function voice(req: Request, operation: 'start' | 'controls' | 'end') {
+    if (!tabs) throw new ForbiddenException()
+    return safe(() => tabs.request(req, operation))
+  }
   const sessions = m === 'LIVE' ? undefined : new DemoSessions(commands, m)
   function local(req: Request) {
     if (!sessions) throw new ForbiddenException()
@@ -90,6 +100,21 @@ export async function http(
     action(@Req() req: Request, @Res({ passthrough: true }) res: Response) {
       return safe(() => local(req).workspaceRequest(req, res))
     }
+    @Post('voice/start')
+    @HttpCode(200)
+    start(@Req() req: Request) {
+      return voice(req, 'start')
+    }
+    @Post('voice/controls')
+    @HttpCode(200)
+    playback(@Req() req: Request) {
+      return voice(req, 'controls')
+    }
+    @Post('voice/end')
+    @HttpCode(200)
+    end(@Req() req: Request) {
+      return voice(req, 'end')
+    }
     @Post('forge/commands')
     @HttpCode(200)
     async forge(@Req() req: RawBodyRequest<Request>) {
@@ -130,11 +155,18 @@ export async function http(
           names: input.names,
           mode: m,
         }
+        const payerId = createHash('sha256').update(input.actor).digest('hex')
+        if (input.path === '/api/voice-link') {
+          if (!tabs)
+            throw new Refusal(
+              'Calls in a separate tab are unavailable. Use chat in Jira.',
+            )
+          return tabs.link({ space, viewer: v, payerId }, input.body)
+        }
         const action =
           input.method === 'POST' ? parseCommand(input.body) : undefined
         if (action && ['switch', 'reset', 'check'].includes(action.type))
           throw new ForbiddenException()
-        const payerId = createHash('sha256').update(input.actor).digest('hex')
         return commands.execute(space, v, action, payerId)
       })
     }
@@ -159,5 +191,6 @@ export async function http(
   })
   app.useBodyParser('json', { limit: '128kb' })
   if (m !== 'LIVE') app.useStaticAssets(resolve('apps/web/dist'))
+  if (tabs) app.useStaticAssets(resolve('apps/web/dist'), { prefix: '/voice/' })
   return app
 }

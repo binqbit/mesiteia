@@ -347,3 +347,31 @@ test('a later batch with a changed dependency withholds the board for the whole 
   assert.deepEqual(JSON.parse(result.json).issues, [])
   assert.doesNotMatch(result.json, /Colleague|Shipped|DEV-3|DEV-4/)
 })
+
+test('voice links require current issue reads and a clean HTTPS fragment', async () => {
+  const seen: string[] = []
+  const signed = await signCommand(
+    { method: 'POST', path: '/api/voice-link', body: { language: 'uk' } },
+    context,
+    JSON.stringify(config),
+    secret,
+    async (key, delegate) => {
+      seen.push(delegate ?? context.actor)
+      return read(key, delegate)
+    },
+  )
+  assert.equal(JSON.parse(signed.json).issues.length, 4)
+  assert.deepEqual(new Set(seen), new Set([config.maya, config.sam]))
+  const token = randomBytes(32).toString('base64url')
+  const voiceLink = 'https://mesiteia.example.org/voice/#' + token
+  const response = (url: string) =>
+    Response.json({ voiceLink: url, private: 'omitted' })
+  assert.deepEqual(await readRemoteResponse(response(voiceLink)), { voiceLink })
+  for (const bad of [
+    voiceLink.replace('https:', 'http:'),
+    voiceLink.replace('https://', 'https://user@'),
+    voiceLink.replace('/voice/', '/voice/?extra=1'),
+    voiceLink + 'x',
+  ])
+    await assert.rejects(readRemoteResponse(response(bad)))
+})

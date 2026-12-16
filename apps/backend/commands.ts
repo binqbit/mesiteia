@@ -63,6 +63,9 @@ export class Commands {
   ) {
     if (config?.voice) this.calls = new Calls(db, config)
   }
+  get voiceEnabled() {
+    return !!this.calls
+  }
   readControls(space: string, role: Viewer['role'], id: string, after: number) {
     return this.calls?.controls.read(space, role, id, after) ?? []
   }

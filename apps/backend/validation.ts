@@ -29,6 +29,11 @@ const language = z.strictObject({
     })
     .optional(),
 })
+export function parseVoiceLink(input: unknown) {
+  const result = z.strictObject({ language: code.optional() }).safeParse(input)
+  if (!result.success) throw new Refusal('Invalid voice link request.')
+  return result.data
+}
 export function parseControlRead(input: unknown) {
   const result = z
     .strictObject({ id, after: z.int().nonnegative() })
