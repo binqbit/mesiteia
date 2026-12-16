@@ -1,6 +1,6 @@
 # A personal agent for the working day
 
-This is the product concept. The [current build](run.md) demonstrates a private notebook, two assistants and one shared dependency. The proactive calls, estimates and wider team coordination below are design goals.
+This is the product concept. The [current build](run.md) demonstrates private calendar memory, assistant-to-assistant questions and a team standup around one shared dependency. Proactive calls and personal estimates remain design goals.
 
 A daily meeting asks everyone to stop at the same time and remember what changed. The most useful part might take ten seconds. Someone has settled a detail, a teammate can start work, and neither person knew the other needed to hear about it.
 
@@ -22,7 +22,7 @@ When you ask how long a task might take, the agent can look at similar work you�
 
 A developer might be waiting for a design. A designer might be waiting for a decision about wording. A manager might need to know whether a release still has a blocker. Each person knows part of the answer.
 
-With the access people grant, the agents can look up work in Jira and see how tasks fit together. They can ask each other directly during the day or meet at the team’s usual standup time. They can untangle a mismatch between versions, suggest a different order for two tasks, and bring unresolved choices back to people.
+With the access people grant, the agents can look up work in Jira and see how tasks fit together. They can ask each other directly during the day or find a quiet time across the team’s time zones. They can untangle a mismatch between versions, suggest a different order for two tasks, and bring unresolved choices back to people.
 
 The team gets a concise view of what can move forward. The agents keep the details they’re allowed to use for the next conversation. A person finishing a task can ask, “What should I pick up next?” and hear an answer that takes both the standup and their own plans into account.
 

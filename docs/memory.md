@@ -1,37 +1,46 @@
 # What does my agent know about me?
 
-The [current demo](run.md) supports private call summaries, background tasks, notes, time-limited sharing, correction, withdrawal and removal. Period queries read recent notes on demand. Persistent period summaries, a separate disclosure history and direct agent requests are design goals.
+Open **My notes → Memory**. You’ll see today’s recap and the time zone used to group your days. Pick a date to see an earlier day and the week and month it belongs to. Choose **Today** to return to the current view.
 
-Open **My Notes** or ask the agent directly. Two questions give you two different views.
+## What stays after a conversation?
 
-## “What do you remember about me?”
+Suppose you talk through two ways to test an adapter. At first, you think the live connection is ready. Later you learn that someone checked the wrong build. What matters tomorrow is the correction, the reason for it and the test that’s still missing.
 
-Your private view includes what you’ve told the agent, what it thinks you might mean, and what other people have suggested. It shows the difference. You can see where a note came from, correct it, or ask the agent to forget it.
+- **Chat** can save a private note or a short account of a useful exchange. The local assistant recognizes a few topics, such as reviewing the board. A note already counts toward the day’s recap. Small talk may leave no entry.
+- **A live call** can produce a detailed private summary. It covers decisions, constraints, corrections, questions, confirmed tasks and useful communication preferences. Open **Activity → Call summaries** for the details. A missing transcript or lack of funds can prevent a recap.
+- **An assignment** has its own status in **Activity**. “I’ll look into it” and a completed result mean different things. A task can continue after you hang up.
 
-After a Realtime call, open **Activity → Call summaries** to review or delete the detailed recap. New conversations can use a short reminder, then look up a relevant passage when needed. See [what carries over](voice.md#what-the-next-call-remembers).
+The app has no recording or full chat history to replay. **New chat** clears the conversation on screen. Saved memories remain. If you want to skip memory for a message, include “Do not save this.” In a live call, a recognized request to skip memory suppresses the call recap. An earlier note or accepted assignment remains a separate record.
 
-In the longer-term design, a daily recap brings together the decisions you made and the things you left open. Weekly and monthly summaries help it find older context, such as why you usually leave an extra morning for review. These summaries draw on the same notes. Repeating a guess in three summaries never turns it into a fact.
+## What carries over?
 
-If you say “Forget the trip,” the agent may ask which trip you mean. Removing a note invalidates worker results that used it. Check **Activity** separately for any call summaries and task descriptions that mention the same subject. If you still want to keep Friday free, you can give that instruction separately.
+A new conversation starts with highlights of today, a more detailed look at yesterday, this month and the previous month. Lasting preferences, such as “I prefer written checklists,” can also carry over. The summaries are short by design and may leave details out. Ask for a date on a live call or read the original note or call summary.
 
-## “What could you tell the people on this project?”
+| In Memory | How it changes |
+| --- | --- |
+| Today so far | Updates as notes, chat summaries, calls and assignments change. |
+| Yesterday | Keeps the last day’s decisions and loose ends close at hand. |
+| This week | Combines days from Monday through Sunday. |
+| This month | Uses completed weeks and the remaining days. Weeks that cross a month boundary are split by date. |
+| Previous month | Keeps the last completed month available as you start a new one. |
+| Long-term memory | Shows recurring instructions and explicit preferences the agent can use in later conversations. |
 
-Choose a project and a person in **Shareable notes**. You can see the wording the agent could use, who could hear it, and how long permission lasts. You can narrow it or make it private. A separate history shows what was actually sent.
+At the end of a period the worker closes it. With paid chat enabled and enough allowance, OpenAI can refine the private recap. The worker keeps a local version if it cannot use the model. A new day leaves a closed period alone. Correcting or deleting a source can change even an older summary.
 
-Suppose you’re helping two teams in the same workspace. Birch has booked three mornings for a release. Alder wants you to review a design.
+## What can leave my notebook?
 
-Your agent can remember both commitments and suggest Thursday afternoon. If you allow availability updates in Alder, its team might hear this.
+Choose **My notes → Shared details** to see the exact wording. An agent can recognize a work constraint in an ordinary conversation and use it for 48 hours. If another project keeps you busy on Friday, the team can hear “Unavailable on Friday.” The project name, the other assignment and your reasons stay out of the update.
 
-> I can review the design on Thursday afternoon. Would that work?
+“Keep this private” lets your agent remember an update without using it in team conversations. Notes you write directly in **My notes** start private. The [sharing guide](privacy.md) explains how to withdraw an update.
 
-Alder doesn’t need to know about Birch, the release or how many hours you’ve set aside. Your personal memory stays within this workspace. A second workspace starts separately.
+## What did the other agents say?
 
-## “Can you find out while we talk?”
+Try “Ask Sam about the adapter.” His assistant answers from current shared details. Open **Standup → Agent messages** to review the exchange. If there’s no confirmed answer, Sam can see the open question. A future answer can change when he shares or withdraws a fact.
 
-Your agent can check an authorized task or ask a teammate’s agent. It can say “I’ve sent the question. I’m waiting for a reply” once it has actually sent the request. You can keep talking or end the call. If the answer arrives later, the agent can bring it up next time, provided it’s still allowed to use it.
+After standup, say “Good morning” or open **My notes → Memory**. Your briefing brings together the team’s conclusion, questions for you and your own suggested next steps. It stays separate from permanent summaries so an expired or withdrawn fact can disappear.
 
-## “How much time do we have left?”
+## What if I want to forget something?
 
-The workspace organizer pays for AI use. Each person has a daily allowance, and the team keeps a separate reserve for standup. When your allowance runs low, the agent can suggest a shorter update and save the important points first. If voice becomes unavailable, you can still type a note, review saved work and change your sharing settings.
+Remove a chat entry under **Chat memory**, edit or delete a note under **All notes**, or delete a call summary or assignment in **Activity**. A call’s automatically generated update goes away with its summary. A note you saved separately remains. Check other sources for independent mentions of the same fact. Removing a source updates the summaries built from it.
 
 [Read about privacy](privacy.md) · [See a working day](how-it-works.md) · [Back to the concept](README.md)

@@ -76,7 +76,7 @@ A transaction records the meeting and pending job together. A lease allows anoth
 
 The [organizer's allowance](run.md#enable-openai) covers personal work and a separate daily reserve for team standups. Private calendar processing counts against the person's limit. Daily spending resets at midnight UTC. The worker reserves funds before dispatch and releases database locks during the request. It accounts for reported usage even when a changed source invalidates the result. An uncertain request retains its reservation for review. The worker can finish the standup locally.
 
-With either paid feature enabled, calendar and standup work can use OpenAI in the background. Use `npm run demo:offline` to keep both local. This build coordinates one configured dependency with a known roster. It does not discover teams automatically, initiate calls, predict productivity or publish reports to Jira.
+With paid chat enabled, calendar and standup work can use OpenAI in the background. Use `npm run demo:offline` to keep both local. This build coordinates one configured dependency with a known roster. It does not discover teams automatically, initiate calls, predict productivity or publish reports to Jira.
 
 ## Where to make a change
 
