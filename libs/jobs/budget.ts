@@ -47,7 +47,8 @@ export interface Allocation {
 const day = (at: number) => Math.floor(at / 86400000)
 
 // One deployment has one organizer. Changing the Jira binding must never reset the fund.
-// The standup reserve remains untouched by both private users.
+// A dedicated principal keeps team jobs out of every person's daily total.
+export const standupOwner = 'organizer/standup'
 export async function balance(
   q: Query,
   config: Funding,
@@ -57,17 +58,22 @@ export async function balance(
   const [row] = await q(
     `SELECT SUM(GREATEST(reserved,cost)) AS total,
     SUM(GREATEST(reserved,cost)) FILTER (WHERE day=$1) AS daily,
-    SUM(GREATEST(reserved,cost)) FILTER (WHERE day=$1 AND owner=$2) AS personal
+    SUM(GREATEST(reserved,cost)) FILTER (WHERE day=$1 AND owner=$2) AS personal,
+    SUM(GREATEST(reserved,cost)) FILTER (WHERE day=$1 AND owner=$3) AS team
     FROM spending`,
-    [day(at), owner],
+    [day(at), owner, standupOwner],
   )
+  const total = Math.min(
+    config.fund - Number(row.total),
+    config.daily - Number(row.daily),
+  )
+  // Paid standups already count against both caps. Protect only what is left
+  // in today's team reserve, avoiding a second deduction for the same receipt.
+  const remaining = Math.max(0, config.standup - Number(row.team))
+  if (owner === standupOwner) return Math.max(0, Math.min(total, remaining))
   return Math.max(
     0,
-    Math.min(
-      config.fund - config.standup - Number(row.total),
-      config.daily - config.standup - Number(row.daily),
-      config.person - Number(row.personal),
-    ),
+    Math.min(total - remaining, config.person - Number(row.personal)),
   )
 }
 export async function availableForAdmission(
