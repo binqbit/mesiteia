@@ -51,6 +51,7 @@ export interface State {
   openai: boolean
   allowance?: string
   realtime: boolean
+  voiceBudgetLow?: boolean
   notice?: string
 }
 export type Action =

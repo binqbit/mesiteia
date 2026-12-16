@@ -93,6 +93,7 @@ export class Commands {
       'Est. $' + (left / 1000000).toFixed(3) + ' left · daily reset 00:00 UTC'
     result.state.openai = config.chat && left >= 5000
     result.state.realtime = config.voice && left >= callHold
+    if (config.voice && left < callHold) result.state.voiceBudgetLow = true
     if (low)
       result.state.notice ??=
         'Your allowance is low. Keep messages short or save a note directly. Standup still works.'

@@ -3,7 +3,14 @@ import assert from 'node:assert/strict'
 import { migrate, openDatabase } from '../../libs/database/store'
 import { newSpace, sampleViewer } from '../../libs/assistant/standup'
 import { view, Refusal } from '../../libs/assistant/workspace'
-import { funding, balance, reserve, meter, settle } from './ai/budget'
+import {
+  demoFunding,
+  funding,
+  balance,
+  reserve,
+  meter,
+  settle,
+} from './ai/budget'
 import { prepareText, textCost, requestText } from './ai/text'
 
 const config = funding({
@@ -92,6 +99,49 @@ test('text adapter sends only the current owner view and validates a billable re
 
 import { Commands } from './commands'
 import { parseCommand } from './validation'
+
+test('only the standalone demo enables voice from a key and keeps chargeable chat opt-in', async () => {
+  const env = { OPENAI_API_KEY: 'test-only' }
+  const preset = demoFunding(env)!
+  assert.equal(demoFunding({}), undefined)
+  assert.equal(demoFunding({ ...env, OPENAI_VOICE: 'false' }), undefined)
+  assert.equal(demoFunding({ ...env, OPENAI_CHAT: 'true' })?.chat, true)
+  assert.throws(() => demoFunding({ ...env, OPENAI_DAILY_USD: '0' }))
+  assert.equal(preset.voice, true)
+  assert.equal(preset.chat, false)
+  assert.equal(preset.fund, 2000000)
+  assert.equal(preset.standup, 250000)
+
+  const db = await openDatabase('memory://')
+  try {
+    await migrate(db, 'DEMO')
+    const commands = new Commands(db, preset, async () => {
+      throw new Error('No external requests expected')
+    })
+    const v = sampleViewer('maya', 'DEMO')
+    const { state } = await commands.execute('demo', v)
+    assert.equal(state.realtime, true)
+    assert.equal(state.openai, false)
+    assert.equal(state.voiceBudgetLow, undefined)
+    assert.equal(JSON.stringify(state).includes(env.OPENAI_API_KEY), false)
+    const [reserved] = await db.tx((q) =>
+      q('SELECT COUNT(*) AS count FROM spending'),
+    )
+    assert.equal(Number(reserved.count), 0)
+    await commands.close()
+
+    const limited = new Commands(
+      db,
+      demoFunding({ ...env, OPENAI_PERSON_USD: '1' }),
+    )
+    const low = await limited.execute('demo', v)
+    assert.equal(low.state.realtime, false)
+    assert.equal(low.state.voiceBudgetLow, true)
+    await limited.close()
+  } finally {
+    await db.close()
+  }
+})
 
 test('the AI runs outside the transaction, deduplicates requests and cannot restore forgotten context', async () => {
   const db = await openDatabase('memory://')

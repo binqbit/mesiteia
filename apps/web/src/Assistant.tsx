@@ -448,11 +448,15 @@ export function Assistant({
         <Dialog title="Voice setup" close={() => setSetup(false)}>
           <p>No voice service is ready. You can still chat, save notes and run a standup.</p>
           <p>
-            {state.mode === 'DEMO' &&
-              'Set OPENAI_API_KEY in .env and restart npm run demo. Check that OPENAI_VOICE is not disabled. '}
+            {state.voiceBudgetLow
+              ? 'The remaining workspace allowance cannot cover another OpenAI call. End any active call or check the budget with the organizer.'
+              : state.mode === 'DEMO'
+                ? 'Set OPENAI_API_KEY in .env and restart npm run demo. Check that OPENAI_VOICE is not disabled.'
+                : 'For live OpenAI calls, your workspace needs Realtime access and a funded allowance.'}
+          </p>
+          <p>
             For an on-device call, use a browser with English (US) speech recognition already
-            installed. For live OpenAI calls, your workspace needs Realtime access and a funded
-            allowance.
+            installed.
           </p>
           <footer>
             <button className="secondary" disabled>

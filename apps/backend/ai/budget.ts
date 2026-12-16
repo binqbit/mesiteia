@@ -25,6 +25,19 @@ export function funding(env: NodeJS.ProcessEnv) {
     person,
   }
 }
+// Only the standalone demo has a preset budget. Hosted and Compose deployments
+// require explicit capability flags and limits supplied by their operator.
+export function demoFunding(env: NodeJS.ProcessEnv) {
+  if (!env.OPENAI_API_KEY?.trim()) return funding(env)
+  return funding({
+    ...env,
+    OPENAI_VOICE: env.OPENAI_VOICE ?? 'true',
+    OPENAI_FUND_USD: env.OPENAI_FUND_USD ?? '2',
+    OPENAI_DAILY_USD: env.OPENAI_DAILY_USD ?? '2',
+    OPENAI_PERSON_USD: env.OPENAI_PERSON_USD ?? '1.50',
+    OPENAI_STANDUP_USD: env.OPENAI_STANDUP_USD ?? '0.25',
+  })
+}
 export type Funding = NonNullable<ReturnType<typeof funding>>
 export interface Allocation {
   space: string
@@ -101,10 +114,10 @@ export async function meter(
       a.id,
       cost,
     ])
-  const [row] = await q('SELECT cost,reserved FROM spending WHERE space=$1 AND id=$2', [
-    a.space,
-    a.id,
-  ])
+  const [row] = await q(
+    'SELECT cost,reserved FROM spending WHERE space=$1 AND id=$2',
+    [a.space, a.id],
+  )
   return Number(row.reserved) - Number(row.cost)
 }
 export async function settle(q: Query, a: Allocation) {

@@ -12,6 +12,7 @@
     "worker": "node dist/apps/worker/main.js",
     "demo": "node scripts/demo.mjs",
     "migrate": "node dist/libs/database/migrate.js",
+    "demo:offline": "node scripts/demo.mjs --offline",
     "demo:openai": "node scripts/demo.mjs --openai",
     "demo:test": "node scripts/demo.mjs --test",
     "check": "tsc -p tsconfig.check.json"

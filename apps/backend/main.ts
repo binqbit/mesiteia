@@ -9,22 +9,31 @@ import {
 } from '../../libs/database/store'
 import { Queue, loop } from '../../libs/jobs/queue'
 import { Commands } from './commands'
-import { funding } from './ai/budget'
+import { demoFunding, funding } from './ai/budget'
 import { http } from './http'
 
 async function start() {
   const m = mode(),
     embedded = process.env.EMBEDDED === '1'
   if (embedded && m === 'LIVE') throw Error('Invalid mode')
+  const config =
+    m === 'TEST'
+      ? undefined
+      : embedded
+        ? demoFunding(process.env)
+        : funding(process.env)
+  if (config) {
+    const features = [config.voice && 'voice', config.chat && 'chat']
+      .filter(Boolean)
+      .join(' and ')
+    console.log('OpenAI ' + features + ' enabled. Usage may incur charges.')
+  }
   const folder = resolve('.mesiteia', m.toLowerCase())
   if (embedded) mkdirSync(folder, { recursive: true, mode: 0o700 })
   const db = await openDatabase(embedded ? folder : undefined)
   if (embedded) await migrate(db, m)
   await validate(db, m)
-  const commands = new Commands(
-    db,
-    m === 'TEST' ? undefined : funding(process.env),
-  )
+  const commands = new Commands(db, config)
   const app = await http(commands, m)
   const queue = new Queue(db, m)
   const stop = embedded
@@ -47,7 +56,7 @@ async function start() {
 }
 start().catch((error) => {
   console.error(
-    'Mesiteia startup failed. Verify the port, database and mode.',
+    'Mesiteia startup failed. Check AI settings, port, database and mode.',
     error?.code ?? error?.name,
   )
   process.exit(1)

@@ -13,11 +13,16 @@ import { fileURLToPath } from 'node:url'
 
 process.chdir(fileURLToPath(new URL('..', import.meta.url)))
 const args = process.argv.slice(2)
-if (args.length > 1 || args.some((x) => !['--openai', '--test'].includes(x)))
-  throw Error('Use npm run demo, npm run demo:openai or npm run demo:test.')
+if (
+  args.length > 1 ||
+  args.some((x) => !['--openai', '--offline', '--test'].includes(x))
+)
+  throw Error(
+    'Use npm run demo, npm run demo:offline, npm run demo:openai or npm run demo:test.',
+  )
 if (Number(process.versions.node.split('.')[0]) !== 24)
   throw Error('Install Node.js 24 LTS (24.11 or newer).')
-const paid = args.includes('--openai')
+const allowAI = !args.includes('--offline') && !args.includes('--test')
 const mode = args.includes('--test') ? 'TEST' : 'DEMO'
 const dir = resolve('.mesiteia')
 mkdirSync(dir, { recursive: true, mode: 0o700 })
@@ -50,9 +55,10 @@ const aiKeys = [
   'OPENAI_STANDUP_USD',
 ]
 const settings =
-  paid && existsSync('.env') ? parseEnv(readFileSync('.env', 'utf8')) : {}
+  allowAI && existsSync('.env') ? parseEnv(readFileSync('.env', 'utf8')) : {}
 for (const key of aiKeys) {
-  if (paid && process.env[key]) settings[key] = process.env[key]
+  if (allowAI && process.env[key] !== undefined)
+    settings[key] = process.env[key]
   delete process.env[key]
 }
 delete process.env.VITE_FORGE
@@ -78,13 +84,17 @@ function prepare(cwd) {
 }
 prepare('.')
 prepare('apps/web')
-if (paid) {
-  for (const key of aiKeys) if (settings[key]) process.env[key] = settings[key]
-  if (settings.OPENAI_CHAT !== 'true' && settings.OPENAI_VOICE !== 'true')
-    throw Error('Enable a funded capability in .env first. See docs/run.md.')
-  console.log(
-    'OpenAI enabled. Sending messages or accepting calls may incur charges.',
+if (allowAI) {
+  // Only the server receives the credential. The web build and TEST never see it.
+  for (const key of aiKeys)
+    if (settings[key]?.trim()) process.env[key] = settings[key].trim()
+  if (
+    args.includes('--openai') &&
+    (!process.env.OPENAI_API_KEY ||
+      (process.env.OPENAI_CHAT !== 'true' &&
+        process.env.OPENAI_VOICE === 'false'))
   )
+    throw Error('Add a server key and enable voice or chat. See docs/run.md.')
 }
 process.env.PORT = process.env.MESITEIA_PORT || '3180'
 process.env.EMBEDDED = '1'
