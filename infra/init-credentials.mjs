@@ -16,3 +16,10 @@ for (const [role, uid] of [['admin', 999], ['client', 1000]]) {
   chownSync(path, uid, 999)
   chmodSync(path, 0o440)
 }
+
+// A checkout with umask 0077 makes a direct bind mount unreadable by postgres.
+// Only stage the bootstrap SQL. Passwords stay on their own protected volumes.
+const sql = '/database-init/01-runtime.sql'
+writeFileSync(sql, readFileSync('/init-db.sql'), { mode: 0o600 })
+chownSync(sql, 999, 999)
+chmodSync(sql, 0o400)

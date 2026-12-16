@@ -23,6 +23,8 @@ services:
     command: ["node", "/init-credentials.mjs"]
     volumes:
       - ./infra/init-credentials.mjs:/init-credentials.mjs:ro
+      - ./infra/init-db.sql:/init-db.sql:ro
+      - database-init:/database-init
       - admin-password:/run/mesiteia/admin
       - client-password:/run/mesiteia/client
       - database:/var/lib/postgresql:ro
@@ -40,7 +42,7 @@ services:
       - admin-password:/run/mesiteia/admin:ro
       - client-password:/run/mesiteia/client:ro
       - database:/var/lib/postgresql
-      - ./infra/init-db.sql:/docker-entrypoint-initdb.d/01-runtime.sql:ro
+      - database-init:/docker-entrypoint-initdb.d:ro
     healthcheck:
       test: ["CMD-SHELL", "PGPASSWORD=$$(cat /run/mesiteia/client/password) psql -h 127.0.0.1 -U mesiteia -d mesiteia -Atqc 'SELECT 1'"]
       interval: 3s
@@ -137,4 +139,5 @@ volumes:
   admin-password:
   client-password:
   database:
+  database-init:
   broker:

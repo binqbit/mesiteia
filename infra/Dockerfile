@@ -14,7 +14,8 @@ COPY apps/web/package*.json apps/web/
 RUN npm ci --prefix apps/web --no-audit --no-fund
 COPY apps/web apps/web
 COPY libs/common libs/common
-RUN npm run build --prefix apps/web
+# Public files copied by Vite can inherit a private checkout umask.
+RUN npm run build --prefix apps/web && chmod -R a+rX apps/web/dist
 
 FROM base AS server
 COPY package*.json ./
@@ -27,7 +28,7 @@ RUN npm run build
 
 FROM base AS runtime
 ENV NODE_ENV=production
-COPY --from=server /app/package.json ./
+COPY --from=server --chmod=0644 /app/package.json ./
 COPY --from=dependencies /app/node_modules node_modules
 COPY --from=server /app/dist dist
 COPY --from=ui /app/apps/web/dist apps/web/dist
