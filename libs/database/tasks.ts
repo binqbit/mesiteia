@@ -39,12 +39,18 @@ export async function invalidateTaskSources(q: Query, space: string, s: Space) {
        updated=GREATEST(updated+1,$2),
        error='A source note changed. Please update this task.'
      WHERE space=$1 AND cardinality(note_ids)>0
-       AND NOT (note_ids <@ (CASE role WHEN 'maya' THEN $3::text[] ELSE $4::text[] END))`,
+       AND NOT (note_ids <@ ARRAY(SELECT jsonb_array_elements_text($3::jsonb->role)))`,
     [
       space,
       Date.now(),
-      s.notes.maya.map((n) => n.id),
-      s.notes.sam.map((n) => n.id),
+      JSON.stringify(
+        Object.fromEntries(
+          Object.entries(s.notes).map(([role, notes]) => [
+            role,
+            notes.map((n) => n.id),
+          ]),
+        ),
+      ),
     ],
   )
 }
