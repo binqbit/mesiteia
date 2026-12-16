@@ -22,7 +22,19 @@ export const facts = {
 
 export function preview(text: string, owner: Role): string[] {
   const s = text.toLowerCase().replaceAll('’', "'")
-  if (restricted(s) || /\?|\b(maybe|might|unsure|not sure)\b/.test(s)) return []
+  // Speech recognition often omits question marks. A mention in a
+  // question, conditional or expression of doubt cannot establish readiness.
+  if (
+    restricted(s) ||
+    /\?|(?:^|[.!]\s+)(?:is|are|can|could|will|did|does)\s/.test(s) ||
+    /\b(?:if|unless|whether|maybe|might|unsure|uncertain|doubt|not (?:sure|convinced|certain|clear)|(?:don't|do not|cannot|can't) (?:think|know|confirm|believe))\b/.test(
+      s,
+    ) ||
+    /(?:'s|\btheir|\byour|\bhis|\bher) (?:task|ticket|issue|work|feature|implementation) is\b/.test(
+      s,
+    )
+  )
+    return []
   const result: string[] = []
   if (
     !/\b(?:not|never|if|maybe|would|might|isn't|will be|no longer)\b|можливо|якщо|мабуть|не буде|не готов|не (?:заверш|викон|закінч|закри|дороби|заблок|працюю)|немає блокер/iu.test(
@@ -114,7 +126,7 @@ export function preview(text: string, owner: Role): string[] {
     )
       result.push(facts.noMock)
     else if (
-      (/\bcan (?:use|start with|test with|work with) (?:sample (?:data|responses)|mocks)\b/.test(
+      (/\b(?:i|we) can (?:use|start with|test with|work with) (?:sample (?:data|responses)|mocks)\b/.test(
         s,
       ) ||
         /\b(?:mocks|sample responses|sample data) (?:are (?:fine|enough|sufficient|usable)|will work|work)\b/.test(

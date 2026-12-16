@@ -196,6 +196,8 @@ test('automatic updates separate availability from unrelated work and respect un
     'Не розповідай. У мене блокер.',
     'Do not tell anyone. I am blocked.',
     'Sam is busy Friday.',
+    'Sam’s task is complete.',
+    'Their task is blocked.',
     'If I am away Friday for another project, I’ll call.',
     'Someone wrote “I am blocked.”',
     'Я не закрила цю задачу.',

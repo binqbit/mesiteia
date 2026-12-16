@@ -236,6 +236,39 @@ test('a mention of mocks or an uncertain API report cannot authorize the adapter
   assert.equal(meet(unconfirmed).plan.title, 'Hold the adapter')
 })
 
+test('doubt, unpunctuated questions and third-party capability are insufficient handoff evidence', () => {
+  for (const [viewer, examples] of [
+    [
+      provider,
+      [
+        'I don’t think the response format is stable. The cursor is fixed.',
+        'I doubt the format and cursor are stable.',
+        'I am not convinced the cursor is fixed. The response format is stable.',
+        'The format is stable. Is the cursor fixed',
+        'The response format and cursor are stable only if the check passes.',
+      ],
+    ],
+    [
+      consumer,
+      [
+        'Alex can use mocks.',
+        'I doubt I can use mocks.',
+        'I am unsure whether the sample responses will work.',
+      ],
+    ],
+  ] as const) {
+    for (const text of examples) {
+      const s = newSpace(at, 'LIVE')
+      if (viewer.role === provider.role) share(s, consumer, 'I can use mocks.')
+      else share(s, provider, stable)
+      control(s, viewer, { type: 'message', text }, at)
+      assert.equal(meet(s).plan.title, 'Hold the adapter', text)
+      control(s, viewer, { type: 'save', text }, at)
+      assert.deepEqual(view(s, viewer, at).notes[0].preview, [], text)
+    }
+  }
+})
+
 test('the integrator can correct an earlier automatic confirmation and manual conflicts require clarification', () => {
   const s = newSpace(at, 'LIVE')
   share(s, provider, stable)
