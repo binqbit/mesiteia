@@ -1,20 +1,65 @@
-import api, { getAppContext, invokeRemote, route } from '@forge/api'
+import api, {
+  getAppContext,
+  invokeRemote,
+  route,
+  NeedsAuthenticationError,
+} from '@forge/api'
 import Resolver from '@forge/resolver'
-import { forgePath } from '../../../libs/common/jira'
+import { discoverWork } from './picker'
+import { forgePath, readJiraBinding } from '../../../libs/common/jira'
 import { readRemoteResponse, signCommand } from './bridge'
 
+function identity(context: Record<string, unknown>) {
+  const { accountId, cloudId, actorAccountId } = context
+  if (
+    typeof accountId !== 'string' ||
+    !accountId ||
+    typeof cloudId !== 'string' ||
+    !cloudId ||
+    actorAccountId !== undefined
+  )
+    throw new Error('Sign in with your own Jira account.')
+  return {
+    installationId: getAppContext().installationAri.toString(),
+    cloudId,
+    actor: accountId,
+  }
+}
+
 const resolver = new Resolver()
+resolver.define('jiraWork', async ({ context }) => {
+  try {
+    const viewer = identity(context)
+    const binding = process.env.MESITEIA_JIRA_BINDING
+    if (binding !== 'discover') {
+      const config = readJiraBinding(binding ?? '')
+      if (config.cloudId !== viewer.cloudId) throw Error('Incorrect site')
+      return { mode: 'fixed' }
+    }
+    return await discoverWork(
+      viewer,
+      process.env.FORGE_BRIDGE_SIGNING_KEY ?? '',
+      async (jql, count) => {
+        const response = await api
+          .asUser()
+          .requestJira(
+            route`/rest/api/3/search/jql?jql=${jql}&maxResults=${count}&fields=summary,status,assignee,issuelinks`,
+            { method: 'GET', signal: AbortSignal.timeout(4000) },
+          )
+        if (!response.ok) throw Error('Jira search unavailable')
+        return response.json()
+      },
+    )
+  } catch (error) {
+    if (error instanceof NeedsAuthenticationError) throw error
+    return { mode: 'unavailable' }
+  }
+})
 resolver.define('api', async ({ payload, context }) => {
   try {
-    if (!context.accountId || !context.cloudId || context.actorAccountId)
-      throw new Error('User required')
     const { json, signature } = await signCommand(
       payload,
-      {
-        installationId: getAppContext().installationAri.toString(),
-        cloudId: context.cloudId,
-        actor: context.accountId,
-      },
+      identity(context),
       process.env.MESITEIA_JIRA_BINDING ?? '',
       process.env.FORGE_BRIDGE_SIGNING_KEY ?? '',
       async (key, delegate) => {
