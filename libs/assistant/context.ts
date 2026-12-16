@@ -73,13 +73,15 @@ export async function personalContext(
   if (!selected && report?.status === 'ready') {
     result.briefingUntil = report.validUntil
     result.briefing = [
-      report.recap,
-      ...(report.meeting?.openQuestions ?? [])
-        .filter((x) => x.role === role)
-        .map((x) => x.question),
-      ...(report.plan.decision === 'declined'
-        ? []
-        : [report.plan.title, ...report.plan.steps]),
+      ...new Set([
+        report.recap,
+        ...(report.meeting?.openQuestions ?? [])
+          .filter((x) => x.role === role)
+          .map((x) => x.question),
+        ...(report.plan.decision === 'declined'
+          ? []
+          : [report.plan.title, ...report.plan.steps]),
+      ]),
     ]
   }
   return result
@@ -96,6 +98,9 @@ export function workingMemory(c: PersonalContext, state: State) {
   const compact = (p: PersonalContext['today'], limit: number) =>
     p.summary ? { from: p.start, text: recent(p.summary, limit) } : undefined
   return {
+    localDay: c.today.start,
+    timeZone: c.timeZone,
+    briefingUntil: c.briefingUntil,
     today: compact(c.today, 430),
     yesterday: compact(c.yesterday, 520),
     currentMonth: compact(c.month, 270),

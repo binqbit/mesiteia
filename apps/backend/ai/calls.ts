@@ -1,3 +1,7 @@
+import { personalContext } from '../../../libs/assistant/context'
+import { contact } from '../../../libs/assistant/colleagues'
+import { colleagueRequest } from '../../../libs/common/colleagues'
+import { view } from '../../../libs/assistant/workspace'
 import { CallControls } from './controls'
 import { CallSummaries } from './summary'
 import { callContext, recall, taskSnapshot, voiceTask } from './voice-context'
@@ -30,6 +34,7 @@ interface Active {
   allocation: Allocation
   viewer: Viewer
   day: number
+  teamContext?: boolean
   turns: VoiceTranscript[]
   receipts: object[]
   timer?: NodeJS.Timeout
@@ -86,7 +91,9 @@ export class Calls {
             current.allocation,
             current.viewer.role,
             id,
-            current.turns,
+            current.teamContext
+              ? current.turns.filter((t) => t.role === 'user')
+              : current.turns,
             current.receipts,
           )
         } finally {
@@ -116,6 +123,34 @@ export class Calls {
         const at = Date.now()
         const s = await lockSpace(q, space, viewer.mode, at)
         if (this.active.get(owner) !== context) throw Error('Call ended')
+        if (name === 'colleague') {
+          const request = colleagueRequest.parse(args)
+          if (!(await claim(q, space, 'tool/' + operation, at + 86400000)))
+            return { error: 'Check the previous delivery.' }
+          const { reply, exchange } = contact(s, viewer, request, at)
+          if (!exchange) return { error: reply }
+          context.teamContext = true
+          context.privateExcerpts.push(reply)
+          await persist(q, space, s)
+          return { delivered: true, reply, validUntil: exchange.validUntil }
+        }
+        if (name === 'calendar' && args.day) {
+          const c = await personalContext(
+            q,
+            space,
+            s,
+            view(s, viewer, at),
+            at,
+            args.day,
+          )
+          const periods = [c.today, c.week, c.month].map((p) => ({
+            from: p.start,
+            to: p.end,
+            summary: p.summary.slice(0, 1100),
+          }))
+          context.privateExcerpts.push(...periods.map((p) => p.summary))
+          return { periods }
+        }
         if (name === 'task')
           return voiceTask(
             q,
@@ -229,6 +264,7 @@ export class Calls {
           await lockSpace(q, allocation.space, v.mode, Date.now()),
         ),
       )
+      active.teamContext = initial.teamContext
       active.privateExcerpts = initial.privateExcerpts
       active.snapshot = JSON.stringify({ tasks: taskSnapshot(initial.tasks) })
       opening = true

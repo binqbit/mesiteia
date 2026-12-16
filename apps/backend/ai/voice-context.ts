@@ -1,3 +1,5 @@
+import { personalContext, workingMemory } from '../../../libs/assistant/context'
+import { view } from '../../../libs/assistant/workspace'
 import { Refusal } from '../../../libs/assistant/workspace'
 import type { Space, Viewer } from '../../../libs/assistant/standup'
 import {
@@ -44,7 +46,17 @@ export async function callContext(
   const tasks = await listTasks(q, space, v.role)
   const history = await recentContext(q, space, v.role)
   const notes = s.notes[v.role]
+  const now = Date.now()
+  const state = view(s, v, now)
+  const calendar = workingMemory(
+    await personalContext(q, space, s, state, now),
+    state,
+  )
   const data = {
+    calendar,
+    colleagues: Object.entries(v.names)
+      .filter(([role]) => role !== v.role)
+      .map(([, name]) => name.slice(0, 75)),
     ...boardContext(v),
     now: new Date().toISOString(),
     notes: { count: notes.length, latest: notes[0]?.updatedAt },
@@ -55,15 +67,21 @@ export async function callContext(
     if (data.tasks.length > 1) data.tasks.pop()
     else if (data.previousCalls.length) data.previousCalls.pop()
     else if (data.board.length) data.board.pop()
+    else if (data.calendar.messages?.length) data.calendar.messages.pop()
+    else if (data.colleagues.length > 1) data.colleagues.pop()
+    else if (data.calendar.preferences.length) data.calendar.preferences.pop()
+    else if (data.tasks.length) data.tasks.pop()
+    else if (data.calendar.morning) data.calendar.morning = undefined
     else throw new Refusal('The current context is too large.')
   }
   return {
     context: JSON.stringify(data),
     tasks,
-    privateExcerpts: data.previousCalls.flatMap((call) => [
-      call.topic,
-      call.context,
-    ]),
+    teamContext: !!(calendar.morning || calendar.messages?.length),
+    privateExcerpts: [
+      JSON.stringify(calendar),
+      ...data.previousCalls.flatMap((call) => [call.topic, call.context]),
+    ],
   }
 }
 

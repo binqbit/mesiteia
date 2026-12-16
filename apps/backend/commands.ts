@@ -192,10 +192,14 @@ export class Commands {
         return { kind: 'local', result: { state } }
       }
       if (a.type === 'deleteConversation') {
-        await q(
-          'DELETE FROM call_summaries WHERE space=$1 AND role=$2 AND id=$3',
+        const deleted = await q(
+          'DELETE FROM call_summaries WHERE space=$1 AND role=$2 AND id=$3 RETURNING id',
           [space, v.role, a.id],
         )
+        if (deleted.length && s.notes[v.role].some((n) => n.id === a.id)) {
+          control(s, v, { type: 'forget', id: a.id }, at)
+          await persist(q, space, s)
+        }
         return { kind: 'local', result: { state } }
       }
       if (a.type === 'cancelTask' || a.type === 'forgetTask') {

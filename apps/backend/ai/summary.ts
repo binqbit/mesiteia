@@ -1,3 +1,12 @@
+import {
+  disclosureInstructions,
+  updatesSchema,
+  releaseCandidates,
+  grantAutomatic,
+} from '../../../libs/assistant/disclosure'
+import { createNote, restricted } from '../../../libs/assistant/memory'
+import type { Space } from '../../../libs/assistant/standup'
+import { persist } from '../../../libs/database/store'
 import { z } from 'zod'
 import type { Database } from '../../../libs/database/store'
 import type { Role } from '../../../libs/common/contract'
@@ -27,9 +36,12 @@ rather than personality labels, sensitive guesses, performance scores or blame. 
 Speech recognition can be wrong. Flag ambiguity, incomplete turns and interruptions where relevant.
 The last explicit correction wins. Skip irrelevant filler. Never invent a missing word or an outcome.
 The continuity field is a compact reminder of the latest agreements, outstanding items and useful
-communication preferences for a future conversation. Do not carry forward a withdrawn fact.`
+communication preferences for a future conversation. Do not carry forward a withdrawn fact.
+Do not reproduce teammate replies, shared summaries or time-limited recommendations. Preserve the owner's own decisions.
+${disclosureInstructions}`
 
 const recap = z.strictObject({
+  updates: z.array(z.string()).optional(),
   title: z.string().trim().min(1).max(140),
   summary: z.string().trim().min(1).max(8000),
   continuity: z.string().trim().min(1).max(600),
@@ -55,9 +67,10 @@ function summaryRequest(turns: VoiceTranscript[], receipts: object[]) {
         schema: {
           type: 'object',
           additionalProperties: false,
-          required: ['title', 'summary', 'continuity'],
+          required: ['title', 'summary', 'continuity', 'updates'],
           properties: {
             title: { type: 'string' },
+            updates: updatesSchema,
             summary: { type: 'string' },
             continuity: { type: 'string' },
           },
@@ -108,13 +121,25 @@ export class CallSummaries {
       return true
     })
     if (!started) return
-    const work = this.finish(charge, id, body)
+    const spoken = turns
+      .filter((t) => t.role === 'user' && !t.interrupted)
+      .map((t) => t.text)
+    const allowed = spoken.some(restricted)
+      ? []
+      : spoken.flatMap((text) => releaseCandidates(role, text))
+    const work = this.finish(charge, id, body, role, allowed)
       .catch(() => console.error('The call summary could not be saved.'))
       .finally(() => this.pending.delete(work))
     this.pending.add(work)
   }
 
-  private async finish(charge: Allocation, id: string, body: string) {
+  private async finish(
+    charge: Allocation,
+    id: string,
+    body: string,
+    role: Role,
+    allowed: string[],
+  ) {
     const result = await requestWorkerResponse(
       this.config.key,
       body,
@@ -123,6 +148,10 @@ export class CallSummaries {
       error instanceof WorkerRefusal ? ('rejected' as const) : undefined,
     )
     await this.db.tx(async (q) => {
+      const [row] = await q<{ data: Space }>(
+        'SELECT data FROM spaces WHERE id=$1 FOR UPDATE',
+        [charge.space],
+      )
       if (result && result !== 'rejected') {
         await meter(q, charge, result.id, result.cost)
         await settle(q, charge)
@@ -135,11 +164,30 @@ export class CallSummaries {
           if (parsed.success) {
             const { title, summary, continuity } = parsed.data
             // A delete or demo reset during the request always wins.
-            await q(
+            const [saved] = await q<{ created: string }>(
               `UPDATE call_summaries SET title=$2,summary=$3,continuity=$4,status='ready'
-             WHERE id=$1 AND status='summarizing'`,
+             WHERE id=$1 AND status='summarizing' RETURNING created`,
               [id, title, summary, continuity],
             )
+            const updates = [...new Set(parsed.data.updates ?? [])].filter(
+              (x) => allowed.includes(x),
+            )
+            const notes = row.data.notes[role]
+            if (
+              saved &&
+              updates.length &&
+              notes.length < 500 &&
+              !notes.some(
+                (n) => Date.parse(n.updatedAt) > Number(saved.created),
+              )
+            ) {
+              const at = Number(saved.created)
+              const note = createNote(updates.join(' '), role, at, 'voice')
+              note.id = id
+              notes.unshift(note)
+              grantAutomatic(row.data, role, note, at, updates)
+              await persist(q, charge.space, row.data)
+            }
             return
           }
         }
