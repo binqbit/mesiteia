@@ -135,6 +135,34 @@ function coordinate(
   return actions
 }
 
+const workStatus: string[] = [
+  facts.ready,
+  facts.working,
+  facts.blocked,
+  facts.help,
+  facts.done,
+]
+
+// A contradiction is a question for the owner. Keep unrelated evidence
+// available instead of repeating both sides as confirmed in the summary.
+function reconcile(approved: string[]) {
+  const pending = new Set<string>()
+  const visible = new Set(approved)
+  for (const group of [
+    [facts.stable, facts.changing],
+    [facts.fixed, facts.moving],
+    workStatus,
+  ]) {
+    const claims = group.filter((fact) => visible.has(fact))
+    if (claims.length < 2) continue
+    const { followUp } = answerQuestion('status', new Set(claims))
+    if (!followUp) continue
+    pending.add(followUp)
+    for (const claim of claims) visible.delete(claim)
+  }
+  return { pending, visible }
+}
+
 // Keep one clarification per topic and recipient. A later participant
 // can rely on a previous answer, including a decision to leave it open.
 function introduce(
@@ -145,17 +173,11 @@ function introduce(
 ) {
   const { role, facts: approved } = speaker
   const contributions = new Set(approved)
-  const available = approved.filter((f) => f.startsWith('Unavailable'))
-  const update = approved.filter((f) => !available.includes(f))
-  const headline = update.filter((item) =>
-    [
-      facts.risk,
-      facts.blocked,
-      facts.working,
-      facts.help,
-      facts.done,
-      facts.ready,
-    ].some((kind) => kind === item),
+  const { pending, visible } = reconcile(approved)
+  const available = [...visible].filter((f) => f.startsWith('Unavailable'))
+  const update = [...visible].filter((f) => !available.includes(f))
+  const headline = update.filter(
+    (item) => item === facts.risk || workStatus.includes(item),
   )
   const first = headline.join(' ') || update[0]
   const opening =
@@ -173,7 +195,10 @@ function introduce(
   for (const { from, to, topic, clarify } of ranked) {
     if (to !== role || asked.has(topic)) continue
     asked.add(topic)
-    const { answer, followUp } = answerQuestion(topic, contributions)
+    const reply = answerQuestion(topic, contributions)
+    const { answer, followUp } = reply.followUp
+      ? reply
+      : answerQuestion(topic, visible)
     // A planned prompt drops away when the update already answered it.
     if (!clarify && !followUp && (answer === first || topic === 'status'))
       continue
@@ -181,15 +206,10 @@ function introduce(
       { role: from, phase: 'clarify', text: questions[topic] },
       { role, phase: 'clarify', text: answer },
     )
-    if (
-      followUp &&
-      !meeting.openQuestions.some(
-        (q) => q.role === role && q.question === followUp,
-      )
-    )
-      meeting.openQuestions.push({ role, question: followUp })
+    if (followUp) pending.add(followUp)
   }
-  meeting.updates.push({ role, facts: approved })
+  for (const question of pending) meeting.openQuestions.push({ role, question })
+  meeting.updates.push({ role, facts: [...visible] })
 }
 
 export function discuss(
@@ -221,7 +241,7 @@ export function discuss(
     if (speaker) introduce(speaker, ranked, discussion, meeting)
   }
 
-  const outcome = resolve(meeting.updates, check)
+  const outcome = resolve(agenda, check)
   const recap = recapFor(outcome, check)
   meeting.coordination = coordinate(outcome, check, meeting)
   const focus = directions?.focus

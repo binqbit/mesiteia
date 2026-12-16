@@ -9,7 +9,7 @@ import type { Preparation } from '../common/meeting'
 import { nextMorning, projectZone } from './calendar'
 import type { ExchangeRecord } from './colleagues'
 
-export type Pair<T> = Record<Role, T>
+type ByMember<T> = Record<Role, T>
 export type Viewer = Pick<
   State,
   'mode' | 'names' | 'issues' | 'role' | 'project'
@@ -21,15 +21,17 @@ export interface Meeting {
   revision: number
   roster?: Role[]
   deadline: number
-  decisions: Partial<Pair<{ planId: string; value: 'accepted' | 'declined' }>>
+  decisions: Partial<
+    ByMember<{ planId: string; value: 'accepted' | 'declined' }>
+  >
   record?: Pick<
     Extract<Standup, { status: 'ready' }>,
     'recap' | 'discussion' | 'meeting'
   > & { outcome: Outcome }
 }
 export interface Space {
-  notes: Pair<Note[]>
-  scheduled: Pair<boolean>
+  notes: ByMember<Note[]>
+  scheduled: ByMember<boolean>
   activity?: Activity
   timeZone?: string
   nextRun?: number
@@ -38,7 +40,6 @@ export interface Space {
   meetings: Meeting[]
   check: State['check']
 }
-export const other = (role: Role): Role => (role === 'maya' ? 'sam' : 'maya')
 export function sampleViewer(
   role: Role,
   mode: 'DEMO' | 'TEST' = 'DEMO',
@@ -266,17 +267,27 @@ export function readMeeting(
     }
   } else {
     const own = new Set(meeting?.updates.find((u) => u.role === v.role)?.facts)
-    title =
-      own.has(facts.blocked) || own.has(facts.help)
-        ? 'Clarify what would unblock your work'
-        : own.has(facts.ready)
-          ? 'Arrange a review'
-          : own.has(facts.done)
-            ? 'Confirm your handoff'
-            : safe
-              ? 'Review the shared handoff'
-              : 'Check the project dependency'
-    steps.push(recap)
+    if (own.has(facts.blocked) || own.has(facts.help)) {
+      title = 'Clarify what would unblock your work'
+      steps.push(
+        'Describe the dependency and the smallest change that would let you continue.',
+      )
+    } else if (own.has(facts.ready)) {
+      title = 'Arrange a review'
+      steps.push('Prepare the change and the checks a reviewer should see.')
+    } else if (own.has(facts.done)) {
+      title = 'Confirm your handoff'
+      steps.push('Pass along the result and check for remaining dependencies.')
+    } else {
+      title = safe
+        ? 'Review the shared handoff'
+        : 'Check the project dependency'
+    }
+    steps.push(
+      safe
+        ? 'Check whether sample responses are enough for your next task.'
+        : 'Check which parts of your work can proceed independently of the adapter.',
+    )
   }
   for (const item of meeting?.openQuestions ?? [])
     if (item.role === v.role) steps.push(item.question)

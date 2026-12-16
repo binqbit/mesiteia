@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { demoWorkspaces } from '../common/workspaces'
+import { questions } from '../common/colleagues'
 import { createNote, facts } from './memory'
 import { roster } from './scheduling'
 import {
@@ -58,6 +59,7 @@ test('every participant has an opening, a shared conclusion and an individual fo
   assert.equal(introductions.length, 3)
   assert.deepEqual(introductions.sort(), Object.keys(jo.names).sort())
   assert.match(report.plan.title, /unblock/)
+  assert.match(report.plan.steps[0], /smallest change/)
   assert.ok(
     report.meeting?.openQuestions.some(
       (q) => q.role === jo.role && q.question.includes('help'),
@@ -84,6 +86,37 @@ test('every participant has an opening, a shared conclusion and an individual fo
   )
   control(s, jo, { type: 'withdraw', id: note.id }, at)
   assert.equal(readMeeting(s.meetings[0], s, maya, at).meeting, undefined)
+})
+
+test('contradictory updates become one owner question and preserve independent availability', () => {
+  const s = newSpace(at, 'TEST')
+  roster(s, jo.names)
+  for (const text of [
+    'My task is complete.',
+    'My task is blocked. I am away Friday.',
+  ]) {
+    const note = createNote(text, jo.role, at)
+    note.sharedUntil = new Date(at + 3600000).toISOString()
+    s.notes[jo.role].push(note)
+  }
+  assert.ok(finish(s, begin(s, at), at))
+  const report = readMeeting(s.meetings[0], s, jo, at)
+  assert.equal(report.status, 'ready')
+  assert.deepEqual(
+    report.meeting?.updates.find((u) => u.role === jo.role)?.facts,
+    ['Unavailable on Friday.'],
+  )
+  assert.deepEqual(
+    report.meeting?.openQuestions.filter((q) => q.role === jo.role),
+    [{ role: jo.role, question: questions.status }],
+  )
+  assert.equal(
+    report.plan.steps.filter((step) => step === questions.status).length,
+    1,
+  )
+  assert.match(JSON.stringify(report.discussion), /updates conflict/)
+  for (const claim of [facts.done, facts.blocked])
+    assert.ok(!JSON.stringify(report).includes(claim))
 })
 
 test('facilitation can change the conversation while the evidence decides the outcome', () => {
