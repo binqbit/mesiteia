@@ -83,8 +83,8 @@ export function Landing({
             <span>Skip the standup.</span>
           </h1>
           <p>
-            Think out loud with your personal assistant. It keeps your notes private, shares the
-            updates you choose and brings back a plan for the day.
+            Stuck on something? Talk it through with your agent. It helps your team find a way
+            forward and shares only what you approve.
           </p>
           <div className="entry">
             <label>

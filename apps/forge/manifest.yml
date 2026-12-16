@@ -11,6 +11,7 @@ modules:
     - key: mesiteia
       resource: web
       title: Mesiteia
+      icon: resource:web;mark.svg
       layout: blank
       resolver:
         function: bridge
