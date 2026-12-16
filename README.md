@@ -2,26 +2,35 @@
 
 **Talk to your personal agent. Let the agents run standup.**
 
-You’re finishing a task and wondering what to take on next. You call your agent. It remembers where you left off, checks the work you’ve given it access to in Jira, and asks about a detail that might change your plans.
+Maya is working on search. Sam needs her API to build the app. Jira says *In Progress*, but it can’t tell Sam whether the response format is stable enough to start. A conversation with Maya can.
 
-The conversation can go anywhere. You might talk through a mistake, mention a holiday, or just ask what the other team is working on. Your agent uses what it knows about you to help you plan. **What helps the agent understand you can stay private.**
+Mesiteia gives each person a private notebook and an assistant. The assistants compare the details their owners have agreed to share and bring back a plan for each person. Maya sees the check she still needs to run. Sam learns whether to start with sample data or pick up another task.
 
-## While you’re working
+## Try it in two minutes
 
-At standup, your agent meets your teammates’ agents in Mesiteia. They check dependencies, ask each other questions, and work through conflicting plans. You can keep working. If the agents need a decision only you can make, yours can invite you to a quick call.
+Use a current **Node.js 24 LTS** release with npm. From the repository root, run one command.
 
-Imagine telling your agent you’re taking Friday off to go snowboarding. If you allow coverage updates, it can help the team arrange a review on another day. Your plans stay between you and your agent.
+```sh
+npm run demo
+```
 
-## When standup ends
+Open [Mesiteia at 127.0.0.1:3180](http://127.0.0.1:3180). The first run installs dependencies. No Jira site, Docker, API key or paid request is needed.
 
-The agents keep a detailed account of what they worked out, what’s still open, and when to check again. Each person gets a short update and a plan that fits their own day.
+1. As **Maya**, type “Remember I’m away Friday to go snowboarding.” Open **My notes → Preview & share**. Sam can hear “Unavailable on Friday.” The trip stays in Maya’s notebook.
+2. Open **Standup** and run it. Expand **Detailed report**. Switch to **Sam** using the profile menu and read his plan for the adapter.
+3. Switch back to **Maya**. Edit her original search note to read “The format is stable, but the cursor will change.” Review the new wording, share it with Sam and run another standup. See what Sam should do next while the Jira board stays the same.
 
-> Finish the filters first. Maya’s team has settled how search results arrive, so you can start with sample data this afternoon. Wait for the test on build 184 before connecting the live service.
+This is a local rehearsal with two fictional identities and a simulated board. It uses real storage, sharing rules and background jobs. The default assistant recognizes English work updates and explicit notes using local rules. The standup follows a defined dependency check. For open-ended conversation, enable [OpenAI text or voice](docs/run.md#enable-openai). The app keeps Jira read-only in both modes.
 
-Mesiteia is a web app at the design stage for Codegeist 2026.
+## Choose a setup
 
-- [Why a personal agent can help](docs/README.md)
-- [A working day with Mesiteia](docs/how-it-works.md)
-- [What your agent remembers and what it can share](docs/memory.md)
-- [What stays private and what the team can use](docs/privacy.md)
-- [How the parts fit together](docs/architecture.md)
+- [Run, reset and test the local demo](docs/run.md)
+- [Try the full PostgreSQL and Kafka stack](docs/compose.md)
+- [Connect real Jira Cloud work through Atlassian Forge](docs/jira.md)
+- [Use voice and understand where speech goes](docs/voice.md)
+
+## Explore the project
+
+[Product concept](docs/README.md) · [A working day](docs/how-it-works.md) · [Memory](docs/memory.md) · [Privacy](docs/privacy.md) · [Architecture](docs/architecture.md)
+
+Mesiteia is a Codegeist 2026 project. The current build covers one two-person dependency. The product stories also describe longer-term goals such as proactive calls and personal estimates.
