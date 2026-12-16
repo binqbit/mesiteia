@@ -484,7 +484,7 @@ input::placeholder, textarea::placeholder { opacity: 1; color: var(--muted) }
 
 @media (max-width: 370px) {
   .toolbar { padding-inline: 8px }
-  .toolbar .right { gap: 0 }
+  .toolbar .right { gap: 4px }
   .toolbar .plain { width: 34px; padding: 0 }
   .toolbar .demo-label { padding-inline: 6px }
 }
