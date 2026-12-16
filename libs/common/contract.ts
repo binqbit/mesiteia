@@ -1,3 +1,4 @@
+import type { LanguageState } from './language'
 import type { PersonalContext } from './context'
 import type { ColleagueRequest, Exchange } from './colleagues'
 import type { MeetingSummary, MeetingTurn, Preparation } from './meeting'
@@ -74,6 +75,7 @@ export type Action =
   | {
       type: 'message'
       useOpenAI?: boolean
+      language?: LanguageState
       previous?: { question: string; answer: string; context: string }
       text: string
       excerpt?: string
@@ -95,7 +97,7 @@ export type Action =
   | { type: 'switch'; role: Role }
   | { type: 'reset' }
   | { type: 'check'; check: State['check'] }
-  | { type: 'call'; sdp: string }
+  | { type: 'call'; sdp: string; language?: string }
   | { type: 'end'; id: string }
   | { type: 'cancelTask'; id: string; version: number }
   | { type: 'forgetTask'; id: string; version: number }
@@ -110,6 +112,8 @@ export interface Result {
   state: State
   context?: PersonalContext
   reply?: string
+  language?: LanguageState
+  spokenLanguage?: string
   exchangeId?: string
   continuation?: string
   noteId?: string
