@@ -1,0 +1,63 @@
+.call-session {
+  margin-top: auto;
+  width: min(100%, 460px);
+  flex: none;
+  padding: 14px 0 8px;
+  gap: 16px;
+}
+.call-meta, .time-left, .mic-status, .call-controls { display: flex; align-items: center; justify-content: center }
+.call-meta { font-size: 13px; color: var(--muted); font-weight: 600; gap: 13px }
+.time-left { font-variant-numeric: tabular-nums; gap: 6px; border-left: 1px solid var(--field-line); padding-left: 13px }
+.time-left.soon { color: var(--warning); font-weight: 750 }
+.time-left svg { width: 15px; height: 15px }
+.call-session .orb { width: clamp(110px, 21dvh, 210px) }
+.call-feedback h2 { font-size: clamp(29px, 4vw, 42px); color: var(--ink) }
+.call-feedback p { color: var(--secondary); margin-top: 7px; font-size: 14px; line-height: 1.45; min-height: 2.9em; text-wrap: balance }
+.mic-status { border-radius: 99px; background: var(--soft); color: var(--secondary); font-weight: 750; font-size: 13px; gap: 7px; padding: 8px 15px }
+.mic-status svg { width: 16px; height: 16px; stroke-width: 2.2 }
+.mic-status[data-live="true"] { color: var(--positive); background: var(--positive-tint) }
+.mic-status[data-muted="true"] { color: var(--notice-ink); background: var(--notice) }
+.mic-status meter {
+  appearance: none;
+  width: 74px;
+  height: 6px;
+  border: none;
+  border-radius: 4px;
+  margin-left: 4px;
+  overflow: hidden;
+  background: color-mix(in srgb, currentColor 16%, transparent);
+  color: inherit;
+}
+.mic-status meter::-webkit-meter-bar { border: none; background: none; height: 6px }
+.mic-status meter::-webkit-meter-optimum-value { background: currentColor; border-radius: 4px }
+.mic-status meter::-moz-meter-bar { background: currentColor; border-radius: 4px }
+.call-controls { width: 100%; gap: 12px }
+.call-controls button { width: 146px; min-height: 50px; padding-inline: 10px; border-radius: 30px; font-size: 15px; gap: 8px }
+.call-controls .secondary { border-color: var(--field-line) }
+.call-controls .resume-mic { color: var(--surface); background: var(--positive) }
+.call-controls .resume-mic:hover:enabled { background: color-mix(in srgb, var(--positive) 85%, var(--ink)) }
+.call-session + .conversation:empty { display: none }
+.call-session + .conversation:not(:empty) { flex: 1 1 118px; min-height: 68px; margin-top: 4px }
+@media (max-width: 460px) {
+  .call-controls { gap: 8px }
+  .call-controls button { width: min(140px, calc(50% - 4px)); padding-inline: 9px; font-size: 14px; gap: 6px; min-height: 46px }
+  .call-feedback p { font-size: 13px }
+  .call-feedback h2 { font-size: 30px }
+  .voice-status { gap: 6px; padding: 10px 12px; font-size: 13px }
+}
+@media (max-height: 780px) {
+  .call-session { padding-top: 8px; gap: 10px }
+  .call-session .orb { width: clamp(75px, 16dvh, 135px) }
+  .call-feedback h2 { font-size: 30px }
+}
+@media (max-height: 670px) {
+  .call-session { gap: 8px }
+  .call-session .orb { width: 76px }
+  .call-feedback p { margin-top: 3px; font-size: 13px }
+}
+@media (max-height: 520px) {
+  .call-session .orb { display: none }
+  .call-session { padding-top: 4px }
+  .call-feedback h2 { font-size: 25px }
+  .call-controls button { min-height: 44px }
+}

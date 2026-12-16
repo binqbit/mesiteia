@@ -133,7 +133,7 @@ export class DeviceSpeech implements VoiceSession {
           .join(' ')
           .trim()
         if (!text) return
-        this.stop()
+        this.stopListening()
         void this.reply(text)
       }
       input.start()
@@ -149,7 +149,7 @@ export class DeviceSpeech implements VoiceSession {
     this.events.activity('thinking')
     try {
       const answer = await this.onTurn(text)
-      if (!this.events.active() || this.events.muted()) return
+      if (!this.events.active()) return
       if (!answer) {
         this.events.fail(
           'No reply was received. Check Chat before repeating anything.',
@@ -163,6 +163,7 @@ export class DeviceSpeech implements VoiceSession {
       )
     } finally {
       this.waiting = false
+      if (!this.speaking) this.events.activity('listening')
       this.schedule()
     }
   }
@@ -184,6 +185,7 @@ export class DeviceSpeech implements VoiceSession {
     const finished = (event: SpeechSynthesisEvent) => {
       if (!this.events.active() || output !== this.speaking) return
       this.speaking = undefined
+      this.events.activity('listening')
       if (event.type === 'error')
         this.events.notice('Playback stopped. Your reply is in Chat.')
       this.schedule()
@@ -196,16 +198,20 @@ export class DeviceSpeech implements VoiceSession {
   }
 
   mute(muted: boolean) {
-    if (muted) this.stop()
-    else if (this.waiting) this.events.activity('thinking')
+    // Muting disables capture only. A reply already in flight may still play.
+    if (muted) this.stopListening()
     else this.schedule()
   }
 
-  stop() {
+  private stopListening() {
     window.clearTimeout(this.restart)
     const previous = this.recognizer
     this.recognizer = undefined
     previous?.abort()
+  }
+
+  stop() {
+    this.stopListening()
     if (this.speaking) {
       this.speaking = undefined
       window.speechSynthesis.cancel()

@@ -53,6 +53,7 @@ export function Workspace({
 }) {
   const [popup, setPopup] = useState<Popup>()
   const [mobileNav, setMobileNav] = useState(false)
+  const [inCall, setInCall] = useState(false)
   const [chatKey, setChatKey] = useState(0)
   const demo = state.mode !== 'LIVE'
   const name = state.names[state.role]
@@ -166,7 +167,7 @@ export function Workspace({
               </button>
             )}
             <ThemeToggle />
-            {visible && (
+            {visible && !inCall && (
               <button
                 className="plain"
                 onClick={() => setChatKey((key) => key + 1)}
@@ -196,6 +197,7 @@ export function Workspace({
         {state.allowance && <small className="allowance">{state.allowance}</small>}
         <Assistant
           workspace={access.workspace}
+          onCallChange={setInCall}
           {...screen}
           key={JSON.stringify([chatKey, state.issues.map((issue) => issue.key).sort()])}
           refresh={refresh}

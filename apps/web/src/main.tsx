@@ -10,6 +10,7 @@ import '@fontsource-variable/manrope'
 import '@fontsource-variable/newsreader/standard.css'
 import './style.css'
 import './entry.css'
+import './call.css'
 
 function Blocker({ problem, refresh }: { problem: string; refresh: () => Promise<void> }) {
   const ref = useRef<HTMLDialogElement>(null)

@@ -125,9 +125,9 @@ test('local speech starts in one click and ignores late results after mute or en
   expect(await page.evaluate(() => window.voiceFixture.playback)).toEqual([
     'Your next step is to check the build.',
   ])
-  await page.getByRole('button', { name: 'Mute', exact: true }).click()
+  await page.getByRole('button', { name: 'Mute mic', exact: true }).click()
   await page.evaluate(() => window.voiceFixture.speak?.())
-  await page.getByRole('button', { name: 'Unmute' }).click()
+  await page.getByRole('button', { name: 'Unmute mic' }).click()
   await expect
     .poll(() => page.evaluate(() => window.voiceFixture.starts))
     .toBe(3)
@@ -152,9 +152,9 @@ test('a missing device pack never starts recognition and chat remains usable', a
   await page.getByRole('button', { name: 'Voice setup' }).click()
   await expect(page.getByRole('dialog')).toContainText('OPENAI_API_KEY')
   await expect(page.getByRole('dialog')).toContainText('English (US)')
-  await expect(
-    page.getByRole('button', { name: 'Start a call' }),
-  ).toBeDisabled()
+  await expect(page.getByRole('button', { name: 'Start a call' })).toHaveCount(
+    0,
+  )
   await page.getByRole('button', { name: 'Use chat' }).click()
   await page
     .getByRole('textbox', { name: 'Message your assistant' })
@@ -214,6 +214,7 @@ async function mockPeer(page: Page, mediaFailure = '') {
 test('Realtime keeps the microphone gated until connection and stops it on end', async ({
   page,
 }) => {
+  await page.setViewportSize({ width: 670, height: 320 })
   await mockPeer(page)
   const { actions, state } = await workspace(page, true)
   await expect(page.getByRole('button', { name: 'Start a call' })).toBeVisible()
@@ -228,18 +229,33 @@ test('Realtime keeps the microphone gated until connection and stops it on end',
   const enabled = () =>
     page.evaluate(() => window.voiceFixture.microphone?.enabled)
   expect(await enabled()).toBe(false)
+  const mute = page.getByRole('button', { name: 'Mute mic', exact: true })
+  await expect(mute).toBeDisabled()
+  await expect(mute).toHaveAccessibleDescription('Mic off')
   await page.evaluate(() => window.voiceFixture.ready?.())
   await expect(page.getByText(/Say hello or ask a question/)).toBeVisible()
+  await expect(mute).toHaveAccessibleDescription('Mic on')
+  await expect(page.getByRole('timer')).toContainText('left')
+  await expect(page.getByRole('timer')).toBeInViewport({ ratio: 1 })
+  await expect(page.getByRole('button', { name: 'New chat' })).toHaveCount(0)
   // A reservation can consume the remaining allowance for a second call.
   state.realtime = false
   state.openai = false
   await page.evaluate(() => window.dispatchEvent(new Event('online')))
   await expect(page.getByText(/Rule-based chat/)).toBeVisible()
   expect(await enabled()).toBe(true)
-  await page.getByRole('button', { name: 'Mute', exact: true }).click()
+  const end = page.getByRole('button', { name: 'End call' })
+  await expect(end).toBeInViewport({ ratio: 1 })
+  const position = await end.boundingBox()
+  await page.getByRole('button', { name: 'Mute mic', exact: true }).click()
   expect(await enabled()).toBe(false)
   await expect(page.getByText(/Say hello or ask a question/)).toHaveCount(0)
-  await page.getByRole('button', { name: 'Unmute' }).click()
+  await expect(
+    page.getByRole('button', { name: 'Unmute mic' }),
+  ).toHaveAccessibleDescription('Mic muted')
+  await expect(page.getByText('You’re muted', { exact: true })).toBeVisible()
+  expect(await end.boundingBox()).toEqual(position)
+  await page.getByRole('button', { name: 'Unmute mic' }).click()
   expect(await enabled()).toBe(true)
   await page.getByRole('button', { name: 'End call' }).click()
   expect(
@@ -367,4 +383,61 @@ test('the host can block microphone access before a device or paid call starts',
     await page.evaluate(() => window.voiceFixture.microphone),
   ).toBeUndefined()
   expect(actions).toEqual([])
+})
+
+test('silence, mute and low time have separate guidance without moving End call', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 580 })
+  await page.clock.install()
+  await mockPeer(page)
+  await workspace(page, true)
+  const click = (name: string) =>
+    page.getByRole('button', { name, exact: true }).click()
+  await click('Start a call')
+  await page.waitForFunction(() => !!window.voiceFixture.ready)
+  await page.evaluate(() => window.voiceFixture.ready?.())
+  const end = page.getByRole('button', { name: 'End call' })
+  await page.clock.fastForward(6200)
+  await expect(page.getByText(/No microphone signal/)).toBeVisible()
+  await expect(end).toBeInViewport({ ratio: 1 })
+  const position = await end.boundingBox()
+  await click('Mute mic')
+  await expect(page.getByText(/No microphone signal/)).toHaveCount(0)
+  await expect(page.getByText('Mic muted', { exact: true })).toBeVisible()
+  expect(await end.boundingBox()).toEqual(position)
+  await page.clock.fastForward(45000)
+  await expect(page.getByText(/call limit is close/)).toBeVisible()
+  await click('Unmute mic')
+  await expect(page.getByText(/call limit is close/)).toBeVisible()
+  await click('End call')
+  await expect(page.getByRole('timer')).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'Start a call' })).toBeVisible()
+})
+
+test('microphone mute does not discard an on-device reply already on its way', async ({
+  page,
+}) => {
+  await localSpeech(page)
+  await workspace(page)
+  let release!: () => void
+  const waiting = new Promise<void>((resolve) => {
+    release = resolve
+  })
+  await page.route('**/api/action', async (route) => {
+    await waiting
+    await route.fallback()
+  })
+  await page.getByRole('button', { name: 'Start a call' }).click()
+  await expect(page.getByText('Listening', { exact: true })).toBeVisible()
+  await page.evaluate(() => window.voiceFixture.speak?.())
+  await expect(page.getByText('Mic paused', { exact: true })).toBeVisible()
+  await page.getByRole('button', { name: 'Mute mic' }).click()
+  release()
+  await expect
+    .poll(() => page.evaluate(() => window.voiceFixture.playback))
+    .toEqual(['Your next step is to check the build.'])
+  await expect(page.getByText('Mic muted', { exact: true })).toBeVisible()
+  expect(await page.evaluate(() => window.voiceFixture.starts)).toBe(1)
+  await page.getByRole('button', { name: 'End call' }).click()
 })

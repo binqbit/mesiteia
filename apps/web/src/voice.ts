@@ -8,7 +8,7 @@ import type {
 import { availableEngine, DeviceSpeech } from './voice/device'
 import { RealtimeAudio } from './voice/realtime'
 
-type Status = 'idle' | 'starting' | Activity | 'muted' | 'error'
+type Status = 'idle' | 'starting' | Activity | 'error'
 type VoiceOptions = Partial<LiveActions> & {
   owner: string
   chatUsesOpenAI?: boolean
@@ -36,6 +36,10 @@ function useDeviceAvailability(enabled: boolean) {
 
 export function useVoice(options: VoiceOptions) {
   const [state, setState] = useState<Status>('idle')
+  const [muted, setMuted] = useState(false)
+  const [micUnavailable, setMicUnavailable] = useState(false)
+  const [deadline, setDeadline] = useState<number>()
+  const meter = useRef<HTMLMeterElement>(null)
   const [message, setMessage] = useState('')
   const localAvailable = useDeviceAvailability(
     !options.open && (state === 'idle' || state === 'error'),
@@ -53,6 +57,9 @@ export function useVoice(options: VoiceOptions) {
     const call = current.current
     current.current = undefined
     call?.session.stop()
+    setMuted(false)
+    setMicUnavailable(false)
+    setDeadline(undefined)
     setState('idle')
     setMessage('')
   }
@@ -97,7 +104,18 @@ export function useVoice(options: VoiceOptions) {
           !!latest.current.chatUsesOpenAI === !!options.chatUsesOpenAI),
       muted: () => current.current?.muted ?? true,
       activity: (value) => {
-        if (events.active() && !events.muted()) setState(value)
+        if (events.active()) setState(value)
+      },
+      inputLevel: (level) => {
+        // Audio ticks should not re-render the entire conversation.
+        if (events.active() && meter.current)
+          meter.current.value = events.muted() ? 0 : Math.round(level * 100)
+      },
+      deadline: (at) => {
+        if (events.active()) setDeadline(at)
+      },
+      micUnavailable: (unavailable: boolean) => {
+        if (events.active()) setMicUnavailable(unavailable)
       },
       notice: (value) => {
         if (events.active()) setMessage(value)
@@ -127,7 +145,8 @@ export function useVoice(options: VoiceOptions) {
     const call = current.current
     if (!call || state === 'starting') return
     call.muted = !call.muted
-    setState(call.muted ? 'muted' : 'listening')
+    setMuted(call.muted)
+    if (meter.current) meter.current.value = 0
     call.session.mute(call.muted)
   }
 
@@ -136,7 +155,11 @@ export function useVoice(options: VoiceOptions) {
     message,
     localAvailable,
     active: state !== 'idle' && state !== 'error',
-    muted: state === 'muted',
+    muted,
+    micUnavailable,
+    deadline,
+    meter,
+    realtime: current.current?.destination === 'realtime',
     start,
     stop,
     toggleMute,

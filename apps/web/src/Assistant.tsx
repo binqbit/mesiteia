@@ -7,11 +7,8 @@ import {
   FileText,
   LoaderCircle,
   LockKeyhole,
-  Mic,
-  MicOff,
   Paperclip,
   Phone,
-  PhoneOff,
   Route,
   ShieldCheck,
   UsersRound,
@@ -21,6 +18,7 @@ import { request } from './api'
 import type { DemoWorkspace } from '../../../libs/common/workspaces'
 import type { Action } from '../../../libs/common/contract'
 import { Dialog, firstName, type ScreenProps } from './ui'
+import { CallPanel } from './CallPanel'
 import { Orb } from './Orb'
 import { useVoice } from './voice'
 
@@ -36,6 +34,7 @@ type Turn = {
 type AssistantProps = ScreenProps & {
   workspace: DemoWorkspace | null
   visible: boolean
+  onCallChange: (active: boolean) => void
   privacy: () => void
   refresh: () => Promise<void>
 }
@@ -89,6 +88,7 @@ function AttachmentDialog({
 export function Assistant({
   workspace,
   visible,
+  onCallChange,
   privacy,
   state,
   run,
@@ -102,7 +102,9 @@ export function Assistant({
   const [file, setFile] = useState<Attachment>()
   const [preview, setPreview] = useState<Attachment>()
   const [fileError, setFileError] = useState('')
+  const [closing, setClosing] = useState(false)
   const [setup, setSetup] = useState(false)
+  const assistant = useRef<HTMLElement>(null)
   const feed = useRef<HTMLDivElement>(null)
   const input = useRef<HTMLTextAreaElement>(null)
   const picker = useRef<HTMLInputElement>(null)
@@ -165,7 +167,14 @@ export function Assistant({
       : undefined,
     end: state.realtime
       ? async (id) => {
-          await request({ workspace, role: state.role }, { type: 'end', id })
+          setClosing(true)
+          try {
+            await request({ workspace, role: state.role }, { type: 'end', id })
+          } finally {
+            // A hold can keep voice disabled until the server settles this call.
+            await refresh()
+            setClosing(false)
+          }
         }
       : undefined,
   })
@@ -199,31 +208,25 @@ export function Assistant({
   }
   const available = state.realtime || voice.localAvailable
   const start = () => (available ? void voice.start() : setSetup(true))
-  const hadCall = useRef(false)
   useEffect(() => {
-    if (hadCall.current && !voice.active) void refresh()
-    hadCall.current = voice.active
-  }, [voice.active, refresh])
-  const callStatus = {
-    idle: 'Call',
-    starting: 'Connecting…',
-    listening: 'Listening',
-    speaking: 'Speaking',
-    muted: 'Microphone muted',
-    thinking: 'Thinking…',
-    error: 'Call ended',
-  }[voice.state]
+    // On short screens the call may start from a scrolled-down composer.
+    if (voice.active && assistant.current) assistant.current.scrollTop = 0
+    onCallChange(voice.active)
+    return () => onCallChange(false)
+  }, [voice.active, onCallChange])
+
+  const callLabel = closing ? 'Ending call…' : available ? 'Start a call' : 'Voice setup'
 
   return (
-    <section className="assistant" hidden={!visible} aria-label="Chat">
+    <section className="assistant" ref={assistant} hidden={!visible} aria-label="Chat">
       {empty && !voice.active ? (
         <div className="welcome">
           {visible && <Orb active={false} />}
           <h1>Hello, {name}.</h1>
           <p>What’s on your mind?</p>
-          <button className="primary call" onClick={start} disabled={busy}>
+          <button className="primary call" onClick={start} disabled={busy || closing}>
             <Phone />
-            {available ? 'Start a call' : 'Voice setup'}
+            {callLabel}
           </button>
           {available && (
             <small className="call-info">
@@ -237,35 +240,7 @@ export function Assistant({
         </div>
       ) : (
         <>
-          {voice.active && (
-            <div className="call-session">
-              <Orb active={!voice.muted} />
-              <strong role="status">{callStatus}</strong>
-              <div className="row">
-                <button
-                  className="secondary"
-                  disabled={voice.state === 'starting'}
-                  onClick={voice.toggleMute}
-                >
-                  {voice.muted ? (
-                    <>
-                      <Mic />
-                      Unmute
-                    </>
-                  ) : (
-                    <>
-                      <MicOff />
-                      Mute
-                    </>
-                  )}
-                </button>
-                <button className="primary danger" onClick={voice.stop}>
-                  <PhoneOff />
-                  End call
-                </button>
-              </div>
-            </div>
-          )}
+          {voice.active && <CallPanel voice={voice} />}
           <div className="conversation" ref={feed} role="log" aria-label="Current conversation">
             {turns.map(({ question, answer, source, noteId, planId }, index) => {
               const expired = planId && !state.standups.some((run) => run.plan?.id === planId)
@@ -304,7 +279,7 @@ export function Assistant({
       )}
 
       <div className="chat-bottom">
-        {voice.message && (
+        {!voice.active && voice.message && (
           <div className="voice-status" role="status">
             {voice.message}
             <button
@@ -409,9 +384,9 @@ export function Assistant({
                   type="button"
                   className="icon"
                   title={state.realtime ? 'Audio goes to OpenAI · Paid by your workspace' : 'Voice'}
-                  aria-label={available ? 'Start a call' : 'Voice setup'}
+                  aria-label={callLabel}
                   onClick={start}
-                  disabled={busy}
+                  disabled={busy || closing}
                 >
                   <Phone />
                 </button>
@@ -429,7 +404,7 @@ export function Assistant({
         <button className="privacy plain" onClick={privacy}>
           <LockKeyhole />
           {state.openai ? 'Chat uses OpenAI' : 'Rule-based chat'}
-          {state.realtime && ' · Voice uses OpenAI'} · Privacy
+          {(voice.active ? voice.realtime : state.realtime) && ' · Voice uses OpenAI'} · Privacy
         </button>
       </div>
 
@@ -459,10 +434,6 @@ export function Assistant({
             installed.
           </p>
           <footer>
-            <button className="secondary" disabled>
-              <Phone />
-              Start a call
-            </button>
             <button
               className="primary"
               onClick={() => {
