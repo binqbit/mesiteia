@@ -114,7 +114,7 @@ export async function http(commands: Commands, m: Mode) {
     abortOnError: false,
   })
   app.disable('x-powered-by')
-  app.use((req: Request, res: Response, next: NextFunction) => {
+  app.use((_req: Request, res: Response, next: NextFunction) => {
     res.set('Cache-Control', 'no-store')
     res.set('X-Content-Type-Options', 'nosniff')
     res.set('Referrer-Policy', 'no-referrer')

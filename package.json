@@ -13,7 +13,8 @@
     "demo": "node scripts/demo.mjs",
     "migrate": "node dist/libs/database/migrate.js",
     "demo:openai": "node scripts/demo.mjs --openai",
-    "demo:test": "node scripts/demo.mjs --test"
+    "demo:test": "node scripts/demo.mjs --test",
+    "check": "tsc -p tsconfig.check.json"
   },
   "dependencies": {
     "@electric-sql/pglite": "0.6.3",
