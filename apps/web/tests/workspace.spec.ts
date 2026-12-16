@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { test, expect, type Page } from '@playwright/test'
 import type { Result } from '../../../libs/common/contract'
 
-const headers = { 'X-Mesiteia': '1' }
+const headers = { 'X-Mesiteia': '1', 'X-Mesiteia-Workspace': 'alder' }
 
 async function resetTestSpace(page: Page) {
   const state = await page.request.get('/api/state', { headers })
@@ -20,8 +20,11 @@ async function resetTestSpace(page: Page) {
 test.beforeEach(async ({ page, baseURL }) => {
   const url = new URL(baseURL!)
   expect(['localhost', '127.0.0.1', '[::1]']).toContain(url.hostname)
+  await expect(
+    await page.request.post('/api/session', { headers, data: { workspace: 'alder' } }),
+  ).toBeOK()
   await resetTestSpace(page)
-  await page.goto('/')
+  await page.goto('/#/workspace')
   await expect(page.getByRole('heading', { name: 'Hello, Maya.' })).toBeVisible()
 })
 test.afterEach(async ({ page, baseURL }) => {

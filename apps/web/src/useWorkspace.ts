@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { Action, State } from '../../../libs/common/contract'
-import { AccessError, describeError, request } from './api'
+import type { DemoWorkspace } from '../../../libs/common/workspaces'
+import { AccessError, SessionEnded, describeError, request } from './api'
 import type { Page, Run } from './ui'
 
 // A plan and the facts used to make it can expire between server reads.
@@ -36,7 +37,7 @@ async function intentKey(state: State, action: Action) {
   return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, '0')).join('')
 }
 
-export function useWorkspace() {
+export function useWorkspace(workspace: DemoWorkspace | null, onExpired: () => void) {
   const [state, setState] = useState<State>()
   const [page, setPage] = useState<Page>('assistant')
   const [busy, setBusy] = useState(false)
@@ -50,19 +51,23 @@ export function useWorkspace() {
   const sequence = useRef(0)
   const pendingIds = useRef(new Map<string, ReturnType<typeof crypto.randomUUID>>())
 
-  const block = useCallback((reason: unknown) => {
-    if (reason instanceof AccessError) {
-      setState(undefined)
-    }
-    setProblem(describeError(reason))
-  }, [])
+  const block = useCallback(
+    (reason: unknown) => {
+      if (reason instanceof SessionEnded) onExpired()
+      if (reason instanceof AccessError) {
+        setState(undefined)
+      }
+      setProblem(describeError(reason))
+    },
+    [onExpired],
+  )
 
   const refresh = useCallback(async () => {
     if (locked.current || document.hidden || !navigator.onLine) return
     const version = ++sequence.current
     reading.current = true
     try {
-      const result = await request()
+      const result = await request({ workspace })
       if (version === sequence.current) {
         setState(currentSnapshot(result.state, Date.now()))
         setProblem('')
@@ -75,7 +80,7 @@ export function useWorkspace() {
         setChecking(false)
       }
     }
-  }, [block])
+  }, [block, workspace])
 
   const pending = state?.standups.some((run) => run.status === 'pending')
   useEffect(() => {
@@ -147,7 +152,7 @@ export function useWorkspace() {
         const key = await intentKey(state, action)
         const id = pendingIds.current.get(key) ?? crypto.randomUUID()
         pendingIds.current.set(key, id)
-        const result = await request(action, id)
+        const result = await request({ workspace, role: state.role }, action, id)
         pendingIds.current.delete(key)
         setState(currentSnapshot(result.state, Date.now()))
         if (action.type === 'reset') {
@@ -167,7 +172,7 @@ export function useWorkspace() {
         if (version !== sequence.current) void refresh()
       }
     },
-    [refresh, block, state],
+    [refresh, block, state, workspace],
   )
 
   function go(next: Page) {

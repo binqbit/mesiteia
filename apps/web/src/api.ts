@@ -1,6 +1,14 @@
-import type { Action, Result } from '../../../libs/common/contract'
+import {
+  demoWorkspaces,
+  type DemoWorkspace,
+  type DemoSession,
+} from '../../../libs/common/workspaces'
+import type { Action, Result, Role } from '../../../libs/common/contract'
 
 export class AccessError extends Error {}
+export class SessionEnded extends AccessError {}
+export const hosted = import.meta.env.VITE_FORGE === 'true'
+export type RequestScope = { workspace: DemoWorkspace | null; role?: Role }
 
 const accessMessage = 'Check Jira project access and Mesiteia settings, then try again.'
 type Command = Action & { requestId: string }
@@ -12,11 +20,21 @@ function isErrorResponse(value: unknown): value is ErrorResponse {
   )
 }
 
-async function local(body?: Command): Promise<unknown> {
-  const response = await fetch(body ? '/api/action' : '/api/state', {
-    method: body ? 'POST' : 'GET',
+async function local(
+  path: string,
+  method: 'GET' | 'POST' | 'DELETE',
+  body?: unknown,
+  scope?: RequestScope,
+): Promise<unknown> {
+  const response = await fetch(path, {
+    method,
     credentials: 'same-origin',
-    headers: { 'X-Mesiteia': '1', ...(body && { 'Content-Type': 'application/json' }) },
+    headers: {
+      'X-Mesiteia': '1',
+      ...(scope?.workspace && { 'X-Mesiteia-Workspace': scope.workspace }),
+      ...(scope?.role && { 'X-Mesiteia-Role': scope.role }),
+      ...(body !== undefined && { 'Content-Type': 'application/json' }),
+    },
     body: JSON.stringify(body),
     cache: 'no-store',
     signal: AbortSignal.timeout(30000),
@@ -25,10 +43,22 @@ async function local(body?: Command): Promise<unknown> {
   const result: unknown = await response.json().catch(() => null)
   if (!response.ok) {
     const message = isErrorResponse(result) ? result.message : 'Could not complete this request.'
-    if (response.status === 401 || response.status === 403) throw new AccessError(message)
+    if (response.status === 401) throw new SessionEnded(message)
+    if (response.status === 403) throw new AccessError(message)
     throw new Error(message)
   }
   return result
+}
+
+export async function session(change?: DemoWorkspace | null): Promise<DemoSession> {
+  if (hosted) throw new AccessError(accessMessage)
+  const method = change === undefined ? 'GET' : change === null ? 'DELETE' : 'POST'
+  const result = await local('/api/session', method, change ? { workspace: change } : undefined)
+  if (result && typeof result === 'object' && 'workspace' in result) {
+    const item = demoWorkspaces.find((entry) => entry.id === result.workspace)
+    if (item || result.workspace === null) return { workspace: item?.id ?? null }
+  }
+  throw new AccessError('Unable to verify your demo session.')
 }
 
 async function forge(body?: Command): Promise<unknown> {
@@ -77,10 +107,15 @@ function isResult(value: unknown): value is Result {
   )
 }
 
-export async function request(action?: Action, requestId = crypto.randomUUID()): Promise<Result> {
-  const hosted = import.meta.env.VITE_FORGE === 'true'
+export async function request(
+  scope: RequestScope,
+  action?: Action,
+  requestId = crypto.randomUUID(),
+): Promise<Result> {
   const body = action && { ...action, requestId }
-  const result = hosted ? await forge(body) : await local(body)
+  const result = hosted
+    ? await forge(body)
+    : await local(body ? '/api/action' : '/api/state', body ? 'POST' : 'GET', body, scope)
   if (isErrorResponse(result)) throw new Error(result.message)
   if (
     !isResult(result) ||
@@ -90,6 +125,11 @@ export async function request(action?: Action, requestId = crypto.randomUUID()):
       hosted ? accessMessage : 'Open the local demo or use the Mesiteia app in Jira.',
     )
   }
+  if (
+    !hosted &&
+    !demoWorkspaces.some((w) => w.id === scope.workspace && w.label === result.state.project)
+  )
+    throw new SessionEnded('Your workspace changed.')
   return result
 }
 
