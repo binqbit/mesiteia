@@ -10,7 +10,7 @@ Open [Mesiteia on this computer](http://127.0.0.1:3180), choose a workspace and 
 
 ## What starts
 
-The credentials job generates separate administrator and application passwords in named volumes. PostgreSQL creates a non-superuser account for Mesiteia. A single migration job prepares the database. The worker connects to Kafka and starts processing work. The API serves the web client. A small Caddy gateway connects the browser to that API without giving the demo app an external network route.
+The credentials job generates separate administrator and application passwords in named volumes. PostgreSQL creates a non-superuser account for Mesiteia. A single migration job prepares the database. The worker uses Kafka for standup IDs. When Realtime is enabled, it also picks up private tasks directly from PostgreSQL. The API serves the web client. A small Caddy gateway connects the browser to that API without giving the default demo app an external network route.
 
 Check [readiness](http://127.0.0.1:3180/api/health) or use the commands below. Successful one-time jobs exit with code zero. A stale worker heartbeat makes the readiness check fail.
 
@@ -35,7 +35,7 @@ MODE=TEST MESITEIA_PORT=3181 docker compose -p mesiteia-test stop
 
 Complete the [Jira configuration](jira.md) first. Use a dedicated project and an HTTPS reverse proxy that forwards only `POST /forge/commands` to the loopback gateway. Preserve the body and authorization headers. Keep request bodies, tokens and cookies out of logs. The following deployment is for a single review host. It still requires access controls, backups and protected TLS termination.
 
-The API reads `FORGE_APP_ID`, `FORGE_ENVIRONMENT_ID`, `FORGE_BRIDGE_SIGNING_KEY` and `MESITEIA_JIRA_BINDING` from the deployment environment. Set them in the operator’s protected environment. Avoid printing the resolved Compose configuration. The LIVE overlay permits API network access for signing key verification and approved provider calls. The worker and database stay internal.
+The API reads `FORGE_APP_ID`, `FORGE_ENVIRONMENT_ID`, `FORGE_BRIDGE_SIGNING_KEY` and `MESITEIA_JIRA_BINDING` from the deployment environment. Set them in the operator’s protected environment. Avoid printing the resolved Compose configuration. The LIVE overlay gives the API network access for signing key verification. With this overlay alone, the worker and database stay internal.
 
 ```sh
 docker compose -p mesiteia-live -f compose.yaml -f infra/live.yaml up --build --wait
@@ -47,6 +47,8 @@ Keep a different project name and port for each concurrent installation.
 
 Only use this route with explicit permission to spend real funds. A paid demo still uses fictional Jira tasks. Calls and messages can send personal input to OpenAI.
 
-Add `-f infra/openai.yaml` after `-f compose.yaml` for DEMO, or after the LIVE overlay for Jira. Put the extra file before `up`. This enables external network access for the API and passes only that service the server credential and spending settings. The default Compose file loads none of the Forge or provider settings.
+Add `-f infra/openai.yaml` after `-f compose.yaml` for DEMO, or after the LIVE overlay for Jira. Put the extra file before `up`. This grants both the API and the worker outbound network access and the same OpenAI credential and spending limits. The worker receives no Jira credentials. The database and broker stay internal. The default Compose file loads none of the Forge or provider settings.
 
 Set `OPENAI_API_KEY`, `OPENAI_FUND_USD`, `OPENAI_DAILY_USD`, `OPENAI_PERSON_USD` and `OPENAI_STANDUP_USD` in the protected operator environment. The standup reserve must be below both the total and daily funds. Enable `OPENAI_CHAT=true` or `OPENAI_VOICE=true` only for the approved features. Both switches default to false.
+
+Voice enables Realtime calls, input transcription, private call summaries, analysis and public web lookups. Accepted tasks can incur charges after hangup or when a funded worker restarts. Use **Activity → Tasks** to cancel pending work. For an example and spending details, see [the local guide](run.md#enable-openai).
