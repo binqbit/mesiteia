@@ -11,6 +11,29 @@ export function isText(value: unknown, max: number): value is string {
   return typeof value === 'string' && !!value.trim() && value.length <= max
 }
 
+// Missing links and an explicit empty list have different meanings. Use the
+// same rule when sealing the choice and when reading a previously chosen task.
+function allowsBackup(link: unknown) {
+  if (
+    !isRecord(link) ||
+    !isText(link.id, 64) ||
+    !isRecord(link.type) ||
+    !isText(link.type.outward, 256)
+  )
+    return false
+  if (isRecord(link.inwardIssue))
+    return (
+      link.outwardIssue === undefined &&
+      isText(link.inwardIssue.id, 64) &&
+      link.type.outward.trim().toLowerCase() !== 'blocks'
+    )
+  return (
+    link.inwardIssue === undefined &&
+    isRecord(link.outwardIssue) &&
+    isText(link.outwardIssue.id, 64)
+  )
+}
+
 export function parseIssue(
   raw: unknown,
   key: string,
@@ -41,7 +64,9 @@ export function parseIssue(
   const links: unknown[] = Array.isArray(issuelinks) ? issuelinks : []
   const isDone =
     isRecord(status.statusCategory) && status.statusCategory.key === 'done'
-  return { issue, name, links, id: raw.id, isDone }
+  const backupEligible =
+    !isDone && Array.isArray(issuelinks) && links.every(allowsBackup)
+  return { issue, name, links, id: raw.id, isDone, backupEligible }
 }
 
 export async function readDependency(
@@ -101,7 +126,9 @@ export async function readBoard(
   if (
     !own ||
     (expected &&
-      (own.api.id !== expected.searchId ||
+      (own.api.isDone ||
+        own.adapter.isDone ||
+        own.api.id !== expected.searchId ||
         own.adapter.id !== expected.adapterId))
   )
     return empty
@@ -125,6 +152,7 @@ export async function readBoard(
       views.some(
         (peer) =>
           !peer ||
+          (expected && (peer.api.isDone || peer.adapter.isDone)) ||
           own.linkId !== peer.linkId ||
           own.api.id !== peer.api.id ||
           own.adapter.id !== peer.adapter.id ||
@@ -162,13 +190,7 @@ export async function readBoard(
         !alternative.isDone &&
         (!expected ||
           (alternative.id === expected.shortcutId &&
-            !alternative.links.some(
-              (link) =>
-                isRecord(link) &&
-                isRecord(link.inwardIssue) &&
-                isRecord(link.type) &&
-                link.type.outward === 'blocks',
-            )))
+            alternative.backupEligible))
       )
         issues.push(alternative.issue)
   }

@@ -24,7 +24,11 @@ function Handoff({ pair, issues, open }: { pair: JiraPair; issues: JiraChoice[];
   const alternatives =
     role === 'sam'
       ? issues.filter(
-          ({ key }) => key !== search.key && key !== adapter.key && key.split('-')[0] === project,
+          ({ key, backupEligible }) =>
+            backupEligible === true &&
+            key !== search.key &&
+            key !== adapter.key &&
+            key.split('-')[0] === project,
         )
       : []
   return (

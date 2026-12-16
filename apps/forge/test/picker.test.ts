@@ -151,6 +151,93 @@ test('a missing linked issue does not leak through an embedded link or an unrest
     more: false,
   })
 })
+
+test('only a visible independent task can be selected as backup or survive a later recheck', async () => {
+  const original = await choose()
+  const independent = issue(4)
+  independent.fields.issuelinks = issue(2).fields.issuelinks
+  independent.fields.issuelinks[0]!.type.outward = 'relates to'
+  for (const links of [
+    issue(2).fields.issuelinks,
+    undefined,
+    null,
+    [{ type: { outward: 'blocks' } }],
+    [{ inwardIssue: { id: '3' } }],
+    [{ id: 'link', type: { outward: 'blocks' }, outwardIssue: {} }],
+  ]) {
+    const backup = issue(3)
+    const unknown = {
+      ...backup,
+      fields: { ...backup.fields, issuelinks: links },
+    }
+    const work = await discoverWork(context, secret, async (query) => ({
+      issues: query.startsWith('key in')
+        ? [issue(1)]
+        : [issue(2), unknown, independent],
+    }))
+    assert.equal(work.mode, 'select')
+    assert.deepEqual(
+      work.issues.map((item) => [item.key, item.backupEligible]),
+      [
+        ['DEV-2', undefined],
+        ['DEV-3', undefined],
+        ['DEV-4', true],
+      ],
+    )
+    const ticket = work.pairs[0]!.ticket
+    await assert.rejects(
+      signCommand(
+        { ...request, selection: { ticket, shortcut: 'DEV-3' } },
+        context,
+        'discover',
+        secret,
+        async () => assert.fail('A rejected selection must not read Jira'),
+      ),
+      /Invalid selection/,
+    )
+    const { json } = await signCommand(
+      { ...request, selection: { ticket: original, shortcut: 'DEV-3' } },
+      context,
+      'discover',
+      secret,
+      async (key) => (key === 'DEV-3' ? unknown : read(key)),
+    )
+    assert.deepEqual(
+      JSON.parse(json).issues.map((i: { key: string }) => i.key),
+      ['DEV-1', 'DEV-2'],
+    )
+  }
+})
+
+test('a completed issue in either Jira view closes the discovered handoff but preserves private controls', async () => {
+  const ticket = await choose()
+  for (const doneKey of ['DEV-1', 'DEV-2']) {
+    for (const peer of [true, false]) {
+      const { json } = await signCommand(
+        {
+          method: 'POST',
+          path: '/api/action',
+          body: { type: 'forget', id: 'n' },
+          selection: { ticket },
+        },
+        context,
+        'discover',
+        secret,
+        async (key, delegate) => {
+          const task = await read(key)
+          if (key === doneKey && !!delegate === peer)
+            task.fields.status.statusCategory.key = 'done'
+          return task
+        },
+      )
+      const cmd = JSON.parse(json)
+      assert.deepEqual(cmd.issues, [])
+      assert.deepEqual(cmd.names, { maya: 'API owner', sam: 'Integrator' })
+      assert.equal(cmd.body.type, 'forget')
+    }
+  }
+})
+
 test('revocation, reassignment and a reused issue key remove shared context while leaving private withdrawal possible', async () => {
   const ticket = await choose()
   for (const problem of [

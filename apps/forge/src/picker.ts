@@ -131,6 +131,7 @@ function candidate(raw: unknown) {
   const { key, summary, status } = item.issue
   return {
     choice: { key, summary, status } satisfies JiraChoice,
+    backupEligible: item.backupEligible,
     id: item.id,
     owner: owner.accountId,
     links: item.links,
@@ -221,7 +222,8 @@ export async function discoverWork(
         role === 'sam'
           ? owned
               .filter(
-                ({ choice }) =>
+                ({ choice, backupEligible }) =>
+                  backupEligible &&
                   sameProject(searchKey, choice.key) &&
                   choice.key !== searchKey &&
                   choice.key !== adapterKey,
@@ -250,7 +252,9 @@ export async function discoverWork(
   }
   return {
     mode: 'select',
-    issues: owned.map((item) => item.choice),
+    issues: owned.map(({ choice, backupEligible }) =>
+      backupEligible ? { ...choice, backupEligible: true } : choice,
+    ),
     pairs,
     more,
   }

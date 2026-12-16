@@ -4,6 +4,8 @@ export interface JiraChoice {
   key: string
   summary: string
   status: string
+  // Only the resolver can mark an open task with checked links as a backup.
+  backupEligible?: true
 }
 
 export interface JiraPair {
