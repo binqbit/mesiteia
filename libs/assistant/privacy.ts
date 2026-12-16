@@ -54,8 +54,8 @@ export function restricted(text: string) {
     ) ||
     declined(
       value,
-      /^(?:share[ds]?|tell|told|mention(?:ed)?|disclose[ds]?|forward(?:ed)?|report(?:ed)?|publish(?:ed)?|reveal(?:ed)?)\b/u,
-      /^(?:діли|розпові|розказ|кажи|казати|пошир|передава|розкри|повідом|рассказ|говори|раскры|дели|сообща)/u,
+      /^(?:share[ds]?|tell|told|send|sent|ask|contact|message|notify|mention(?:ed)?|disclose[ds]?|forward(?:ed)?|report(?:ed)?|publish(?:ed)?|reveal(?:ed)?)\b/u,
+      /^(?:питай|запитуй|пиши|писати|надсила|відправ|спрашива|отправ|діли|розпові|розказ|кажи|казати|пошир|передава|розкри|повідом|рассказ|говори|раскры|дели|сообща)/u,
     )
   )
 }

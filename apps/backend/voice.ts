@@ -105,11 +105,13 @@ export class RealtimeCalls {
       language: () => call.transcript?.language(language) ?? language,
       onUsage: (...args) => this.options.onUsage(...args),
       onTool: async (...args) => {
-        // A previous turn cannot authorize writing a note about speech that
-        // has not been transcribed yet. It may contain a privacy correction.
-        if (args[1] === 'note' && call.transcript?.awaitingInput)
+        // A pending utterance can retract a note or a teammate request.
+        if (
+          (args[1] === 'note' || args[1] === 'colleague') &&
+          call.transcript?.awaitingInput
+        )
           return {
-            saved: false,
+            ...(args[1] === 'note' ? { saved: false } : { delivered: false }),
             error: 'Still confirming the caller’s request.',
           }
         return this.options.onTool(...args)

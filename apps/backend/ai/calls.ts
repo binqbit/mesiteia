@@ -1,5 +1,6 @@
 import { personalContext } from '../../../libs/assistant/context'
 import { allowsMemory } from '../../../libs/assistant/conversation'
+import { restricted } from '../../../libs/assistant/privacy'
 import { contact } from '../../../libs/assistant/colleagues'
 import { colleagueRequest } from '../../../libs/common/colleagues'
 import { view } from '../../../libs/assistant/workspace'
@@ -136,6 +137,16 @@ export class Calls {
         const s = await lockSpace(q, space, viewer.mode, at)
         if (this.active.get(owner) !== context) throw Error('Call ended')
         if (name === 'colleague') {
+          const text = callerText(context.turns)
+          if (
+            !text ||
+            context.turns.some((t) => t.role === 'user' && t.interrupted) ||
+            restricted(text)
+          )
+            return {
+              delivered: false,
+              error: 'No confirmed permission to contact a teammate.',
+            }
           const request = colleagueRequest.parse(args)
           if (!(await claim(q, space, 'tool/' + operation, at + 86400000)))
             return { error: 'Check the previous delivery.' }

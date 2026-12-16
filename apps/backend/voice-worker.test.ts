@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
-import { test } from 'node:test'
+import { test, type TestContext } from 'node:test'
 import { sampleViewer } from '../../libs/assistant/standup'
 import { facts } from '../../libs/assistant/memory'
 import { migrate, openDatabase } from '../../libs/database/store'
@@ -31,7 +31,7 @@ function receipt(id: string, text: string, web = false) {
   })
 }
 
-test('voice note tools respect privacy corrections and a deleted note never returns as a shared update', async (t) => {
+async function mockCalls(t: TestContext) {
   const db = await openDatabase('memory://')
   await migrate(db, 'TEST')
   const viewer = sampleViewer('maya', 'TEST')
@@ -67,6 +67,11 @@ test('voice note tools respect privacy corrections and a deleted note never retu
   )
   const sent = t.mock.method(transport, 'send', (_event: object) => {})
   t.mock.method(transport, 'hangup', async () => true)
+  return { viewer, summary, commands, open, sent }
+}
+
+test('voice note tools respect privacy corrections and a deleted note never returns as a shared update', async (t) => {
+  const { viewer, summary, commands, open, sent } = await mockCalls(t)
   const notes = async () => (await commands.execute('demo', viewer)).state.notes
   const initial = await notes()
   for (const scenario of ['declined', 'delayed', 'deleted']) {
@@ -131,6 +136,71 @@ test('voice note tools respect privacy corrections and a deleted note never retu
   await commands.close()
   assert.equal(summary.mock.callCount(), 1)
   assert.deepEqual(await notes(), initial)
+})
+
+test('a voice tool cannot contact another assistant over a pending, failed or private request', async (t) => {
+  const { viewer, commands, open, sent } = await mockCalls(t)
+  const other = sampleViewer('sam', 'TEST')
+  for (const scenario of ['private', 'pending', 'failed', 'allowed']) {
+    const { call } = await commands.execute('demo', viewer, {
+      type: 'call',
+      requestId: randomUUID(),
+      sdp,
+    })
+    assert.ok(call)
+    const { onEvent } = open.mock.calls.at(-1)!.arguments[4]
+    await onEvent({
+      type: 'input_audio_buffer.speech_started',
+      item_id: 'speech',
+    })
+    await onEvent({ type: 'input_audio_buffer.committed', item_id: 'speech' })
+    const transcript = () =>
+      onEvent({
+        type:
+          'conversation.item.input_audio_transcription.' +
+          (scenario === 'failed' ? 'failed' : 'completed'),
+        item_id: 'speech',
+        transcript:
+          scenario === 'allowed'
+            ? 'Tell Sam I accepted the adapter task.'
+            : 'Do not tell Sam I accepted the adapter task.',
+        usage: { type: 'tokens', ...usage },
+      })
+    if (scenario !== 'pending') await transcript()
+    await onEvent({ type: 'response.created', response: { id: 'request' } })
+    await onEvent({
+      type: 'response.done',
+      response: {
+        id: 'request',
+        status: 'completed',
+        usage,
+        output: [
+          {
+            type: 'function_call',
+            name: 'colleague',
+            call_id: scenario,
+            status: 'completed',
+            arguments: JSON.stringify({
+              recipient: 'Sam',
+              topic: 'adapter',
+              intent: 'accepted',
+            }),
+          },
+        ],
+      },
+    })
+    if (scenario === 'pending') {
+      assert.match(JSON.stringify(sent.mock.calls), /Still confirming/)
+      await transcript()
+    }
+    await commands.endCall('demo', viewer, call.id)
+    const { state } = await commands.execute('demo', other)
+    assert.deepEqual(
+      state.exchanges?.map((x) => x.intent),
+      scenario === 'allowed' ? ['accepted'] : [],
+      scenario,
+    )
+  }
 })
 
 test('a spoken public lookup reaches the worker and returns to the same call at a pause', async (t) => {
