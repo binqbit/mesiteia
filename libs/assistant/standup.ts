@@ -2,6 +2,7 @@ import { createHash, randomUUID } from 'node:crypto'
 import type { Issue, Note, Role, Standup, State } from '../common/contract'
 import { demoWorkspaces } from '../common/workspaces'
 import { active, createNote, facts } from './memory'
+import { nextMorning, projectZone } from './calendar'
 
 export type Pair<T> = Record<Role, T>
 export type Viewer = Pick<
@@ -23,6 +24,7 @@ export interface Meeting {
 export interface Space {
   notes: Pair<Note[]>
   scheduled: Pair<boolean>
+  timeZone?: string
   nextRun?: number
   revision: number
   meetings: Meeting[]
@@ -76,6 +78,7 @@ export function newSpace(at: number, mode: State['mode']): Space {
   const space: Space = {
     notes: { maya: [], sam: [] },
     scheduled: { maya: false, sam: false },
+    timeZone: projectZone,
     revision: 0,
     meetings: [],
     check: 'pending',
@@ -112,9 +115,8 @@ function current(m: Meeting, s: Space, at: number) {
   return m.revision === s.revision && m.deadline > at
 }
 
-export function nextStandup(at: number) {
-  const slot = Math.floor(at / 86400000) * 86400000 + 9 * 3600000
-  return slot > at ? slot : slot + 86400000
+export function nextStandup(at: number, zone = projectZone) {
+  return nextMorning(at, zone)
 }
 
 export function begin(s: Space, at: number) {
@@ -122,7 +124,8 @@ export function begin(s: Space, at: number) {
   if (latest && !latest.record && current(latest, s, at)) return latest.id
   const deadline = Math.min(
     at + 86400000,
-    ...[...s.notes.maya, ...s.notes.sam]
+    ...Object.values(s.notes)
+      .flat()
       .filter((n) => active(n, at))
       .map((n) => Date.parse(n.sharedUntil!)),
   )
