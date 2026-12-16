@@ -60,7 +60,7 @@ export function CallPanel({ voice }: { voice: Voice }) {
         <span>{voice.realtime ? 'OpenAI Realtime' : 'On-device speech'}</span>
         {voice.deadline !== undefined && <RemainingTime deadline={voice.deadline} />}
       </div>
-      <Orb active={voice.state === 'speaking'} />
+      <Orb active={voice.state === 'speaking'} levels={voice.realtime ? voice.levels : undefined} />
       <div className="call-feedback" role="status" aria-atomic="true">
         <h2>{activity(voice)}</h2>
         <p>{guidance(voice)}</p>
