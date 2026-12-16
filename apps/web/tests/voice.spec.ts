@@ -136,6 +136,7 @@ test('local speech needs consent, uses Chat and ignores late results after mute 
     expect.objectContaining({
       type: 'message',
       source: 'voice',
+      useOpenAI: false,
       text: 'Check the build.',
     }),
   ])
