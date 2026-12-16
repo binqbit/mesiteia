@@ -76,6 +76,7 @@ export class RealtimeCalls {
     owner: string,
     sdp: string,
     context = '',
+    language?: string,
   ): Promise<NonNullable<Result['call']>> {
     if (
       this.stopped ||
@@ -101,6 +102,7 @@ export class RealtimeCalls {
       send: (event) => connection.send(event),
       finish: () => void this.finish(id, call),
       closed: () => this.stopped || !!call.closing,
+      language: () => call.transcript?.language(language) ?? language,
       onUsage: (...args) => this.options.onUsage(...args),
       onTool: async (...args) => {
         // A previous turn cannot authorize writing a note about speech that

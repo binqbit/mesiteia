@@ -1,4 +1,9 @@
 import { z } from 'zod'
+import {
+  applyLanguage,
+  languageEvidence,
+  type LanguageState,
+} from '../../../libs/assistant/language'
 import type { ProviderEvent } from './openai'
 import type { TurnHandlers } from './turns'
 
@@ -39,6 +44,10 @@ type Output = {
 export class CallTranscript {
   private sequence = 0
   private readonly inputs = new Map<string, number>()
+  private readonly speech = new Map<
+    number,
+    ReturnType<typeof languageEvidence>
+  >()
   private readonly awaiting = new Set<string>()
   private readonly outputs = new Map<string, Output>()
   private readonly done = new Set<string>()
@@ -59,6 +68,19 @@ export class CallTranscript {
 
   get awaitingInput() {
     return this.inputs.size > 0
+  }
+
+  // Recognition can finish out of order or fail. Use the original audio
+  // order among available results without waiting or retaining the words.
+  language(initial?: string) {
+    let state: LanguageState | undefined = initial
+      ? { language: initial }
+      : undefined
+    for (const [, evidence] of [...this.speech].sort(([a], [b]) => a - b))
+      state = applyLanguage(state, evidence)
+    // A greeting is too weak to overrule the first substantive audio,
+    // which may still be waiting for its transcription.
+    return state?.tentative ? undefined : state?.language
   }
 
   observe(event: ProviderEvent) {
@@ -85,6 +107,8 @@ export class CallTranscript {
             complete && typeof event.transcript === 'string'
               ? event.transcript.trim()
               : ''
+          if (text && !this.playbackStopped)
+            this.speech.set(seq, languageEvidence(text))
           this.save({ seq, role: 'user', text, interrupted: !text })
           if (!this.awaiting.size) this.finishTail?.()
           return
