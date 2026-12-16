@@ -69,6 +69,13 @@ test('private chat informs later turns while a three-person standup and morning 
   const chat = first.state.context!.chat[0]
   assert.match(first.state.context!.today.summary, /blue prototype/)
   assert.doesNotMatch(JSON.stringify(first.state), /different shade/)
+  const recent = await commands.execute(
+    space,
+    jo,
+    say('Що ти пам’ятаєш про мене?'),
+  )
+  assert.match(recent.reply!, /blue prototype/)
+  assert.equal(prompts.length, 1)
   const saved = await commands.execute(
     space,
     jo,
@@ -77,6 +84,13 @@ test('private chat informs later turns while a three-person standup and morning 
   assert.match(prompts[1], /blue prototype/)
   assert.deepEqual(saved.state.preparation?.facts, [facts.blocked])
   assert.ok(saved.state.notes[0].automatic)
+  const disclosure = await commands.execute(
+    space,
+    jo,
+    say('Що ти можеш розповісти іншим?'),
+  )
+  assert.match(disclosure.reply!, /blocked/)
+  assert.doesNotMatch(disclosure.reply!, /appointment|prototype/)
   const answer = await commands.execute(
     space,
     maya,
@@ -142,6 +156,14 @@ test('missing project access and insufficient credit cannot publish or spend on 
     'other',
   )
   assert.equal(requests, 1)
+  const ignored = await limited.execute(
+    'other',
+    disconnected,
+    say('A cursor.'),
+    'other',
+  )
+  assert.match(ignored.reply!, /haven’t saved/)
+  assert.equal(ignored.state.context!.chat.length, 0)
   assert.equal(local.state.notes[0].text, facts.blocked)
   assert.equal(local.state.notes[0].sharedUntil, undefined)
   assert.deepEqual(

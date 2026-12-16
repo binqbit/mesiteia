@@ -139,6 +139,24 @@ export function periodReply(text: string, context: PersonalContext) {
     context.briefing
   )
     return context.briefing.join('\n')
+  if (
+    /^(?:what do you (?:remember|know)(?: about me)?|where did we leave off|що ти (?:знаєш|пам[’']?ятаєш)(?: про мене)?|на чому ми зупинились)[!.? ]*$/u.test(
+      value,
+    )
+  ) {
+    const highlights = [
+      context.today.summary && 'Today · ' + recent(context.today.summary, 570),
+      context.yesterday.summary &&
+        'Yesterday · ' + recent(context.yesterday.summary, 460),
+      context.longTerm.length
+        ? 'Preferences · ' + context.longTerm.slice(0, 3).join(' ')
+        : '',
+    ].filter(Boolean)
+    if (highlights.length) return highlights.join('\n')
+    if (context.month.summary || context.previousMonth.summary)
+      return recent(context.month.summary || context.previousMonth.summary, 950)
+    // An older explicit note may be the only surviving source.
+  }
   const label = value
     .replace(
       /^(?:що (?:у нас |ми )?(?:було|обговорювали)|покажи(?: мені)?|what (?:did we discuss|happened)) /u,

@@ -1,6 +1,6 @@
 # What does my agent know about me?
 
-Open **My notes → Memory**. You’ll see today’s recap and the time zone used to group your days. Pick a date to see an earlier day and the week and month it belongs to. Choose **Today** to return to the current view.
+Ask “What do you remember about me?” for a short overview or open **My notes → Memory**. You’ll see today’s recap and the time zone used to group your days. Pick a date to see an earlier day and the week and month it belongs to. Choose **Today** to return to the current view.
 
 ## What stays after a conversation?
 

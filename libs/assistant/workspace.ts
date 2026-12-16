@@ -162,6 +162,12 @@ export function privacyCommand(
       reply: 'I removed that note and withdrew its contribution to any plan.',
     }
   }
+  if (
+    /^що (?:ти |ви )?(?:можеш|можете|будеш) (?:сказати|розповісти|передати|повідомити)(?: .*)?$/u.test(
+      q,
+    )
+  )
+    return { reply: recall(s.notes[v.role], 'share', at) }
   if (/^(?:please )?(?:share|tell the team|publish)\b/.test(q))
     return {
       reply:

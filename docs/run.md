@@ -26,7 +26,7 @@ Try these prompts in **Assistant** with `npm run demo:offline` or a fresh checko
 | --- | --- |
 | “Remember I’m busy Friday because of a Birch release.” | Your agent shares “Unavailable on Friday.” The reason stays in your private note. |
 | “Remember I’m busy Monday. Keep this private.” | A private note with no team update. |
-| “What do you remember?” | Your latest personal notes, including corrections. |
+| “What do you remember?” | Highlights from today and yesterday, lasting preferences or a recent monthly recap. |
 | “What can I share?” | The exact wording your agent can currently use. |
 | “Forget Birch” | One unambiguous match is removed. With several matches, choose the exact note in **My notes**. Speech deletion always needs a visit to the notebook. |
 | “What should I work on next?” | The latest eligible plan, or a question about the linked work if a plan is missing. |

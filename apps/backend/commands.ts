@@ -1,3 +1,4 @@
+import { localGuidance } from '../../libs/assistant/conversation'
 import { observe, roster } from '../../libs/assistant/scheduling'
 import { captureChat } from '../../libs/database/chat'
 import { personalContext, periodReply } from '../../libs/assistant/context'
@@ -317,6 +318,7 @@ export class Commands {
       if (
         a.type === 'message' &&
         !change.noteId &&
+        change.reply !== localGuidance &&
         !/^(?:please )?(?:forget|delete|remove|share|publish|tell the team)\b/i.test(
           a.text,
         )

@@ -2,6 +2,8 @@ import type { Action, State } from '../common/contract'
 import { preview, recall } from './memory'
 
 export type Message = Extract<Action, { type: 'message' }>
+export const localGuidance =
+  'I haven’t saved anything. Start with “Remember” to keep a private note, or ask me about your plan.'
 type Reply = { reply: string } | { memory: string }
 
 export function allowsMemory(message: Message) {
@@ -113,8 +115,5 @@ export function interpretLocal(
     return { reply: answerQuestion(state, query, at) }
   const facts = preview(text, state.role)
   if (facts.length) return { memory: facts.join(' ') }
-  return {
-    reply:
-      'I haven’t saved anything. Start with “Remember” to keep a private note, or ask me about your plan.',
-  }
+  return { reply: localGuidance }
 }
