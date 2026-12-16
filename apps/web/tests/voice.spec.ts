@@ -673,6 +673,7 @@ test('an active call explains the hold until the server settles it', async ({
       await pending
       state.realtime = true
       state.voiceBudgetLow = false
+      state.allowanceLow = false
       state.allowance = 'Est. $1.493 left'
     }
     await route.fallback()
@@ -682,9 +683,15 @@ test('an active call explains the hold until the server settles it', async ({
   await page.evaluate(() => window.voiceFixture.ready?.())
   state.realtime = false
   state.voiceBudgetLow = true
+  state.allowanceLow = true
   state.allowance = 'Est. $0.168 left'
   await page.evaluate(() => window.dispatchEvent(new Event('online')))
   await expect(page.getByText(/This call reserves funds/)).toBeVisible()
+  await expect(page.getByText(/Your allowance is low/)).toHaveCount(0)
+  state.notice = 'Jira access is unavailable.'
+  await page.evaluate(() => window.dispatchEvent(new Event('online')))
+  await expect(page.getByText('Jira access is unavailable.')).toBeVisible()
+  state.notice = undefined
   await page.getByRole('button', { name: 'End call' }).click()
   await expect(
     page.getByRole('button', { name: 'Ending call…' }),

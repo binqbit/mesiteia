@@ -62,6 +62,7 @@ export interface State {
   partnerScheduled: boolean
   openai: boolean
   allowance?: string
+  allowanceLow?: boolean
   realtime: boolean
   voiceBudgetLow?: boolean
   tasks?: VoiceTask[]

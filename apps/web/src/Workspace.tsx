@@ -70,6 +70,13 @@ export function Workspace({
     close()
     go(target)
   }
+  // The active call reserves its entire maximum up front. Show that hold
+  // without turning it into a second warning about subsequent messages.
+  const notice =
+    state.notice ??
+    (state.allowanceLow && callMode !== 'realtime'
+      ? 'Your allowance is low. Keep messages short or save a note directly. Standup still works.'
+      : undefined)
   const screen = { state, go: navigate, run, busy }
   const updateNotes: ScreenProps['run'] = async (action, success) => {
     const result = await run(action, success)
@@ -227,9 +234,9 @@ export function Workspace({
             Jira Cloud · Solo rehearsal · {state.role === 'maya' ? 'API owner' : 'Adapter owner'}
           </small>
         )}
-        {state.notice && (
+        {notice && (
           <div className="notice" role="status">
-            {state.notice}
+            {notice}
           </div>
         )}
         {state.allowance && (

@@ -169,9 +169,7 @@ export class Commands {
     result.state.openai = config.chat && left >= 5000
     result.state.realtime = config.voice && left >= callHold
     if (config.voice && left < callHold) result.state.voiceBudgetLow = true
-    if (low)
-      result.state.notice ??=
-        'Your allowance is low. Keep messages short or save a note directly. Standup still works.'
+    if (low) result.state.allowanceLow = true
   }
   private async prepare(
     space: string,

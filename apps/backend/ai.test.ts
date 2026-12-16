@@ -147,6 +147,15 @@ test('the standalone demo enables both assistant channels with a key and honors 
     assert.equal(low.state.realtime, false)
     assert.equal(low.state.voiceBudgetLow, true)
     await limited.close()
+
+    const short = new Commands(
+      db,
+      demoFunding({ ...env, OPENAI_PERSON_USD: '0.005' }),
+    )
+    const warning = await short.execute('demo', v)
+    assert.equal(warning.state.allowanceLow, true)
+    assert.equal(warning.state.notice, undefined)
+    await short.close()
   } finally {
     await db.close()
   }
