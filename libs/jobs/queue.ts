@@ -1,11 +1,16 @@
 import { randomUUID } from 'node:crypto'
-import { begin, finish, nextStandup } from '../assistant/standup'
+import { begin } from '../assistant/standup'
+import { shouldMeet } from '../assistant/scheduling'
+import type { Funding } from './budget'
+import { runStandup } from './standup-worker'
 import { lockSpace, persist, type Database, type Mode } from '../database/store'
 
 export class Queue {
   constructor(
     private db: Database,
     private mode: Mode,
+    private config?: Funding,
+    private transport: typeof fetch = fetch,
   ) {}
   async schedule(now: number) {
     await this.db.tx(async (q) => {
@@ -15,8 +20,9 @@ export class Queue {
       )
       for (const { id } of due) {
         const s = await lockSpace(q, id, this.mode, now)
-        s.nextRun = nextStandup(now)
-        await persist(q, id, s, begin(s, now))
+        const job = shouldMeet(s, now) ? begin(s, now) : undefined
+        // A recently active participant may move the slot to a quieter time.
+        await persist(q, id, s, job)
       }
       await q('DELETE FROM receipts WHERE expires<$1', [now])
       await q(
@@ -56,18 +62,7 @@ export class Queue {
     }
   }
   async consume(id: string, at: number) {
-    return this.db.tx(async (q) => {
-      const [job] = await q<{ space: string }>(
-        'SELECT space FROM work WHERE id=$1 AND completed IS NULL FOR UPDATE',
-        [id],
-      )
-      if (!job) return false
-      const s = await lockSpace(q, job.space, this.mode, at)
-      const made = finish(s, id, at)
-      if (made) await persist(q, job.space, s)
-      await q('UPDATE work SET completed=$2 WHERE id=$1', [id, at])
-      return made
-    })
+    return runStandup(this.db, this.mode, id, at, this.config, this.transport)
   }
 }
 export function loop(
@@ -77,7 +72,8 @@ export function loop(
 ) {
   let stopped = false,
     timer: NodeJS.Timeout | undefined,
-    task: Promise<void>
+    task: Promise<void>,
+    delivery: Promise<void> | undefined
   let next = 0,
     heartbeat = 0
   async function run() {
@@ -87,7 +83,18 @@ export function loop(
         await queue.schedule(now)
         next = now + 15000
       }
-      await queue.relay(send, now)
+      // In local mode delivery includes a possible provider request. Keep
+      // readiness and scheduling independent while a batch is in flight.
+      delivery ??= queue
+        .relay(send, now)
+        .catch(() =>
+          console.error(
+            'Standup delivery interrupted. Retrying after the lease.',
+          ),
+        )
+        .finally(() => {
+          delivery = undefined
+        })
       if (ready() && now >= heartbeat) {
         await queue.heartbeat(now)
         heartbeat = now + 3000
@@ -105,5 +112,6 @@ export function loop(
     stopped = true
     clearTimeout(timer)
     await task
+    await delivery
   }
 }

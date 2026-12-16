@@ -36,7 +36,7 @@ async function start() {
   await validate(db, m)
   const commands = new Commands(db, config)
   const app = await http(commands, m)
-  const queue = new Queue(db, m)
+  const queue = new Queue(db, m, config)
   const stop = embedded
     ? loop(queue, async (id) => {
         await queue.consume(id, Date.now())

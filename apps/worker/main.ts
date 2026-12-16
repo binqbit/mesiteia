@@ -9,7 +9,7 @@ async function main() {
     m = mode()
   await validate(db, m)
   const config = m === 'TEST' ? undefined : funding(process.env)
-  const queue = new Queue(db, m)
+  const queue = new Queue(db, m, config)
   const brokers = process.env.KAFKA_BROKERS?.split(',')
   if (!brokers?.length) throw Error('KAFKA_BROKERS required')
   const kafka = new Kafka({
