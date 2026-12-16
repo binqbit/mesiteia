@@ -1,5 +1,5 @@
-import { useEffect, useId, useState } from 'react'
-import { Clock3, Mic, MicOff, PhoneOff } from 'lucide-react'
+import { useEffect, useId, useRef, useState } from 'react'
+import { Clock3, Mic, MicOff, PhoneOff, Volume1, Volume2, VolumeX } from 'lucide-react'
 import { Orb } from './Orb'
 import type { useVoice } from './voice'
 
@@ -22,6 +22,8 @@ function RemainingTime({ deadline }: { deadline: number }) {
 
 function activity(voice: Voice) {
   if (voice.state === 'starting') return 'Connecting…'
+  if (voice.quiet) return 'Quiet mode'
+  if (voice.volume === 0) return 'Replies muted'
   if (voice.state === 'speaking') return 'Mesiteia is speaking'
   if (voice.state === 'thinking') return 'Thinking…'
   if (voice.muted) return 'You’re muted'
@@ -32,6 +34,11 @@ function activity(voice: Voice) {
 function guidance(voice: Voice) {
   if (voice.message) return voice.message
   if (voice.state === 'starting') return 'Allow microphone access if your browser asks.'
+  if (voice.quiet)
+    return voice.muted
+      ? 'Unmute to ask Mesiteia to continue.'
+      : 'Listening quietly. Say “continue” when you’re ready.'
+  if (voice.volume === 0) return 'Raise the reply volume to hear Mesiteia.'
   if (voice.muted) return 'You can still hear replies. Unmute to speak.'
   if (voice.state === 'speaking')
     return voice.realtime ? 'Speak to interrupt.' : 'Wait for Listening before you speak.'
@@ -39,6 +46,57 @@ function guidance(voice: Voice) {
   return voice.realtime
     ? 'Pause after your question so Mesiteia can reply.'
     : 'Say a message in English.'
+}
+
+function ReplyVolume({ voice }: { voice: Voice }) {
+  const id = useId()
+  const trigger = useRef<HTMLButtonElement>(null)
+  const { volume, volumeOpen, showVolume } = voice
+  const Icon = volume === 0 ? VolumeX : (volume ?? 100) < 50 ? Volume1 : Volume2
+  return (
+    <div
+      className="reply-volume"
+      onKeyDown={(event) => {
+        if (event.key === 'Escape' && volumeOpen) {
+          showVolume(false)
+          trigger.current?.focus()
+        }
+      }}
+    >
+      <button
+        type="button"
+        className="icon"
+        ref={trigger}
+        aria-label="Reply volume"
+        title={volumeOpen ? 'Close volume control' : 'Reply volume'}
+        aria-expanded={volumeOpen}
+        aria-controls={id}
+        disabled={voice.state === 'starting'}
+        onClick={() => showVolume(!volumeOpen)}
+      >
+        <Icon aria-hidden="true" />
+      </button>
+      {!volumeOpen && <span>OpenAI Realtime</span>}
+      <div id={id} className="volume-range" hidden={!volumeOpen}>
+        {volume === undefined ? (
+          <span role="status">Use device volume</span>
+        ) : (
+          <>
+            <input
+              aria-label="Reply volume"
+              type="range"
+              min="0"
+              max="100"
+              aria-valuetext={volume + '%'}
+              value={volume}
+              onChange={(event) => voice.adjustVolume(event.target.valueAsNumber)}
+            />
+            <output aria-label="Reply volume">{volume}%</output>
+          </>
+        )}
+      </div>
+    </div>
+  )
 }
 
 export function CallPanel({ voice }: { voice: Voice }) {
@@ -57,7 +115,7 @@ export function CallPanel({ voice }: { voice: Voice }) {
   return (
     <section className="call-session" aria-label="Voice call">
       <div className="call-meta">
-        <span>{voice.realtime ? 'OpenAI Realtime' : 'On-device speech'}</span>
+        {voice.realtime ? <ReplyVolume voice={voice} /> : <span>On-device speech</span>}
         {voice.deadline !== undefined && <RemainingTime deadline={voice.deadline} />}
       </div>
       <Orb active={voice.state === 'speaking'} levels={voice.realtime ? voice.levels : undefined} />

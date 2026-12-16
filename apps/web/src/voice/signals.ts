@@ -59,6 +59,7 @@ export class CallSignals {
   private speaking = false
   private paused = false
   private lowSignal = false
+  private quietMode = false
 
   constructor(private readonly events: SessionEvents) {}
 
@@ -84,6 +85,12 @@ export class CallSignals {
     this.lowSignal = false
     this.inputCheckAt = Date.now() + 6000
     this.show('')
+  }
+
+  quiet(enabled: boolean) {
+    this.quietMode = enabled
+    this.resetInput()
+    this.events.quiet(enabled)
   }
 
   sample(mic: Signal, speaker: Signal, micUnavailable: boolean) {
@@ -124,7 +131,7 @@ export class CallSignals {
       this.inputCheckAt = 0
       this.inputAt = now
       this.show('')
-    } else if (this.inputAt && now - this.inputAt >= 8000) {
+    } else if (!this.quietMode && this.inputAt && now - this.inputAt >= 8000) {
       this.show(noReply)
     } else if (this.inputCheckAt && now >= this.inputCheckAt) {
       this.show(this.lowSignal ? weak : quiet)

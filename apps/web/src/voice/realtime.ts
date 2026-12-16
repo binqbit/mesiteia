@@ -1,4 +1,5 @@
-import { describeError } from '../api'
+import type { VoiceControl } from '../../../../libs/common/voice'
+import { AccessError, describeError } from '../api'
 import { CallSignals, levelReader, silence } from './signals'
 import type { LiveActions, SessionEvents, VoiceSession } from './session'
 
@@ -39,7 +40,7 @@ function mediaProblem(error: unknown): string {
 export class RealtimeAudio implements VoiceSession {
   private stream?: MediaStream
   private context?: AudioContext
-  private playback?: HTMLAudioElement
+  private readonly playback = new Audio()
   private outputLevel?: ReturnType<typeof levelReader>
   private readonly signals: CallSignals
   private peer?: RTCPeerConnection
@@ -48,6 +49,7 @@ export class RealtimeAudio implements VoiceSession {
   private expiry?: number
   private warning?: number
   private meter?: number
+  private controlTimer?: number
 
   constructor(
     private readonly events: SessionEvents,
@@ -147,7 +149,7 @@ export class RealtimeAudio implements VoiceSession {
       }
     }
     peer.ontrack = ({ track }) => {
-      if (!this.events.active() || this.playback) return
+      if (!this.events.active() || this.playback.srcObject) return
       void this.playTrack(context, track).catch(() =>
         this.events.fail(
           'Enable audio playback for this site, then start a new call.',
@@ -161,8 +163,7 @@ export class RealtimeAudio implements VoiceSession {
     // A native media element drives WebRTC playout in Chromium. The analyser
     // is only a tap, so we never double-play the agent or feed the mic back.
     const stream = new MediaStream([track])
-    const playback = new Audio()
-    this.playback = playback
+    const playback = this.playback
     track.onended = () =>
       this.events.fail('The call ended. You can continue in Chat.')
     playback.onerror = () =>
@@ -198,6 +199,72 @@ export class RealtimeAudio implements VoiceSession {
     this.id = answer.id
     this.setDeadline(answer.seconds)
     await peer.setRemoteDescription({ type: 'answer', sdp: answer.sdp })
+    if (this.events.active() && answer.controls && this.api.controls)
+      this.watchControls(answer.id, this.api.controls)
+  }
+
+  private watchControls(
+    id: string,
+    read: NonNullable<LiveActions['controls']>,
+  ) {
+    // One request at a time. An old call cannot change the next call's settings.
+    let after = 0
+    const poll = async () => {
+      if (!this.events.active()) return
+      let delay = 700
+      try {
+        const commands = await read(id, after)
+        for (const command of commands) {
+          if (!this.events.active()) return
+          if (!Number.isSafeInteger(command.seq) || command.seq <= after)
+            continue
+          after = command.seq
+          this.control(command)
+        }
+      } catch (error) {
+        if (error instanceof AccessError) {
+          this.events.fail(describeError(error))
+          return
+        }
+        // The audio path can remain healthy through a transient API outage.
+        delay = 1800
+      }
+      if (this.events.active())
+        this.controlTimer = window.setTimeout(poll, delay)
+    }
+    this.controlTimer = window.setTimeout(poll, 700)
+  }
+
+  private control(command: VoiceControl) {
+    const current = Math.round(this.playback.volume * 100)
+    switch (command.action) {
+      case 'end':
+        return this.events.end()
+      case 'quiet':
+      case 'resume':
+        return this.signals.quiet(command.action === 'quiet')
+      case 'show':
+        return this.events.volume(current)
+      case 'quieter':
+        return this.setVolume(current - 20)
+      case 'louder':
+        return this.setVolume(current + 20)
+      case 'set':
+        if (command.percent !== undefined) this.setVolume(command.percent)
+    }
+  }
+
+  setVolume(percent: number) {
+    if (!Number.isInteger(percent)) return
+    const target = Math.max(0, Math.min(100, percent))
+    try {
+      this.playback.volume = target / 100
+      if (Math.round(this.playback.volume * 100) === target)
+        return this.events.volume(target)
+    } catch {
+      // Some devices only support changing volume with hardware controls.
+    }
+    this.events.volume(undefined)
   }
 
   private setDeadline(seconds: number) {
@@ -232,14 +299,13 @@ export class RealtimeAudio implements VoiceSession {
     window.clearTimeout(this.setupTimer)
     window.clearTimeout(this.expiry)
     window.clearTimeout(this.warning)
+    window.clearTimeout(this.controlTimer)
     window.clearInterval(this.meter)
     this.stream?.getTracks().forEach((track) => track.stop())
-    if (this.playback) {
-      this.playback.onpause = null
-      this.playback.onerror = null
-      this.playback.pause()
-      this.playback.srcObject = null
-    }
+    this.playback.onpause = null
+    this.playback.onerror = null
+    this.playback.pause()
+    this.playback.srcObject = null
     this.peer?.close()
     if (this.context && this.context.state !== 'closed')
       void this.context

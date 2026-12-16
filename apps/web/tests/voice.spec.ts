@@ -1,5 +1,6 @@
 import { test, expect, type Page } from '@playwright/test'
 import type { Action, State } from '../../../libs/common/contract'
+import type { VoiceControl } from '../../../libs/common/voice'
 
 type Fixture = {
   starts: number
@@ -18,7 +19,7 @@ declare global {
 }
 
 // Isolate these tests from credentials, real microphones and every API request.
-async function workspace(page: Page, realtime = false) {
+async function workspace(page: Page, realtime = false, controls = false) {
   const actions: Action[] = []
   const state: State = {
     project: 'Alder',
@@ -43,7 +44,7 @@ async function workspace(page: Page, realtime = false) {
     actions.push(action)
     const call =
       action.type === 'call'
-        ? { id: 'private-call', sdp: 'mock-answer', seconds: 60 }
+        ? { id: 'private-call', sdp: 'mock-answer', seconds: 60, controls }
         : undefined
     return route.fulfill({
       json: { state, call, reply: 'Your next step is to check the build.' },
@@ -324,6 +325,132 @@ test('a rejected call shows the public API reason and releases local audio', asy
     await page.evaluate(() => window.voiceFixture.microphone?.readyState),
   ).toBe('ended')
   await expect(page.getByRole('button', { name: 'End call' })).toHaveCount(0)
+})
+
+test('voice control requests reveal reply volume on demand and keep quiet mode distinct from muting', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 580 })
+  await mockPeer(page)
+  const { actions } = await workspace(page, true, true)
+  const controls: VoiceControl[] = []
+  const reads: { id: string; after: number }[] = []
+  await page.route('**/api/call-controls', (route) => {
+    reads.push(route.request().postDataJSON())
+    // Redeliver older commands to check exactly-once effects within the call.
+    return route.fulfill({ json: { controls } })
+  })
+  await page.getByRole('button', { name: 'Start a call' }).click()
+  await page.waitForFunction(() => !!window.voiceFixture.ready)
+  await page.evaluate(() => window.voiceFixture.ready?.())
+  const end = page.getByRole('button', { name: 'End call' })
+  const volume = page.getByRole('slider', { name: 'Reply volume' })
+  await expect(volume).not.toBeVisible()
+  await expect(end).toBeInViewport({ ratio: 1 })
+  const position = await end.boundingBox()
+  controls.push({ seq: 1, action: 'quieter' })
+  await expect(volume).toHaveValue('80')
+  expect(reads[0]).toEqual({ id: 'private-call', after: 0 })
+  expect(await end.boundingBox()).toEqual(position)
+  await volume.press('ArrowLeft')
+  await expect(volume).toHaveValue('79')
+  await volume.press('Escape')
+  controls.push({ seq: 2, action: 'quiet' })
+  await expect(page.getByText('Quiet mode', { exact: true })).toBeVisible()
+  await expect(volume).not.toBeVisible()
+  expect(
+    await page.evaluate(() => window.voiceFixture.microphone?.enabled),
+  ).toBe(true)
+  controls.push({ seq: 3, action: 'resume' }, { seq: 4, action: 'louder' })
+  await expect(page.getByText('Your turn', { exact: true })).toBeVisible()
+  await expect(volume).toHaveValue('99')
+  controls.push({ seq: 5, action: 'set', percent: 37 })
+  await expect(volume).toHaveValue('37')
+  await expect(volume).toBeInViewport({ ratio: 1 })
+  await expect(page.getByRole('timer')).toBeInViewport({ ratio: 1 })
+  controls.push({ seq: 6, action: 'end' })
+  await expect(page.getByRole('button', { name: 'Start a call' })).toBeEnabled()
+  expect(reads.at(-1)?.after).toBe(5)
+  expect(actions.map((action) => action.type)).toEqual(['call', 'end'])
+  expect(
+    await page.evaluate(() => window.voiceFixture.microphone?.readyState),
+  ).toBe('ended')
+})
+
+test('a late voice control cannot end a new call or alter its volume', async ({
+  page,
+}) => {
+  await mockPeer(page)
+  await workspace(page, true, true)
+  let release!: () => void
+  const paused = new Promise<void>((resolve) => {
+    release = resolve
+  })
+  let reads = 0
+  await page.route('**/api/call-controls', async (route) => {
+    if (reads++) return route.fulfill({ json: { controls: [] } })
+    await paused
+    await route.fulfill({
+      json: {
+        controls: [
+          { seq: 1, action: 'quieter' },
+          { seq: 2, action: 'end' },
+        ],
+      },
+    })
+  })
+  const start = async () => {
+    await page.getByRole('button', { name: 'Start a call' }).click()
+    await page.waitForFunction(() => !!window.voiceFixture.ready)
+    await page.evaluate(() => {
+      window.voiceFixture.ready?.()
+      delete window.voiceFixture.ready
+    })
+    await expect(page.getByText('Mic on', { exact: true })).toBeVisible()
+  }
+  await start()
+  await expect.poll(() => reads).toBe(1)
+  await page.getByRole('button', { name: 'End call' }).click()
+  await start()
+  const response = page.waitForResponse('**/api/call-controls')
+  release()
+  await response
+  await expect.poll(() => reads).toBeGreaterThan(1)
+  await expect(page.getByText('Mic on', { exact: true })).toBeVisible()
+  await expect(page.getByRole('slider')).not.toBeVisible()
+  await page.getByRole('button', { name: 'End call' }).click()
+})
+
+test('device-only audio volume gives a useful fallback and access loss ends the call', async ({
+  page,
+}) => {
+  await mockPeer(page)
+  await workspace(page, true, true)
+  await page.evaluate(() => {
+    Object.defineProperty(HTMLMediaElement.prototype, 'volume', {
+      get: () => 1,
+      set: () => {},
+    })
+  })
+  let authorized = true
+  await page.route('**/api/call-controls', (route) =>
+    authorized
+      ? route.fulfill({ json: { controls: [{ seq: 1, action: 'quieter' }] } })
+      : route.fulfill({
+          status: 403,
+          json: { message: 'Project access changed.' },
+        }),
+  )
+  await page.getByRole('button', { name: 'Start a call' }).click()
+  await page.waitForFunction(() => !!window.voiceFixture.ready)
+  await page.evaluate(() => window.voiceFixture.ready?.())
+  await expect(page.getByText('Use device volume')).toBeVisible()
+  await expect(page.getByRole('slider')).not.toBeVisible()
+  authorized = false
+  await expect(page.getByText('Project access changed.')).toBeVisible()
+  expect(
+    await page.evaluate(() => window.voiceFixture.microphone?.readyState),
+  ).toBe('ended')
 })
 
 test('blocked playback ends capture and offers chat without making another call', async ({

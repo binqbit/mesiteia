@@ -21,6 +21,7 @@ declare global {
       mic: MediaStreamTrack
       answer(offer: string): Promise<string>
       speak(enabled: boolean): void
+      volume(): number | undefined
       peak(): number
       close(): Promise<void>
     }
@@ -76,6 +77,7 @@ function installLoopback() {
           speak(enabled) {
             reply.gain.value = enabled ? 0.25 : 0
           },
+          volume: () => output?.volume,
           peak() {
             if (
               output?.paused ||
@@ -176,6 +178,9 @@ test('real WebRTC audio reaches the player before and during microphone mute', a
   const level = () => meter.evaluate((element: HTMLMeterElement) => element.value)
   const peak = () => page.evaluate(() => window.loopback.peak())
   const speaking = page.getByText('Mesiteia is speaking', { exact: true })
+  const volume = page.getByRole('slider', { name: 'Reply volume' })
+  const trigger = page.getByRole('button', { name: 'Reply volume' })
+  await expect(trigger).toHaveCount(0)
   await click('Start a call')
   await expect.poll(level).toBeGreaterThan(0)
   await expect(speaking).not.toBeVisible()
@@ -183,6 +188,20 @@ test('real WebRTC audio reaches the player before and during microphone mute', a
   await page.evaluate(() => window.loopback.speak(true))
   await expect.poll(peak).toBeGreaterThan(0.05)
   await expect(speaking).toBeVisible()
+  await expect(volume).not.toBeVisible()
+  await trigger.click()
+  await volume.press('Home')
+  await expect(page.getByText('Replies muted')).toBeVisible()
+  await expect.poll(peak).toBe(0)
+  expect(await page.evaluate(() => window.loopback.volume())).toBe(0)
+  expect(await level()).toBeGreaterThan(0)
+  await volume.press('PageUp')
+  await expect(volume).toHaveValue('10')
+  expect(await page.evaluate(() => window.loopback.volume())).toBeCloseTo(0.1)
+  await expect.poll(peak).toBeGreaterThan(0.05)
+  await volume.press('Escape')
+  await expect(volume).not.toBeVisible()
+  await expect(trigger).toBeFocused()
   await click('Mute mic')
   await expect.poll(level).toBe(0)
   expect(await page.evaluate(() => window.loopback.mic.enabled)).toBe(false)
@@ -199,6 +218,7 @@ test('real WebRTC audio reaches the player before and during microphone mute', a
   await expect.poll(level).toBeGreaterThan(0)
   expect(await page.evaluate(() => window.loopback.mic.enabled)).toBe(true)
   await click('End call')
+  await expect(trigger).toHaveCount(0)
   await expect.poll(() => actions).toEqual(['call', 'end'])
   expect(await page.evaluate(() => window.loopback.mic.readyState)).toBe('ended')
   expect(await peak()).toBe(0)

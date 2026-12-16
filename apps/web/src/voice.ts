@@ -50,6 +50,9 @@ function useDeviceAvailability(enabled: boolean) {
 export function useVoice(options: VoiceOptions) {
   const [state, setState] = useState<Status>('idle')
   const [muted, setMuted] = useState(false)
+  const [quiet, setQuiet] = useState(false)
+  const [volume, setVolume] = useState<number | undefined>(100)
+  const [volumeOpen, showVolume] = useState(false)
   const [micUnavailable, setMicUnavailable] = useState(false)
   const [deadline, setDeadline] = useState<number>()
   const meter = useRef<HTMLMeterElement>(null)
@@ -72,6 +75,9 @@ export function useVoice(options: VoiceOptions) {
     current.current = undefined
     call?.session.stop()
     setMuted(false)
+    setQuiet(false)
+    setVolume(100)
+    showVolume(false)
     levels.current = silence
     setMicUnavailable(false)
     setDeadline(undefined)
@@ -131,6 +137,17 @@ export function useVoice(options: VoiceOptions) {
         }
         if (meter.current) meter.current.value = Math.round(signal.input * 100)
       },
+      volume: (percent) => {
+        if (!events.active()) return
+        setVolume(percent)
+        showVolume(true)
+      },
+      quiet: (enabled) => {
+        if (events.active()) setQuiet(enabled)
+      },
+      end: () => {
+        if (events.active()) stop()
+      },
       deadline: (at) => {
         if (events.active()) setDeadline(at)
       },
@@ -149,7 +166,11 @@ export function useVoice(options: VoiceOptions) {
     }
     const session =
       options.open && options.end
-        ? new RealtimeAudio(events, { open: options.open, end: options.end })
+        ? new RealtimeAudio(events, {
+            open: options.open,
+            end: options.end,
+            controls: options.controls,
+          })
         : new DeviceSpeech(events, (text) => latest.current.onTurn(text))
     current.current = {
       session,
@@ -177,6 +198,12 @@ export function useVoice(options: VoiceOptions) {
     localAvailable,
     active: state !== 'idle' && state !== 'error',
     muted,
+    quiet,
+    volume,
+    volumeOpen,
+    showVolume,
+    adjustVolume: (percent: number) =>
+      current.current?.session.setVolume?.(percent),
     micUnavailable,
     deadline,
     meter,

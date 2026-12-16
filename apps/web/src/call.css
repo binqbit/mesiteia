@@ -7,10 +7,16 @@
 }
 .call-meta, .time-left, .mic-status, .call-controls { display: flex; align-items: center; justify-content: center }
 .call-meta { font-size: 13px; color: var(--muted); font-weight: 600; gap: 13px }
+.reply-volume, .volume-range { display: flex; align-items: center; gap: 6px }
+.reply-volume .icon { width: 44px; height: 44px; border-radius: 50%; color: var(--secondary) }
+.reply-volume .icon[aria-expanded="true"] { background: var(--tint); color: var(--accent) }
+.volume-range input { width: clamp(82px, 26vw, 128px); height: 44px; border-radius: 18px; cursor: pointer; accent-color: var(--accent) }
+.volume-range input:focus-visible { outline-offset: -1px; outline-width: 2px }
+.volume-range output { width: 3em; color: var(--ink); font-variant-numeric: tabular-nums }
 .time-left { font-variant-numeric: tabular-nums; gap: 6px; border-left: 1px solid var(--field-line); padding-left: 13px }
 .time-left.soon { color: var(--warning); font-weight: 750 }
 .time-left svg { width: 15px; height: 15px }
-.call-session .orb { width: clamp(110px, 21dvh, 210px) }
+.call-session .orb { width: clamp(180px, 100dvh - 620px, 270px) }
 .call-feedback h2 { font-size: clamp(29px, 4vw, 42px); color: var(--ink) }
 .call-feedback p { color: var(--secondary); margin-top: 7px; font-size: 14px; line-height: 1.45; min-height: 2.9em; text-wrap: balance }
 .mic-status { border-radius: 99px; background: var(--soft); color: var(--secondary); font-weight: 750; font-size: 13px; gap: 7px; padding: 8px 15px }
@@ -39,6 +45,8 @@
 .call-session + .conversation:empty { display: none }
 .call-session + .conversation:not(:empty) { flex: 1 1 118px; min-height: 68px; margin-top: 4px }
 @media (max-width: 460px) {
+  .call-meta { gap: 8px }
+  .time-left { padding-left: 8px }
   .call-controls { gap: 8px }
   .call-controls button { width: min(140px, calc(50% - 4px)); padding-inline: 9px; font-size: 14px; gap: 6px; min-height: 46px }
   .call-feedback p { font-size: 13px }
@@ -47,17 +55,30 @@
 }
 @media (max-height: 780px) {
   .call-session { padding-top: 8px; gap: 10px }
-  .call-session .orb { width: clamp(75px, 16dvh, 135px) }
+  .call-session .orb { width: clamp(126px, 100dvh - 550px, 180px) }
   .call-feedback h2 { font-size: 30px }
 }
 @media (max-height: 670px) {
   .call-session { gap: 8px }
-  .call-session .orb { width: 76px }
+  .call-session .orb { width: clamp(76px, 100dvh - 472px, 148px) }
   .call-feedback p { margin-top: 3px; font-size: 13px }
 }
 @media (max-height: 520px) {
-  .call-session .orb { display: none }
   .call-session { padding-top: 4px }
   .call-feedback h2 { font-size: 25px }
   .call-controls button { min-height: 44px }
+}
+@media (max-height: 520px) and (max-width: 519px) {
+  .call-session .orb { display: none }
+}
+@media (max-height: 520px) and (min-width: 520px) {
+  .call-session {
+    display: grid;
+    justify-items: center;
+    grid-template-columns: 28% 1fr;
+    width: min(100%, 540px);
+    column-gap: 14px;
+  }
+  .call-session .orb { grid-column: 1; grid-row: 1 / 5; width: 100% }
+  .call-meta { gap: 8px }
 }
