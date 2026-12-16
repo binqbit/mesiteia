@@ -1,82 +1,71 @@
 # How it works
 
-This story illustrates the intended working day. To try the running two-person workflow, use the [demo guide](run.md). Proactive invitations and automatic follow-up questions outside standup are design examples.
+Maya is building a search service. Sam is writing the **adapter**, the code that turns its responses into results people can see in the app. Jira still says the service is *In Progress*. Sam has a more specific question. Can he start testing the adapter today?
 
-Imagine a team building search. Maya owns the API, the service that sends search results to the app. Sam is writing an **adapter**, a small piece of code that turns those results into something the app can display. Jira links their two tasks. Maya’s work is still *In Progress*.
+You can follow their day in the [local demo](run.md). Choose **Alder** for Maya and Sam or **Birch** to include their teammate Jo. Choose **Log in** and use the profile menu to switch people. Anyone at this computer can try each role, so use fictional details. In an [installed Jira app](jira.md), open **Apps → Mesiteia** with your own Atlassian account.
 
-## 1. Maya calls her agent
+The example works in text with `npm run demo:offline`. The demo starts with two shared updates that last 48 hours. OpenAI adds free-form chat, [live calls](voice.md) and help with summaries and standup priorities when the organizer has enabled and funded those features.
 
-Maya chooses **Start a call** to ask what Sam is waiting for. When she sees **Mic on**, she asks her question. She can [mute her microphone](voice.md#during-a-call) and still hear the reply. If she’s in a shared room, she can use **Chat** instead. She can also attach a file to give the agent context.
+## 1. Maya talks to her assistant
 
-If Maya asks for a comparison that takes longer, her agent can [delegate it](voice.md#let-the-assistant-work-in-the-background). They can keep talking. After the call, Maya can open **Activity** for the private result and a summary of their conversation. Neither one goes to Sam automatically.
+Maya opens **Assistant** and types an update. On a call, she can give the same update in her own words.
 
-> **Maya**  
-> The v2 response looks good. I still need to run the test on build 184 in staging.
->
-> **Agent**  
-> Is the way we get the next page settled too?
->
-> **Maya**  
-> Yes. The cursor is fixed for v2. The live service still needs testing.
+> Remember the response format is stable. The cursor is fixed. I still need to test v2 on staging build 184.
 
-The cursor tells the app where to continue when someone asks for more results. A change to that detail would force Sam to redo part of the adapter.
+The cursor tells the app where to continue when someone asks for the next page. Sam needs it to stay the same while he builds the adapter. He can test with sample responses while Maya checks the real service in the team's staging environment.
 
-In **My Notes**, Maya finds a draft. It says “The v2 format looks stable. The live check on build 184 in staging is pending.” She adds “The cursor is settled too, for sample responses.” The distinction will matter later.
+Maya can also talk through personal plans. She types “Remember I'm busy Friday because of a Birch release.” In **My notes → Shared details**, she sees the exact sentence her assistant can use.
+
+> Unavailable on Friday.
+
+A clear work update, blocker or weekday absence from chat or a call can be shared with the project team automatically for 48 hours. The reason for Maya's absence stays in her notebook. To keep the entire update out of team conversations, Maya can include “Keep this private” in the same message. She can also write directly in **My notes**. A note created or edited there stays private until she chooses **Preview & share** and a time limit.
 
 ## 2. Maya picks up where she left off
 
-Maya ends the call. After a meeting, she opens a new conversation and asks, “Did we settle pagination?” Her agent remembers the correction about the cursor and reminds her that the live check is still open. It draws on the note she can see and edit. Mesiteia keeps the note without a permanent archive of the audio, chat or file.
+Later, Maya asks “What should I work on next?” Then she opens **My notes → Memory**. **Today so far** draws on short chat summaries, saved notes, call summaries and assignments. A chat that already produced a note can appear through that note. The local assistant recognizes a few topics, such as reviewing the board or planning a handoff. It won't remember every remark.
 
-## 3. Sam says what would be enough
+The week and month update as the days fill in. Maya can ask “Show me my weekly summary” or choose an earlier date. A new conversation can start with highlights from today, yesterday, this month and last month, plus preferences she has shared. On a funded call, she can ask the assistant to look up an earlier day.
 
-Sam’s agent has an open question from yesterday. At a time Sam welcomes calls, it asks, “Got a minute to work out what comes after the filters?” Sam accepts and says, “I’m finishing the filters now. After that, I can build the adapter with made-up responses if the cursor is settled. Otherwise I’ll fix the keyboard shortcut.”
+After a live call, **Activity** shows the private summary when processing succeeds. If Maya delegated a task, she can check its progress there too. Mesiteia keeps no recording, raw transcript or permanent chat log. **New chat** clears the screen. To remove saved information, Maya deletes the relevant chat memory, note, summary or task. A separate record of the same fact may still exist.
 
-Sam names build 184 in staging, the team’s test environment, as the target. The agent checks the linked tasks in Jira. If there are two possible versions, it asks Sam which one matters. Sam has allowed the agent to clarify which parts of v2 are safe for tests. It picks the smallest useful question. The shortcut is Sam’s own alternative and stays in Sam’s notes.
+## 3. Sam asks a question before standup
 
-## 4. The agents check the missing detail
+Switch to Sam and type “Ask Maya about the cursor.” Maya's assistant checks her current shared details and can answer immediately.
 
-At the scheduled standup, the agents open a conversation in Mesiteia. Maya and Sam can keep working. Sam can also ask the same question between standups. Maya has allowed routine updates about the v2 contract and the pending check for this pair. Her agent works out what Sam needs to hear. It can reply on its own.
+> The pagination cursor is stable.
 
-Sam’s agent asks, “Can I rely on the same next-page behavior in v2?” Maya’s agent checks what she has settled. Sam’s agent also asks whether the test on the live service has passed. Maya can inspect the resulting answer.
+Only Sam and Maya see this exchange in **Standup → Agent messages**. The assistants use a standard question for the selected topic. Sam's original message and private explanation stay out of the exchange. If the answer is missing or contradictory, Maya sees **For you to confirm**. An update from Maya can change the answer while the question is open.
 
-> Sam can rely on the v2 response format and cursor for sample responses until 4 p.m. today. The live check is still pending.
+Sam can also say “Tell Maya I accepted the task.” Her assistant receives an acknowledgement. No email goes out and the Jira issue stays unchanged.
 
-Maya can narrow the permission or withdraw it. Keeping a note on its own grants no permission to send it. Sam receives only what Maya allows. If no answer is available, Sam sees the open question without learning whether Maya has a private note about it.
+## 4. The agents meet
 
-## 5. The agents wrap up
+In **Standup → My talking points**, Sam sees the updates his agent can share and questions it might ask. Choose **Run standup** to see the result now. For automatic meetings, the team first has a full day to work. Mesiteia looks for a quiet time across participants' local hours and recent activity. Anyone can pause the schedule with **Daily standup**.
 
-The agents keep a detailed summary in Mesiteia, including which version they discussed, what Sam needed, what Maya’s agent could confirm and which test remains open. For people allowed to see both parts, the short recap might read as follows.
+Open **Detailed report** to follow the conversation.
 
-> Search can proceed with sample responses. The live connection is waiting for the v2 check on staging build 184. Maya can confirm the result.
+1. Each agent gives an update. A teammate with no confirmed news can still take part.
+2. The agents ask about missing details. An answer can make a planned question unnecessary.
+3. They compare the updates. Sam can use samples, but the live connection still needs verification. A Friday handoff would clash with Maya's availability.
+4. They leave questions for the people who can answer them. In Birch, switch to Jo, type “My task is blocked” and run standup again. Jo gets a question about what would help.
 
-Nobody has to read through the conversation to find the decision. A manager who needs an update can receive only the points cleared for that audience.
+**Shared recap** brings together the decision, next steps and remaining questions. **Team updates** shows what each agent contributed. People with access to the project can see who gave each update. Leaving out a private reason does not make the speaker anonymous.
 
-## 6. Each person gets a different plan
+## 5. Each person gets a different plan
 
-Maya’s agent suggests running the v2 contract check on the build Sam will use. This test checks whether the service returns results as agreed. Sam receives a proposal with five practical answers.
+Back in **Assistant**, type “Good morning” while the meeting is current. Compare the briefing as Maya and Sam.
 
-| Sam’s question | Example answer |
+| Maya | Sam |
 | --- | --- |
-| What can I start? | After the filters, write the adapter and test it with sample responses, also called mocks. |
-| What should wait? | Keep the live service disconnected. |
-| What would change that? | A passing v2 contract check on build 184 in the staging environment. |
-| Who can confirm it? | Maya owns that check. Sam decides whether to take the next step. |
-| How long can I rely on this? | Until 4 p.m. today, or earlier if the underlying agreement changes. |
+| Verify the format and cursor on the intended build. | Finish the filters, then test the adapter with sample responses. |
+| Confirm the staging result before a live review. | Keep the service disconnected until the check and review. |
 
-The plan appears in Mesiteia and leaves Jira unchanged. The example uses one team time zone. Sam can accept the proposed next step, ask for a correction, or decline. Maya’s statement gives Sam a reason to proceed with mock tests. It makes no commitment about when the live service will be ready.
+Sam can accept or decline his proposal inside Mesiteia. The report lasts up to a day and can expire earlier if a shared update expires. Removing a permission can invalidate the plan immediately. A teammate may still remember an answer they saw earlier.
 
-Sam’s agent can also say, “Your last two adapters took most of an afternoon. Leave room for review, then check whether the live test has passed.” That private estimate can help Sam plan the afternoon. It never counts as a passing test.
+## 6. Change one answer and keep Jira the same
 
-The next time Maya calls, her agent can remind her which check Sam is waiting for. She can correct the follow-up note just as she corrected the original one.
+As Maya, go to **My notes → All notes**. Find the note whose **What teammates see** line says the cursor is stable. Edit it to say “The response format is stable. The cursor will change.” Choose **Preview & share**, select a time limit and run standup again. Sam can now work on the independent keyboard shortcut. That alternative appears only in Sam's plan.
 
-## 7. Change one answer and keep Jira the same
-
-**If the cursor may change**, Sam’s agent suggests fixing the keyboard shortcut. That choice comes from Sam. The agent leaves the search work alone.
-
-**If the cursor is still an open question**, the agent asks for clarification. Sam can work on something independent while waiting. The agent keeps “unknown” distinct from “Maya says it will change.”
-
-**If a test passes on build 183**, the plan for mock tests can still stand. The result says nothing conclusive about build 184. Even a matching result calls for review before anyone connects the service.
-
-**If Maya revises or withdraws her statement**, the old advice goes out of date. Sam sees that a fresh answer is needed. A replacement needs to pass Maya’s current sharing rules before Sam can use it.
+If both versions remain shared, the agents ask for clarification. To test a different uncertainty, open **Jira work** in the demo. A simulated pass on build 183 leaves build 184 unverified. Even a matching pass leads to human review before anyone connects the service.
 
 [Read about sharing and privacy](privacy.md) · [See how the parts fit together](architecture.md) · [Back to the concept](README.md)
