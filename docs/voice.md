@@ -2,9 +2,11 @@
 
 In **Assistant**, check the label under **Start a call** to see where your speech goes. Click once to connect and allow microphone access if your browser asks. The app never opens the microphone on login. You can read the [privacy policy](privacy.md) from the home page or the link below the message box.
 
-For a live call in the [local demo](run.md#enable-openai), put `OPENAI_API_KEY` in the root `.env` and restart `npm run demo`. When the call label mentions OpenAI, starting a call spends from the organizer’s allowance. Use `npm run demo:offline` for on-device speech and local chat only.
+For a live call in the [local demo](run.md#enable-openai), put `OPENAI_API_KEY` in the root `.env` and restart `npm run demo`. The key enables paid chat and Realtime calls by default. A call labeled OpenAI draws on the organizer’s allowance. Use `npm run demo:offline` for on-device speech and local chat only.
 
-Wait for **Mic on** and speak first. Try saying “Remember that I still need to test build 184 in staging.” Pause for a reply, then ask “What do you remember?” Choose **End call** and check **My notes**. Correct the build number there if the assistant misheard it. You can also delete the note there. Sharing requires a separate decision, including a review of the wording and time limit.
+Wait for **Mic on** and speak first. Try saying “Remember that I still need to test build 184 in staging.” Pause for a reply, then ask “What do you remember?” Choose **End call** and check **My notes**. Correct the build number there if the assistant misheard it.
+
+**Your agent can automatically share a short work update for 48 hours.** In this example, teammates can learn that the staging check is pending. The detailed call summary stays private. Say “Keep this private” in the same update to withhold it. Review the exact wording under **My notes → Shared details**. Choose **Review sharing → Withdraw sharing** to stop future use.
 
 ## During a call
 
@@ -41,9 +43,15 @@ Mesiteia asks the browser for echo cancellation, noise suppression and automatic
 
 On-device speech with local chat uses rules to answer simple questions and keep private notes. Say “Remember” to dictate a note. The demo can also pick out a few facts about the sample project.
 
-If the screen says **Chat uses OpenAI**, the recognized text can go to OpenAI for a reply even though recognition happens on your device. The request can include your first name, work items, a recent plan, reminders from past calls, task updates and excerpts from up to six private notes.
+If the screen says **Chat uses OpenAI**, the recognized text can go to OpenAI for a reply even though recognition happens on your device. The request can include your first name, teammate names, work items, a recent plan, calendar summaries, agent replies, reminders from past calls, task updates and excerpts from up to six private notes.
 
-**OpenAI Realtime** is an optional paid call with an AI voice. Your browser streams audio directly to OpenAI. Mesiteia provides your first name and a short view of your project work. The assistant can look for matching notes and past call summaries, and save a short note on request. It cannot use the call to publish, delete or edit Jira work. You can interrupt a reply by speaking.
+**OpenAI Realtime** is an optional paid call with an AI voice. Your browser streams audio directly to OpenAI. Mesiteia provides your first name, teammate names and a short view of your project work and recent memory. You can interrupt a reply by speaking.
+
+### Ask about your team
+
+After a standup, try “Good morning.” When a current briefing is available, your agent can summarize what changed, suggest a first step and ask about a remaining question. Then try “Ask Sam about the adapter.” In Birch, try “Ask Jo about availability.”
+
+The agent uses the project roster to identify the recipient. It can send a standard work question or relay your explicit acceptance of a task. The other assistant answers from currently shared details or leaves a question for its owner. You can check both sides in the demo by switching people and opening **Standup → Agent messages**. This exchange never edits Jira or sends a message to a person.
 
 ## Let the assistant work in the background
 
@@ -53,9 +61,11 @@ When a result is ready during the call, Mesiteia can mention it in a pause. If y
 
 ## What the next call remembers
 
-OpenAI transcribes speech for the recap. Mesiteia keeps the turn text in memory briefly and sends it with confirmed task and note actions for summarization. It stores the resulting private summary and a shorter reminder. It does not keep the original transcript or audio. Look under **Activity → Call summaries** for the topics, agreements, corrections, open questions and communication preferences. The assistant can miss or misunderstand details, especially after an interruption. Check important decisions and delete any unwanted summary. Saved notes and tasks have separate delete controls.
+OpenAI transcribes speech for the recap. Mesiteia keeps the turn text in memory briefly and sends it with confirmed task and note actions for summarization. When a call includes a team briefing or agent replies, the recap uses only the caller’s side of the conversation and the confirmed actions. Mesiteia stores the resulting private summary and a shorter reminder. It does not keep the original transcript or audio.
 
-New calls use short reminders from up to two recent calls and recent task updates. If more detail is needed, the assistant can look up matching excerpts. A missing transcript, a service interruption or a depleted allowance can prevent a recap. The browser’s on-device mode does not generate these summaries.
+Look under **Activity → Call summaries** for the topics, agreements, corrections, open questions and communication preferences. The assistant can miss or misunderstand details, especially after an interruption. Check important decisions and delete any unwanted summary. A clear update from the call can also appear as a separate note after hangup. Saved notes and tasks have their own delete controls.
+
+New calls can include highlights from today, yesterday, this month and last month, explicit preferences, reminders from up to two recent calls, task updates and recent agent exchanges. Ask about an earlier date to look up a day, week or month, or ask about a topic to find matching notes and call summaries. You can review dated summaries in **My notes → Memory**. A missing transcript, a service interruption or a depleted allowance can prevent a recap. The browser’s on-device mode does not generate Realtime call summaries.
 
 OpenAI has its own [API data controls and retention rules](https://developers.openai.com/api/docs/guides/your-data). Removing a note from Mesiteia does not erase information already sent to a provider.
 
@@ -65,7 +75,7 @@ OpenAI has its own [API data controls and retention rules](https://developers.op
 
 A Realtime call lasts up to one minute and allows up to eight model responses. A tool call or a decision to stay silent can use a response. The eighth response is reserved for wrapping up. The timer shows the remaining time and a warning appears for the last ten seconds. If the connection fails or the allowance runs out, the call can end before you hear a closing sentence.
 
-Mesiteia sets aside $1.3312 before connecting. This can make your available allowance look low during a call. The unused portion returns when the server confirms usage and disconnection. If it cannot confirm both, the reservation stays in place. Actual charges depend on usage. Web searches, worker analysis and post-call summaries use the same organizer allowance and may incur costs after hangup.
+Mesiteia sets aside $1.3312 before connecting. This can make your available allowance look low during a call. The unused portion returns when the server confirms usage and disconnection. If it cannot confirm both, the reservation stays in place. Actual charges depend on usage. Web searches, worker analysis and private summaries can incur costs after hangup. The organizer’s [limits](run.md#enable-openai) keep a separate daily amount for standup.
 
 ## If you see Voice setup
 

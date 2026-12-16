@@ -10,7 +10,11 @@ Open [Mesiteia on this computer](http://127.0.0.1:3180), choose a workspace and 
 
 ## What starts
 
-The credentials job generates separate administrator and application passwords in named volumes. PostgreSQL creates a non-superuser account for Mesiteia. A single migration job prepares the database. The worker uses Kafka for standup IDs. When Realtime is enabled, it also picks up private tasks directly from PostgreSQL. The API serves the web client. A small Caddy gateway connects the browser to that API without giving the default demo app an external network route.
+The credentials job generates separate administrator and application passwords in named volumes. PostgreSQL creates a non-superuser account for Mesiteia. A single migration job prepares the database. The API serves the web client. A small Caddy gateway connects the browser to that API without giving the default demo app an external network route.
+
+The worker uses Kafka for standup IDs. It also maintains private daily, weekly and monthly summaries in PostgreSQL and, when Realtime is enabled, picks up private tasks there. Try **My notes → Memory** and **Standup → Agent messages**. Alder includes Maya and Sam. Birch adds Jo.
+
+Daily standups start enabled for new projects. The scheduler waits a full day after activity begins, then looks for a quiet time across the team’s time zones. Anyone can pause the schedule in **Standup**. Choose **Run standup** to test it immediately. Clear work updates from chat or calls can be shared automatically for 48 hours. Review the wording or withdraw a shared detail in **My notes**. See [the demo walkthrough](run.md#review-memory-and-sharing).
 
 Check [readiness](http://127.0.0.1:3180/api/health) or use the commands below. Successful one-time jobs exit with code zero. A stale worker heartbeat makes the readiness check fail.
 
@@ -51,4 +55,6 @@ Add `-f infra/openai.yaml` after `-f compose.yaml` for DEMO, or after the LIVE o
 
 Set `OPENAI_API_KEY`, `OPENAI_FUND_USD`, `OPENAI_DAILY_USD`, `OPENAI_PERSON_USD` and `OPENAI_STANDUP_USD` in the protected operator environment. The standup reserve must be below both the total and daily funds. Enable `OPENAI_CHAT=true` or `OPENAI_VOICE=true` only for the approved features. Both switches default to false.
 
-Voice enables Realtime calls, input transcription, private call summaries, analysis and public web lookups. Accepted tasks can incur charges after hangup or when a funded worker restarts. Use **Activity → Tasks** to cancel pending work. For an example and spending details, see [the local guide](run.md#enable-openai).
+Enabling either feature also allows the worker to send private calendar summaries to OpenAI for refinement and use the team reserve to prioritize standup questions. The standup request uses numbered participants, shared updates and candidate questions. If funding runs low, local summaries and standups remain available.
+
+Voice enables Realtime calls, input transcription, private call summaries, analysis and public web lookups. Accepted tasks can incur charges after hangup or when a funded worker restarts. Use **Activity → Tasks** to cancel pending work. For an example and spending details, see [the local guide](run.md#enable-openai). The standalone `npm run demo` enables both chat and voice by default when a key is present. Use `npm run demo:offline` to ignore that key.
