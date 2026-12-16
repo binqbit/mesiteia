@@ -1,11 +1,13 @@
 import api, { getAppContext, invokeRemote, route } from '@forge/api'
 import Resolver from '@forge/resolver'
-import { signCommand } from './bridge'
+import { forgePath } from '../../../libs/common/jira'
+import { readRemoteResponse, signCommand } from './bridge'
 
 const resolver = new Resolver()
 resolver.define('api', async ({ payload, context }) => {
   try {
-    if (!context.accountId || !context.cloudId || context.actorAccountId) throw new Error('User required')
+    if (!context.accountId || !context.cloudId || context.actorAccountId)
+      throw new Error('User required')
     const { json, signature } = await signCommand(
       payload,
       {
@@ -26,15 +28,19 @@ resolver.define('api', async ({ payload, context }) => {
     )
     const response = await invokeRemote('mesiteia-api', {
       method: 'POST',
-      path: '/forge/commands',
+      path: forgePath,
       body: json,
-      headers: { 'Content-Type': 'application/json', 'X-Mesiteia-Signature': signature },
+      headers: {
+        'Content-Type': 'application/json',
+        'X-Mesiteia-Signature': signature,
+      },
     })
-    if (!response.ok) throw new Error('Request unavailable')
-    return await response.json()
+    return await readRemoteResponse(response)
   } catch {
     // Forge exposes resolver exceptions to the caller. Keep private details out of errors.
-    throw new Error('Unable to complete this request. Check Mesiteia access and reconnect.')
+    throw new Error(
+      'Unable to complete this request. Check Mesiteia access and reconnect.',
+    )
   }
 })
 export const handler = resolver.getDefinitions()

@@ -12,7 +12,13 @@ test('Forge accepts a signed site-bound request once identity and context agree'
   const installationId = 'ari:cloud:ecosystem::installation/abc'
   const id = 'ari:cloud:ecosystem::app/app'
   const environment = { id: 'ari:cloud:ecosystem::environment/app/prod' }
-  const binding = { cloudId, maya: 'one', sam: 'two', search: 'DEV-1', adapter: 'DEV-2' }
+  const binding = {
+    cloudId,
+    maya: 'one',
+    sam: 'two',
+    search: 'DEV-1',
+    adapter: 'DEV-2',
+  }
   const env = {
     MESITEIA_JIRA_BINDING: JSON.stringify(binding),
     FORGE_BRIDGE_SIGNING_KEY: key.toString('base64'),
@@ -59,11 +65,19 @@ test('Forge accepts a signed site-bound request once identity and context agree'
   )
   assert.deepEqual(received, JSON.parse(signed.json))
   await assert.rejects(
-    authenticate(Buffer.from(signed.json + ' '), header, signed.signature, env, async () => pair.publicKey),
+    authenticate(
+      Buffer.from(signed.json + ' '),
+      header,
+      signed.signature,
+      env,
+      async () => pair.publicKey,
+    ),
     /Invalid Forge request/,
   )
   const bindingId = createHash('sha256')
-    .update(JSON.stringify([cloudId, 'one', 'two', 'DEV-1', 'DEV-2', null, null]))
+    .update(
+      JSON.stringify([cloudId, 'one', 'two', 'DEV-1', 'DEV-2', null, null]),
+    )
     .digest('hex')
   const body = {
     installationId,
@@ -87,7 +101,13 @@ test('Forge accepts a signed site-bound request once identity and context agree'
       .update('POST\n/forge/commands\n')
       .update(raw)
       .digest('base64')
-    return authenticate(raw, auth, badSignature ? 'invalid' : signature, env, async () => pair.publicKey)
+    return authenticate(
+      raw,
+      auth,
+      badSignature ? 'invalid' : signature,
+      env,
+      async () => pair.publicKey,
+    )
   }
   assert.deepEqual(await verify(), body)
   assert.deepEqual((await verify({ issues: [] })).issues, [])
@@ -108,6 +128,17 @@ test('Forge accepts a signed site-bound request once identity and context agree'
     '',
     await token({}, 'wrong'),
     await token({ actorAccountId: 'admin' }),
+    await token({ principal: 'other' }),
+    await token({ icLabel: 'unsupported' }),
+    await token({
+      app: {
+        ...app,
+        installation: {
+          id: installationId,
+          contexts: [{ name: 'confluence', cloudId }],
+        },
+      },
+    }),
     await token({ app: { ...app, environment: { id: 'other' } } }),
     await token({ context: { cloudId: 'another' } }),
   ]) {

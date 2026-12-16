@@ -1,9 +1,13 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { createHmac, randomBytes } from 'node:crypto'
-import { signCommand } from '../src/bridge'
+import { readRemoteResponse, signCommand } from '../src/bridge'
 
-const context = { installationId: 'installation', cloudId: 'site', actor: 'account2' }
+const context = {
+  installationId: 'installation',
+  cloudId: 'site',
+  actor: 'account2',
+}
 const config = {
   cloudId: 'site',
   maya: 'account1',
@@ -22,7 +26,10 @@ async function read(key: string, user?: string) {
     key,
     id: key,
     fields: {
-      assignee: { accountId: api ? config.maya : config.sam, displayName: api ? 'Jamie' : 'Alex' },
+      assignee: {
+        accountId: api ? config.maya : config.sam,
+        displayName: api ? 'Jamie' : 'Alex',
+      },
       summary: user ? 'Other viewer text' : key,
       status: { name: 'In Progress' },
       description: 'confidential',
@@ -30,7 +37,9 @@ async function read(key: string, user?: string) {
         {
           id: 'link',
           type: { outward: 'blocks' },
-          [api ? 'outwardIssue' : 'inwardIssue']: { id: api ? config.adapter : config.search },
+          [api ? 'outwardIssue' : 'inwardIssue']: {
+            id: api ? config.adapter : config.search,
+          },
         },
       ],
     },
@@ -63,7 +72,10 @@ test('read both views and strip all private fields before signing', async () => 
       .update('POST\n/forge/commands\n' + json)
       .digest('base64'),
   )
-  assert.doesNotMatch(json, /confidential|Other viewer|spoof|account1|issuelinks/)
+  assert.doesNotMatch(
+    json,
+    /confidential|Other viewer|spoof|account1|issuelinks/,
+  )
   const cmd = JSON.parse(json)
   assert.equal(cmd.role, 'sam')
   assert.deepEqual(cmd.names, { maya: 'Jamie', sam: 'Alex' })
@@ -91,8 +103,19 @@ test('optional issues stay private and inaccessible alternatives are dropped', a
 })
 
 test('failed checks withhold the entire pair without blocking withdrawal', async () => {
-  const command = { method: 'POST', path: '/api/action', body: { type: 'withdraw', id: 'note-1' } }
-  for (const fault of ['forbidden', 'missing link', 'reversed', 'wrong assignee', 'moved', 'changed']) {
+  const command = {
+    method: 'POST',
+    path: '/api/action',
+    body: { type: 'withdraw', id: 'note-1' },
+  }
+  for (const fault of [
+    'forbidden',
+    'missing link',
+    'reversed',
+    'wrong assignee',
+    'moved',
+    'changed',
+  ]) {
     const { json } = await signCommand(
       command,
       context,
@@ -103,8 +126,10 @@ test('failed checks withhold the entire pair without blocking withdrawal', async
         if (user && key === config.search) {
           if (fault === 'forbidden') throw Error('Denied')
           if (fault === 'missing link') item.fields.issuelinks = []
-          if (fault === 'reversed') item.fields.issuelinks[0]!.type.outward = 'is blocked by'
-          if (fault === 'wrong assignee') item.fields.assignee.accountId = 'other'
+          if (fault === 'reversed')
+            item.fields.issuelinks[0]!.type.outward = 'is blocked by'
+          if (fault === 'wrong assignee')
+            item.fields.assignee.accountId = 'other'
           if (fault === 'moved') item.key = 'OTHER-1'
           if (fault === 'changed') item.fields.status.name = 'Done'
         }
@@ -120,7 +145,11 @@ test('failed checks withhold the entire pair without blocking withdrawal', async
 test('reject unsupported calls before Jira contact', async () => {
   let reads = 0
   for (const [payload, ctx, cfg] of [
-    [{ method: 'POST', path: '/api/action', body: { type: 'switch' } }, context, config],
+    [
+      { method: 'POST', path: '/api/action', body: { type: 'switch' } },
+      context,
+      config,
+    ],
     [{ method: 'GET', path: '/api/state?admin' }, context, config],
     [state, { ...context, actor: 'unknown' }, config],
     [state, { ...context, cloudId: 'other' }, config],
@@ -135,4 +164,46 @@ test('reject unsupported calls before Jira contact', async () => {
     )
   }
   assert.equal(reads, 0)
+})
+
+test('forward voice actions through the same signed channel as text commands', async () => {
+  for (const body of [
+    { type: 'call', sdp: 'session offer' },
+    { type: 'end', id: 'call-123' },
+  ]) {
+    const { json } = await signCommand(
+      { method: 'POST', path: '/api/action', body },
+      context,
+      JSON.stringify(config),
+      secret,
+      read,
+    )
+    assert.deepEqual(JSON.parse(json).body, body)
+  }
+})
+
+test('forward a LIVE answer or a safe refusal without exposing transport diagnostics', async () => {
+  const call = {
+    state: { mode: 'LIVE' },
+    call: { id: 'call-123', sdp: 'session answer', seconds: 30 },
+  }
+  assert.deepEqual(await readRemoteResponse(Response.json(call)), call)
+  const message = 'This call exceeds the remaining allowance.'
+  const refusal = Response.json(
+    { statusCode: 422, message, internal: 'private' },
+    { status: 422 },
+  )
+  assert.deepEqual(await readRemoteResponse(refusal), { message })
+  const outage = await readRemoteResponse(
+    new Response('provider diagnostics', { status: 503 }),
+  )
+  assert.match(String(outage.message), /Workspace unavailable/)
+  assert.doesNotMatch(JSON.stringify(outage), /diagnostics/)
+  for (const response of [
+    Response.json({ message: 'internal' }, { status: 403 }),
+    Response.json({ message: 'internal' }, { status: 422 }),
+    Response.json({ state: { mode: 'DEMO' } }),
+    new Response('bad format', { status: 502 }),
+  ])
+    await assert.rejects(readRemoteResponse(response), /Unable to validate/)
 })

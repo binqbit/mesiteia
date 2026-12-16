@@ -16,7 +16,7 @@ If the dependency disappears, check that both people can open both work items an
 
 ## Build the package
 
-Use Node 24 LTS and npm. From the repository root run the following commands.
+Use a current Node 24 LTS release and npm. Run these commands from a complete checkout. The resolver and API share their Jira configuration and signing code in `libs/common/jira.ts`.
 
 ```sh
 npm ci --prefix apps/web
@@ -29,7 +29,9 @@ The build compiles the same web client in Forge mode into `apps/forge/dist`. It 
 
 ## Configure the two sides
 
-An authorized maintainer needs a [Forge CLI](https://developer.atlassian.com/platform/forge/getting-started/) login and a reachable HTTPS deployment of the API, worker, PostgreSQL and Kafka. Use a dedicated LIVE deployment. Keep paid features disabled unless separately configured and approved. Allow the API to retrieve Atlassian's public signing keys. Only the API needs the following Forge settings.
+An authorized maintainer needs a [Forge CLI](https://developer.atlassian.com/platform/forge/getting-started/) login and a dedicated [LIVE deployment](compose.md#connect-an-authorized-jira-site). Expose only the API's `POST /forge/commands` route over public HTTPS. Keep the database, broker and worker private. Allow the API to retrieve [Atlassian's public signing keys](https://developer.atlassian.com/platform/forge/remote/essentials/#verifying-remote-requests). The API checks the Forge token and a signature over the exact request bytes. Preserve the authorization and `X-Mesiteia-Signature` headers.
+
+Keep paid features disabled unless separately configured and approved. When enabled, text and call requests use the same signed route. The browser sends call setup data through Forge and exchanges audio directly with OpenAI. A [Forge iframe can request microphone access](https://developer.atlassian.com/platform/forge/custom-ui/iframe/). Browser permissions and network policies can still prevent a call. If a call fails, check the notice in the app and continue with text.
 
 | Setting | Where to set it |
 | --- | --- |
