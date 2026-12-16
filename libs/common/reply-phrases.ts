@@ -373,6 +373,24 @@ export const meeting: Record<string, Pair> = {
     'Перемкнися на сполучення клавіш',
     'Переключись на сочетание клавиш',
   ],
+  'Switch to independent work': [
+    'Візьми завдання, яке не залежить від API',
+    'Возьми задачу, которая не зависит от API',
+  ],
+  'Prepare adapter error tests': [
+    'Підготуй перевірки обробки помилок в адаптері',
+    'Подготовь проверки обработки ошибок в адаптере',
+  ],
+  'Draft timeout and cancellation test cases without assuming a response format or cursor.':
+    [
+      'Опиши сценарії тайм-ауту та скасування запиту без прив’язки до формату відповіді чи курсора.',
+      'Опиши сценарии тайм-аута и отмены запроса без привязки к формату ответа или курсору.',
+    ],
+  'Keep the service disconnected until the API owner confirms the contract and verifies the target build.':
+    [
+      'Поки відповідальний за API не підтвердить контракт і не перевірить потрібну збірку, залиш сервіс відключеним.',
+      'Пока ответственный за API не подтвердит контракт и не проверит нужную сборку, оставь сервис отключённым.',
+    ],
   'Hold the adapter': ['Відклади адаптер', 'Отложи адаптер'],
   'Ask for the missing confirmation before starting integration.': [
     'Запитай про відсутнє підтвердження перед початком інтеграції.',

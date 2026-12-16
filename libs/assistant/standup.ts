@@ -218,6 +218,10 @@ export function readMeeting(
   if (
     !current(m, s, at) ||
     !authorized(v) ||
+    // Only a demo has a simulated staging check. Never carry a simulated
+    // approval into a proposal for a real Jira dependency.
+    (v.mode === 'LIVE' &&
+      (s.check !== 'pending' || m.record?.outcome === 'review')) ||
     !sameAudience(m, Object.keys(v.names) as Role[]) ||
     !Object.hasOwn(v.names, v.role)
   )
@@ -263,15 +267,29 @@ export function readMeeting(
                 ? 'the target build.'
                 : 'v2 on staging build 184.'),
       )
-    } else {
-      title =
-        outcome === 'alternative' && shortcut
-          ? 'Switch to the keyboard shortcut'
-          : 'Hold the adapter'
+    } else if (outcome === 'alternative') {
+      // Only the current integrator's Jira read can supply a fallback item.
+      // A two-issue installation can still plan useful work on the adapter.
+      if (shortcut || filters) {
+        title =
+          v.mode === 'LIVE' || !shortcut
+            ? 'Switch to independent work'
+            : 'Switch to the keyboard shortcut'
+        if (shortcut)
+          steps.push('Take ' + shortcut.key + ' · ' + shortcut.summary + '.')
+      } else {
+        title = 'Prepare adapter error tests'
+        steps.push(
+          'Draft timeout and cancellation test cases without assuming a response format or cursor.',
+        )
+      }
       steps.push(
-        outcome === 'alternative' && shortcut
-          ? 'Take ' + shortcut.key + ' · ' + shortcut.summary + '.'
-          : 'Ask for the missing confirmation before starting integration.',
+        'Keep the service disconnected until the API owner confirms the contract and verifies the target build.',
+      )
+    } else {
+      title = 'Hold the adapter'
+      steps.push(
+        'Ask for the missing confirmation before starting integration.',
       )
     }
   } else {

@@ -1,0 +1,183 @@
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import type { Issue } from '../common/contract'
+import { localReply } from '../common/reply-language'
+import { facts } from './memory'
+import { finish, newSpace, type Space, type Viewer } from './standup'
+import { control, view } from './workspace'
+
+// These are the fields the resolver can supply after checking both accounts.
+// Exercise an empty LIVE workspace without contacting Jira or using demo grants.
+const at = Date.UTC(2026, 11, 16)
+const pair: Issue[] = [
+  {
+    key: 'LINK-41',
+    kind: 'search',
+    summary: 'Search API',
+    status: 'In Progress',
+  },
+  {
+    key: 'LINK-42',
+    kind: 'adapter',
+    summary: 'Search adapter',
+    status: 'In Progress',
+  },
+]
+const provider: Viewer = {
+  mode: 'LIVE',
+  role: 'maya',
+  names: { maya: 'Alex', sam: 'Dana' },
+  project: 'LINK',
+  issues: pair,
+}
+const consumer: Viewer = { ...provider, role: 'sam' }
+const stable =
+  'The response format is stable. The cursor is fixed. Draft seven was a mess.'
+const changing =
+  'The response format is stable. The cursor will change. Draft seven was a mess.'
+
+function share(s: Space, v: Viewer, text: string, id?: string) {
+  const note = control(s, v, { type: 'save', text, id }, at)
+  assert.ok(note.noteId)
+  control(s, v, { type: 'share', id: note.noteId, hours: 1 }, at)
+  return note.noteId
+}
+
+function meet(s: Space, v = consumer) {
+  const { job } = control(s, v, { type: 'standup' }, at)
+  assert.ok(job)
+  assert.ok(finish(s, job, at))
+  const report = view(s, v, at).standups[0]
+  assert.equal(report.status, 'ready')
+  return report
+}
+
+test('a LIVE pair can switch from sample data to independent work without a Jira change', () => {
+  const s = newSpace(at, 'LIVE')
+  const original = structuredClone(pair)
+  const { noteId } = control(
+    s,
+    provider,
+    {
+      type: 'message',
+      source: 'chat',
+      text: 'Remember the cursor needs a second look.',
+    },
+    at,
+  )
+  assert.ok(noteId)
+  assert.deepEqual(view(s, consumer, at).notes, [])
+  const approved = share(s, provider, stable, noteId)
+  assert.deepEqual(view(s, provider, at).preparation?.facts, [
+    facts.stable,
+    facts.fixed,
+  ])
+  assert.match(meet(s).recap, /unconfirmed/)
+  share(s, consumer, 'I can use sample responses for the adapter.')
+  const first = meet(s)
+  assert.equal(first.plan.title, 'Build the adapter with sample data')
+  assert.ok(first.plan.steps.includes('Use sample responses for LINK-42.'))
+  assert.match(first.recap, /still needs verification/)
+  assert.match(first.plan.steps.join(' '), /Keep the service disconnected/)
+  assert.doesNotMatch(
+    JSON.stringify(first),
+    /Draft seven|second look|build 184|simulated/,
+  )
+  const accept = {
+    type: 'decision',
+    id: first.id,
+    planId: first.plan.id,
+    decision: 'accepted',
+  } as const
+  control(s, consumer, accept, at)
+  const replacement = share(s, provider, changing, approved)
+  assert.throws(() => control(s, consumer, accept, at), /out of date/)
+  const second = meet(s)
+  assert.equal(second.plan.title, 'Prepare adapter error tests')
+  assert.match(second.plan.steps.join(' '), /timeout and cancellation/)
+  assert.match(second.plan.steps.join(' '), /Keep the service disconnected/)
+  assert.match(second.recap, /contract is changing/)
+  assert.doesNotMatch(
+    JSON.stringify(second),
+    /Draft seven|keyboard|Use sample responses for|build 184|ALD-/,
+  )
+  assert.deepEqual(pair, original)
+  control(s, provider, { type: 'withdraw', id: replacement }, at)
+  assert.equal(view(s, consumer, at).standups[0].status, 'outdated')
+})
+
+test('only the integrator sees a selected Jira alternative while it remains accessible', () => {
+  const s = newSpace(at, 'LIVE')
+  share(s, provider, changing)
+  const selected: Viewer = {
+    ...consumer,
+    issues: [
+      ...pair,
+      {
+        key: 'LINK-71',
+        kind: 'shortcut',
+        summary: 'Check screen reader labels',
+        status: 'To Do',
+      },
+    ],
+  }
+  const report = meet(s, selected)
+  assert.equal(report.plan.title, 'Switch to independent work')
+  assert.ok(
+    report.plan.steps.includes('Take LINK-71 · Check screen reader labels.'),
+  )
+  assert.doesNotMatch(JSON.stringify(report), /keyboard|Draft seven/)
+  assert.doesNotMatch(
+    JSON.stringify(view(s, provider, at)),
+    /LINK-71|screen reader/,
+  )
+  assert.doesNotMatch(
+    JSON.stringify(s.meetings),
+    /LINK-71|screen reader|Draft seven/,
+  )
+  for (const language of ['uk', 'ru']) {
+    const reply = localReply(
+      [report.plan.title, ...report.plan.steps].join('\n'),
+      language,
+    )
+    assert.match(reply, /LINK-71 · Check screen reader labels/)
+    assert.doesNotMatch(
+      reply,
+      /Switch to independent work|Keep the service disconnected/,
+    )
+  }
+  const accept = {
+    type: 'decision',
+    id: report.id,
+    planId: report.plan.id,
+    decision: 'accepted',
+  } as const
+  control(s, selected, accept, at)
+  const updated = view(s, consumer, at).standups[0]
+  assert.equal(updated.plan?.title, 'Prepare adapter error tests')
+  assert.equal(updated.plan.decision, 'proposed')
+  assert.doesNotMatch(JSON.stringify(updated), /LINK-71|screen reader/)
+  assert.throws(() => control(s, consumer, accept, at), /out of date/)
+  assert.deepEqual(view(s, { ...selected, issues: [pair[0]] }, at).standups, [])
+})
+
+test('LIVE cannot present simulated staging checks or treat a user assertion as CI evidence', () => {
+  const s = newSpace(at, 'LIVE')
+  share(s, provider, stable + ' Staging passed. The API is ready.')
+  share(s, consumer, 'I can use sample responses for the adapter.')
+  assert.throws(
+    () => control(s, provider, { type: 'check', check: 'passed' }, at),
+    /disabled/,
+  )
+  assert.equal(meet(s).plan.title, 'Build the adapter with sample data')
+  const simulated = newSpace(at, 'TEST')
+  simulated.check = 'passed'
+  const id = control(
+    simulated,
+    { ...consumer, mode: 'TEST' },
+    { type: 'standup' },
+    at,
+  ).job!
+  assert.ok(finish(simulated, id, at))
+  assert.equal(view(simulated, consumer, at).standups[0].status, 'outdated')
+})
