@@ -1,0 +1,25 @@
+// Custom UI gets a small display projection and an opaque selection. Actor,
+// installation and assignee IDs always come from the hosted resolver.
+export interface JiraChoice {
+  key: string
+  summary: string
+  status: string
+}
+
+export interface JiraPair {
+  search: JiraChoice
+  adapter: JiraChoice
+  role: 'maya' | 'sam'
+  solo?: true
+  ticket: string
+}
+
+export interface JiraSelection {
+  ticket: string
+  shortcut?: string
+}
+
+export type JiraPicker =
+  | { mode: 'fixed' }
+  | { mode: 'unavailable' }
+  | { mode: 'select'; issues: JiraChoice[]; pairs: JiraPair[]; more: boolean }
