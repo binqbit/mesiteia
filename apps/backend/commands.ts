@@ -1,6 +1,6 @@
 import {
   advanceLanguage,
-  detectLanguage,
+  playbackLanguage,
   languageName,
   switchOnly,
 } from '../../libs/assistant/language'
@@ -144,8 +144,10 @@ export class Commands {
         result.reply = localReply(result.reply, dialogue.language)
       // Playback may be a translation. Never use it as evidence about the speaker.
       if (a.source === 'voice' && result.reply)
-        result.spokenLanguage =
-          detectLanguage(result.reply) ?? dialogue.language
+        result.spokenLanguage = playbackLanguage(
+          result.reply,
+          dialogue.language,
+        )
     }
     if (this.config) await this.describeAllowance(payerId, result, this.config)
     return result

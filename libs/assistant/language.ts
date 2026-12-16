@@ -84,7 +84,7 @@ function prose(text: string) {
 // Only direct, standalone requests change the conversation immediately.
 // Asking for a translation or discussing a language does not set a preference.
 const direct =
-  /^(?:switch|speak|talk|reply|respond|answer|continue|use|go back|перейти|перейди|переходь|перейдемо|перейдём|перейдем|переключись|перемкнись|перемкнися|поговорим|поговоримо|говори|говорити|говорить|говоримо|спілкуйся|спілкуватися|спілкуємось|спілкуймося|общаться|общайся|відповідай|відповідати|відповісти|отвечай|отвечать|ответь|продовжуй|продовжимо|продовжувати|продолжай|продолжим|продолжить|продовжити|parle|réponds|habla|responde|sprich|antworte|mów) /u
+  /^(?:(?:switch|speak|talk|reply|respond|answer|continue|use|go back|keep speaking|keep going|перейти|перейди|переходь|перейдемо|перейдём|перейдем|переключись|перемкнись|перемкнися|поговорим|поговоримо|говори|говорити|говорить|говоримо|спілкуйся|спілкуватися|спілкуємось|спілкуймося|общаться|общайся|відповідай|відповідати|відповісти|отвечай|отвечать|ответь|продовжуй|продовжимо|продовжувати|продолжай|продолжим|продолжить|продовжити|parle|réponds|habla|responde|sprich|antworte|mów) ){1,2}/u
 const polite =
   /^(?:(?:please|from now on|now|будь ласка|пожалуйста|тепер|теперь|далі|дальше|відтепер|давай(?:те)?|let's) )+/u
 const question =
@@ -92,7 +92,7 @@ const question =
 const modifiers =
   /^(?:(?:to me|with me|to us|me|зі мною|со мной|мені|мне|далі|дальше|please|будь ласка|пожалуйста|тепер|теперь|тільки|только|only) )+/u
 const target =
-  /^(?:to |in |на |по[- ]|en |auf |po )?([\p{L}]+)(?: мовою| мову| языке| язык)?$/u
+  /^(?:to |in |на |по[- ]|en |auf |po )?([\p{L}]+)(?: мовою| мову| мові| языке| язык)?$/u
 function requestedLanguage(clean: string) {
   let choice: string | undefined
   for (const line of clean.toLowerCase().split(/[.!?;]+/u)) {
@@ -105,7 +105,7 @@ function requestedLanguage(clean: string) {
       )
     const request = whole
       .replace(
-        / (?:please|now|from now on|пожалуйста|будь ласка|відтепер)$/u,
+        / (?:please|now|from now on|instead|пожалуйста|будь ласка|відтепер)$/u,
         '',
       )
       .replace(polite, '')
@@ -153,7 +153,7 @@ const greetings = new Map([
   ['cześć', 'pl'],
 ])
 const noise =
-  /^(?:ok(?:ay)?|uh|hmm*|mhm|ага|угу|ок(?:ей)?|ну|да|так|well|jira|openai|api|sdk|github|typescript|frontend|backend|docker|kafka|standup|daily|pull|request|merge|deploy|deployment|staging|production|fix|bug|build|release|code|review|blocker|readium)$/iu
+  /^(?:ok(?:ay)?|uh|hmm*|mhm|ага|угу|ок(?:ей)?|ну|да|так|well|jira|openai|api|sdk|github|typescript|react|node|frontend|backend|docker|kafka|standup|daily|pull|request|merge|deploy|deployment|staging|production|fix|bug|build|release|code|review|blocker|readium)$/iu
 
 // Count unquoted natural speech. In mixed technical conversation, prefer
 // the words that form the sentence over English product and feature names.
@@ -165,6 +165,9 @@ function inspect(clean: string) {
   const greeting = greetings.get(sentence)
   if (greeting) return { language: greeting, words: 0 }
   if (!tokens.length) return { words: 0 }
+  // A one-word confirmation can be identical in both languages.
+  if (/^(?:готово|завтра|план|стоп|нормально)$/u.test(sentence))
+    return { words: 0 }
   const cyrillic = tokens.filter((word) => /\p{Script=Cyrillic}/u.test(word))
   const other = tokens.filter((word) => !/\p{Script=Cyrillic}/u.test(word))
   const sample =
@@ -191,10 +194,10 @@ function inspect(clean: string) {
     const clues = (pattern: RegExp) =>
       cyrillic.filter((t) => pattern.test(t)).length
     const uk = clues(
-      /[іїєґ]|^(?:що|щоб|вже|зараз|мене|зробити|маю|працюю|дуже|треба|як|можеш|дивись|це|цей|розкажи|коротше|ми|будемо|плануємо|ранку|завдання|тому|розмову|поговорити)$/iu,
+      /[іїєґ]|^(?:що|щоб|вже|зараз|мене|коли|тобі|зробити|маю|працюю|дуже|треба|як|можеш|дивись|це|цей|розкажи|коротше|ми|будемо|плануємо|ранку|завдання|тому|розмову|поговорити)$/iu,
     )
     const ru = clues(
-      /[ыэёъ]|^(?:что|чтобы|уже|сейчас|меня|сделать|работаю|очень|нужно|надо|как|можешь|смотри|это|этот|расскажи|мы|будем|утро|мои|задачи|задание|поэтому|поговорить)$/iu,
+      /[ыэёъ]|^(?:что|чтобы|уже|сейчас|меня|когда|тебе|понять|мне|нужен|сделать|работаю|очень|нужно|надо|как|можешь|смотри|это|этот|расскажи|мы|будем|утро|мои|задачи|задание|поэтому|поговорить)$/iu,
     )
     if (uk > ru) language = 'uk'
     else if (ru > uk) language = 'ru'
@@ -210,8 +213,16 @@ export function switchOnly(text: string) {
   return requestedLanguage(prose(request))
 }
 
-export function detectLanguage(text: string): string | undefined {
-  return inspect(prose(text)).language
+// A short readback like “Got it” can score as a different language.
+// Keep the active local voice unless there is evidence of a translation.
+export function playbackLanguage(text: string, current?: string) {
+  const detected = inspect(prose(text))
+  if (!current || !detected.language) return detected.language ?? current
+  if (detected.words > 0 && detected.words < 3) {
+    const script = (code: string) => new Intl.Locale(code).maximize().script
+    if (script(current) === script(detected.language)) return current
+  }
+  return detected.language
 }
 export function languageEvidence(text: string) {
   const clean = prose(text)
