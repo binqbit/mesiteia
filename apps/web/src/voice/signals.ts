@@ -1,19 +1,42 @@
 import type { SessionEvents } from './session'
 
+type Signal = { level: number; brightness: number }
+export const silence: Signal = { level: 0, brightness: 0 }
+
+export function measureSignal(
+  samples: Float32Array,
+  sampleRate: number,
+): Signal {
+  let energy = 0
+  let changes = 0
+  let previous = samples[0]
+  for (const amplitude of samples) {
+    energy += amplitude * amplitude
+    changes += (amplitude - previous) ** 2
+    previous = amplitude
+  }
+  // Show quiet speech as well as louder sounds, from -60 to -15 dBFS.
+  const db = 10 * Math.log10(energy / samples.length)
+  if (db <= -60) return silence
+  // First differences emphasize higher frequencies. Scale to a bright
+  // speech sound (~3.5 kHz) independently of device sample rate or volume.
+  const reference = 2 * Math.sin((Math.PI * 3500) / sampleRate)
+  return {
+    level: Math.min(1, (db + 60) / 45),
+    brightness: Math.min(1, Math.sqrt(changes / energy) / reference),
+  }
+}
+
 // Read the RMS amplitude of a short window. Neither source connects to the
 // speakers here. Only the remote audio element may play through the device.
 export function levelReader(context: AudioContext, stream: MediaStream) {
   const analyser = context.createAnalyser()
-  analyser.fftSize = 4096
+  analyser.fftSize = 2048
   context.createMediaStreamSource(stream).connect(analyser)
   const samples = new Float32Array(analyser.fftSize)
   return () => {
     analyser.getFloatTimeDomainData(samples)
-    let energy = 0
-    for (const amplitude of samples) energy += amplitude * amplitude
-    // Show quiet speech as well as louder sounds, from -60 to -15 dBFS.
-    const db = 10 * Math.log10(energy / samples.length)
-    return Math.max(0, Math.min(1, (db + 60) / 45))
+    return measureSignal(samples, context.sampleRate)
   }
 }
 
@@ -60,14 +83,20 @@ export class CallSignals {
     this.inputAt = 0
     this.lowSignal = false
     this.inputCheckAt = Date.now() + 6000
-    this.events.inputLevel?.(0)
     this.show('')
   }
 
-  sample(input: number, output: number, micUnavailable: boolean) {
+  sample(mic: Signal, speaker: Signal, micUnavailable: boolean) {
     const now = Date.now()
+    const input = micUnavailable || this.events.muted() ? silence : mic
+    this.events.levels({
+      input: input.level,
+      inputBrightness: input.brightness,
+      output: speaker.level,
+      outputBrightness: speaker.brightness,
+    })
     // Bridge brief pauses between syllables without flickering the status.
-    if (output > 0.18) this.outputUntil = now + 350
+    if (speaker.level > 0.18) this.outputUntil = now + 350
     const speaking = now < this.outputUntil
     if (this.speaking !== speaking) {
       this.speaking = speaking
@@ -87,12 +116,11 @@ export class CallSignals {
       return
     }
 
-    this.events.inputLevel?.(input)
-    if (input > 0) this.lowSignal = true
+    if (input.level > 0) this.lowSignal = true
     if (speaking) {
       this.inputAt = 0
       this.show('')
-    } else if (input >= 0.3) {
+    } else if (input.level >= 0.3) {
       this.inputCheckAt = 0
       this.inputAt = now
       this.show('')

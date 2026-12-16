@@ -6,6 +6,7 @@ type Fixture = {
   playback: string[]
   speak?: () => void
   microphone?: MediaStreamTrack
+  constraints?: MediaStreamConstraints
   ready?: () => void
   incomingAudio?: () => void
 }
@@ -180,7 +181,8 @@ async function mockPeer(page: Page, mediaFailure = '') {
     })
     Object.defineProperty(navigator, 'mediaDevices', {
       value: {
-        getUserMedia: async () => {
+        getUserMedia: async (constraints: MediaStreamConstraints) => {
+          fixture.constraints = constraints
           if (failure) throw new DOMException('Private device details', failure)
           const synthetic = new AudioContext().createMediaStreamDestination()
             .stream
@@ -230,6 +232,17 @@ test('Realtime keeps the microphone gated until connection and stops it on end',
   await page.getByRole('button', { name: 'Start a call' }).click()
   await expect(page.getByRole('dialog')).toHaveCount(0)
   await page.waitForFunction(() => !!window.voiceFixture.ready)
+  expect(
+    await page.evaluate(() => window.voiceFixture.constraints),
+  ).toMatchObject({
+    audio: {
+      echoCancellation: true,
+      noiseSuppression: true,
+      autoGainControl: true,
+      channelCount: 1,
+    },
+    video: false,
+  })
   const enabled = () =>
     page.evaluate(() => window.voiceFixture.microphone?.enabled)
   expect(await enabled()).toBe(false)

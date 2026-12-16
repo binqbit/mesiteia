@@ -1,5 +1,5 @@
 import { describeError } from '../api'
-import { CallSignals, levelReader } from './signals'
+import { CallSignals, levelReader, silence } from './signals'
 import type { LiveActions, SessionEvents, VoiceSession } from './session'
 
 function browserProblem(): string | undefined {
@@ -40,7 +40,7 @@ export class RealtimeAudio implements VoiceSession {
   private stream?: MediaStream
   private context?: AudioContext
   private playback?: HTMLAudioElement
-  private outputLevel?: () => number
+  private outputLevel?: ReturnType<typeof levelReader>
   private readonly signals: CallSignals
   private peer?: RTCPeerConnection
   private id?: string
@@ -87,7 +87,14 @@ export class RealtimeAudio implements VoiceSession {
           this.events.fail('Audio processing stopped. Please continue in Chat.')
       }
       const stream = await navigator.mediaDevices.getUserMedia({
-        audio: { echoCancellation: true },
+        // Prefer browser DSP before transmission. Optional constraints keep
+        // microphones without every processing feature usable.
+        audio: {
+          echoCancellation: true,
+          noiseSuppression: true,
+          autoGainControl: true,
+          channelCount: 1,
+        },
         video: false,
       })
       if (!this.events.active()) {
@@ -128,11 +135,11 @@ export class RealtimeAudio implements VoiceSession {
         this.meter = window.setInterval(() => {
           if (!this.events.active()) return
           this.signals.sample(
-            mic.enabled ? inputLevel() : 0,
-            this.outputLevel?.() ?? 0,
+            mic.enabled && !mic.muted ? inputLevel() : silence,
+            this.outputLevel?.() ?? silence,
             mic.muted,
           )
-        }, 80)
+        }, 32)
       } else if (
         ['closed', 'failed', 'disconnected'].includes(peer.connectionState)
       ) {

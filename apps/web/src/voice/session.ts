@@ -2,6 +2,14 @@ import type { Result } from '../../../../libs/common/contract'
 
 export type Activity = 'listening' | 'thinking' | 'speaking'
 
+// Each channel has its own amplitude and spectral emphasis, normalized to 0–1.
+export interface VoiceLevels {
+  input: number
+  output: number
+  inputBrightness: number
+  outputBrightness: number
+}
+
 export interface VoiceSession {
   start(): Promise<void>
   stop(): void
@@ -17,8 +25,7 @@ export interface SessionEvents {
   active(): boolean
   muted(): boolean
   activity(value: Activity): void
-  /** Local microphone amplitude from 0 to 1, independent of agent playback. */
-  inputLevel?(level: number): void
+  levels(signal: VoiceLevels): void
   /** Input suspended by the capture device or browser, distinct from mute. */
   micUnavailable?(value: boolean): void
   deadline?(at: number): void

@@ -3,12 +3,25 @@ import type {
   Activity,
   LiveActions,
   SessionEvents,
+  VoiceLevels,
   VoiceSession,
 } from './voice/session'
 import { availableEngine, DeviceSpeech } from './voice/device'
 import { RealtimeAudio } from './voice/realtime'
 
 type Status = 'idle' | 'starting' | Activity | 'error'
+const silence: VoiceLevels = {
+  input: 0,
+  output: 0,
+  inputBrightness: 0,
+  outputBrightness: 0,
+}
+
+// Keep the meter sensitive to faint room sounds without animating the orb for them.
+function motionLevel(level: number) {
+  return Math.max(0, (level - 0.24) / 0.76)
+}
+
 type VoiceOptions = Partial<LiveActions> & {
   owner: string
   chatUsesOpenAI?: boolean
@@ -40,6 +53,7 @@ export function useVoice(options: VoiceOptions) {
   const [micUnavailable, setMicUnavailable] = useState(false)
   const [deadline, setDeadline] = useState<number>()
   const meter = useRef<HTMLMeterElement>(null)
+  const levels = useRef<VoiceLevels>(silence)
   const [message, setMessage] = useState('')
   const localAvailable = useDeviceAvailability(
     !options.open && (state === 'idle' || state === 'error'),
@@ -58,6 +72,7 @@ export function useVoice(options: VoiceOptions) {
     current.current = undefined
     call?.session.stop()
     setMuted(false)
+    levels.current = silence
     setMicUnavailable(false)
     setDeadline(undefined)
     setState('idle')
@@ -106,10 +121,15 @@ export function useVoice(options: VoiceOptions) {
       activity: (value) => {
         if (events.active()) setState(value)
       },
-      inputLevel: (level) => {
+      levels: (signal) => {
         // Audio ticks should not re-render the entire conversation.
-        if (events.active() && meter.current)
-          meter.current.value = events.muted() ? 0 : Math.round(level * 100)
+        if (!events.active()) return
+        levels.current = {
+          ...signal,
+          input: motionLevel(signal.input),
+          output: motionLevel(signal.output),
+        }
+        if (meter.current) meter.current.value = Math.round(signal.input * 100)
       },
       deadline: (at) => {
         if (events.active()) setDeadline(at)
@@ -146,6 +166,7 @@ export function useVoice(options: VoiceOptions) {
     if (!call || state === 'starting') return
     call.muted = !call.muted
     setMuted(call.muted)
+    levels.current = { ...levels.current, input: 0, inputBrightness: 0 }
     if (meter.current) meter.current.value = 0
     call.session.mute(call.muted)
   }
@@ -159,6 +180,7 @@ export function useVoice(options: VoiceOptions) {
     micUnavailable,
     deadline,
     meter,
+    levels,
     realtime: current.current?.destination === 'realtime',
     start,
     stop,

@@ -1,6 +1,7 @@
 import { networkInterfaces } from 'node:os'
 import { expect, test } from '@playwright/test'
 import type { Action, State } from '../../../libs/common/contract'
+import { measureSignal } from '../src/voice/signals'
 
 test.use({
   serviceWorkers: 'block',
@@ -100,6 +101,26 @@ function installLoopback() {
     },
   })
 }
+
+test('voice motion separates loudness from spectral brightness across sample rates', () => {
+  function tone(hz: number, amplitude: number, sampleRate = 48000) {
+    const samples = new Float32Array(2048)
+    for (let i = 0; i < samples.length; i++)
+      samples[i] = amplitude * Math.sin((2 * Math.PI * hz * i) / sampleRate)
+    return measureSignal(samples, sampleRate)
+  }
+  expect(tone(440, 0)).toEqual({ level: 0, brightness: 0 })
+  expect(tone(70, 0.0001)).toEqual({ level: 0, brightness: 0 })
+  const low = tone(250, 0.04)
+  const bright = tone(3000, 0.04)
+  const strong = tone(3000, 0.15)
+  expect(bright.level).toBeCloseTo(low.level, 2)
+  expect(bright.brightness).toBeGreaterThan(low.brightness + 0.5)
+  expect(strong.level).toBeGreaterThan(bright.level)
+  expect(strong.brightness).toBeCloseTo(bright.brightness, 2)
+  expect(tone(3000, 0.15, 44100).brightness).toBeCloseTo(strong.brightness, 2)
+  expect(tone(5000, 1)).toEqual({ level: 1, brightness: 1 })
+})
 
 test('real WebRTC audio reaches the player before and during microphone mute', async ({
   page,
