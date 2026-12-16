@@ -3,6 +3,7 @@ import { mode, openDatabase, validate } from '../../libs/database/store'
 import { Queue, loop } from '../../libs/jobs/queue'
 import { funding } from '../../libs/jobs/budget'
 import { startTasks } from '../../libs/jobs/task-worker'
+import { startMemory } from '../../libs/jobs/memory-worker'
 const topic = 'mesiteia.work.v1'
 async function main() {
   const db = await openDatabase(),
@@ -69,11 +70,12 @@ async function main() {
   // Private task descriptions never enter Kafka. Worker replicas coordinate
   // directly through the durable, versioned task rows in PostgreSQL.
   const stopTasks = config?.voice ? startTasks(db, config) : undefined
+  const stopMemory = startMemory(db, config)
   const shutdown = async () => {
     // A broker outage can strand an idempotent producer. Its lease is recoverable.
     const deadline = setTimeout(() => process.exit(1), 25000)
     deadline.unref()
-    await Promise.all([stop(), stopTasks?.()])
+    await Promise.all([stop(), stopTasks?.(), stopMemory()])
     await consumer.disconnect()
     await producer.disconnect()
     await db.close()

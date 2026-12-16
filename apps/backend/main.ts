@@ -8,6 +8,7 @@ import {
   validate,
 } from '../../libs/database/store'
 import { startTasks } from '../../libs/jobs/task-worker'
+import { startMemory } from '../../libs/jobs/memory-worker'
 import { Queue, loop } from '../../libs/jobs/queue'
 import { Commands } from './commands'
 import { demoFunding, funding } from './ai/budget'
@@ -48,9 +49,10 @@ async function start() {
   console.log('Mesiteia ' + m + ' ready at http://' + host + ':' + port)
   const stopTasks =
     embedded && config?.voice ? startTasks(db, config) : undefined
+  const stopMemory = embedded ? startMemory(db, config) : undefined
   const shutdown = async () => {
     await app.close()
-    await Promise.all([commands.close(), stopTasks?.()])
+    await Promise.all([commands.close(), stopTasks?.(), stopMemory?.()])
     await stop?.()
     await db.close()
   }
