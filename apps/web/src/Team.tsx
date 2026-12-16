@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import {
   ArrowRight,
   ArrowLeftRight,
@@ -157,6 +157,8 @@ export function Standups({
 }: ScreenProps & { switchRole?: () => void; refresh: () => Promise<void> }) {
   const [checking, setChecking] = useState(false)
   const [selectedId, setSelectedId] = useState('')
+  const requestedRun = useRef<string>()
+  const resultHeading = useRef<HTMLHeadingElement>(null)
   const peers = teammates(state)
   const person = peers.length === 1 ? firstName(state.names[peers[0]]) : 'your team'
   const workLabel =
@@ -167,7 +169,20 @@ export function Standups({
         : checks[state.check]
   const selected = state.standups.find((s) => s.id === selectedId) || state.standups[0]
   const plan = selected?.plan
+  useEffect(() => {
+    if (!selected || requestedRun.current !== selected.id || selected.status === 'pending') return
+    requestedRun.current = undefined
+    // Reveal a requested result below the fold. Background meetings and other
+    // controls (including an open message dialog) must keep their place.
+    const heading = resultHeading.current
+    if (!heading || document.hidden || document.activeElement !== document.body) return
+    if (heading.getBoundingClientRect().bottom > window.innerHeight) {
+      heading.focus({ preventScroll: true })
+      heading.scrollIntoView({ block: 'center' })
+    }
+  }, [selected?.id, selected?.status])
   async function review(id: string) {
+    requestedRun.current = undefined
     setChecking(true)
     setSelectedId(id)
     try {
@@ -198,7 +213,10 @@ export function Standups({
             className="primary"
             disabled={pending || checking || busy || !state.issues.length}
             onClick={async () => {
-              if (await run({ type: 'standup' })) setSelectedId('')
+              const result = await run({ type: 'standup' })
+              if (!result) return
+              requestedRun.current = result.state.standups[0]?.id
+              setSelectedId('')
             }}
           >
             {pending ? (
@@ -280,7 +298,9 @@ export function Standups({
               </div>
             ) : selected.status === 'outdated' ? (
               <div className="panel">
-                <h2>This plan needs a fresh check</h2>
+                <h2 ref={resultHeading} tabIndex={-1}>
+                  This plan needs a fresh check
+                </h2>
                 <p>Review shared details and run standup again.</p>
               </div>
             ) : (
@@ -296,7 +316,9 @@ export function Standups({
                         {plan.decision}
                       </span>
                     </div>
-                    <h2>{plan.title}</h2>
+                    <h2 ref={resultHeading} tabIndex={-1}>
+                      {plan.title}
+                    </h2>
                     <ul>
                       {plan.steps.map((step, index) => (
                         <li key={index}>{step}</li>

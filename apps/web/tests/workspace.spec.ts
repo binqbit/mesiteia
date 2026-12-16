@@ -453,3 +453,19 @@ test('the offline demo keeps chat and attachments in view even in landscape', as
     await checkWidth(page)
   }
 })
+
+test('a short workspace reveals a manually requested plan without interrupting other work', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 800, height: 360 })
+  await button(page, 'Open standup').click()
+  await button(page, 'Run standup').click()
+  const plan = page.getByRole('heading', { name: 'Verify the search contract' })
+  await expect(plan).toBeInViewport({ ratio: 1, timeout: 15000 })
+  await expect(plan).toBeFocused()
+  await button(page, 'Run standup').click()
+  await button(page, 'Agent messages').click()
+  await expect(page.getByRole('dialog')).toBeVisible()
+  await expect(plan).toBeVisible({ timeout: 15000 })
+  await expect(page.getByRole('dialog').locator(':focus')).toHaveCount(1)
+})
