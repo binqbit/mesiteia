@@ -114,6 +114,14 @@ export function emptyBoard(roster: JiraParticipant[]) {
   return { issues: [] as Issue[], names }
 }
 
+// Only the caller can answer a Forge consent prompt. Preserve the SDK signal
+// on viewer reads. Denied issues and peers without access still hide the board.
+function unavailableIssue(error: unknown) {
+  if (error instanceof Error && error.name === 'NEEDS_AUTHENTICATION_ERR')
+    throw error
+  return undefined
+}
+
 export async function readBoard(
   config: JiraBinding,
   roster: JiraParticipant[],
@@ -122,7 +130,8 @@ export async function readBoard(
   expected?: { searchId: string; adapterId: string; shortcutId?: string },
 ) {
   const empty = emptyBoard(roster)
-  const own = await readDependency(config, read).catch(() => undefined)
+  const readOwn = (key: string) => read(key).catch(unavailableIssue)
+  const own = await readDependency(config, readOwn)
   if (
     !own ||
     (expected &&
@@ -175,13 +184,7 @@ export async function readBoard(
     const alternatives = await Promise.all(
       (['filters', 'shortcut'] as const).map(async (kind) => {
         const key = config[kind]
-        if (key)
-          return parseIssue(
-            await read(key).catch(() => undefined),
-            key,
-            kind,
-            config.sam,
-          )
+        if (key) return parseIssue(await readOwn(key), key, kind, config.sam)
       }),
     )
     for (const alternative of alternatives)

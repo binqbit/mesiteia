@@ -237,13 +237,74 @@ test('discovery preserves the SDK consent signal but hides Jira errors and rejec
   )
   assert.equal(requests.length, 0)
   responses.push(
-    new Response(null, {
-      status: 401,
-      headers: { 'forge-proxy-error': 'NEEDS_AUTHENTICATION_ERR' },
-    }),
+    needsConsent(),
     new Response('Private upstream error', { status: 503 }),
   )
   await assert.rejects(invoke('jiraWork'), NeedsAuthenticationError)
   assert.deepEqual(await invoke('jiraWork'), { mode: 'unavailable' })
   assert.equal(requests.length, 2)
+})
+
+function needsConsent() {
+  return new Response(null, {
+    status: 401,
+    headers: { 'forge-proxy-error': 'NEEDS_AUTHENTICATION_ERR' },
+  })
+}
+
+test('a fresh consent challenge after discovery stops the command before invoking the remote', async (t) => {
+  const { requests, responses, choose, invoke } = runtime(t)
+  const selection = await choose()
+  responses.push(Response.json(issue(true)), needsConsent())
+  await assert.rejects(
+    invoke('api', { ...action, selection }),
+    NeedsAuthenticationError,
+  )
+  assert.equal(requests.length, 4)
+  assert.ok(requests.every(({ target }) => target.type === 'fpp'))
+})
+
+test('fixed teams prompt the caller for Jira access on first open and after consent expires on a backup read', async (t) => {
+  const { requests, responses, invoke } = runtime(t)
+  process.env.MESITEIA_JIRA_BINDING = JSON.stringify({
+    cloudId: 'site',
+    maya: peer,
+    sam: viewer,
+    search: 'READ-1',
+    adapter: 'READ-2',
+    shortcut: 'READ-3',
+  })
+  const state = { method: 'GET', path: '/api/state' }
+  assert.deepEqual(await invoke('jiraWork'), { mode: 'fixed' })
+  responses.push(needsConsent(), needsConsent())
+  await assert.rejects(invoke('api', state), NeedsAuthenticationError)
+  responses.push(
+    Response.json(issue(true)),
+    Response.json(issue(false)),
+    Response.json(issue(true, true)),
+    Response.json(issue(false, true)),
+    needsConsent(),
+  )
+  await assert.rejects(invoke('api', state), NeedsAuthenticationError)
+  assert.equal(requests.length, 7)
+  assert.ok(requests.every(({ target }) => target.type === 'fpp'))
+})
+
+test('a peer authorization failure withholds work without asking the caller to authorize the peer', async (t) => {
+  const { requests, responses, choose, invoke } = runtime(t)
+  const selection = await choose()
+  responses.push(
+    Response.json(issue(true)),
+    Response.json(issue(false)),
+    needsConsent(),
+    needsConsent(),
+    Response.json({ state: { mode: 'LIVE' } }),
+  )
+  assert.deepEqual(
+    await invoke('api', { method: 'GET', path: '/api/state', selection }),
+    { state: { mode: 'LIVE' } },
+  )
+  const command = JSON.parse(String(requests.at(-1)!.init.body))
+  assert.deepEqual(command.issues, [])
+  assert.deepEqual(command.names, { maya: 'API owner', sam: 'Integrator' })
 })

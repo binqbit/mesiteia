@@ -81,7 +81,8 @@ resolver.define('api', async ({ payload, context }) => {
       },
     })
     return await readRemoteResponse(response, accessLost)
-  } catch {
+  } catch (error) {
+    if (error instanceof NeedsAuthenticationError) throw error
     // Forge exposes resolver exceptions to the caller. Keep private details out of errors.
     throw new Error(
       'Unable to complete this request. Check Mesiteia access and reconnect.',
