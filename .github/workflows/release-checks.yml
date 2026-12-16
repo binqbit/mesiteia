@@ -1,0 +1,112 @@
+name: Release checks
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-checks-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  application:
+    name: Server, web and Electron
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            apps/web/package-lock.json
+            apps/desktop/package-lock.json
+      - name: Install locked dependencies
+        run: |
+          npm ci
+          npm ci --prefix apps/web
+          npm ci --prefix apps/desktop
+      - name: Typecheck, build and test the API, worker and shared libraries
+        run: |
+          npm run check
+          npm run build
+          npm test
+      - name: Build the standalone web client and Electron
+        run: |
+          npm run build --prefix apps/web
+          npm run build --prefix apps/desktop
+      - name: Allow Chromium to create its sandbox for this Electron binary
+        run: |
+          # Scope Ubuntu's user namespace permission to this disposable runner's Electron.
+          if grep -qx 1 /proc/sys/kernel/apparmor_restrict_unprivileged_userns; then
+            cat > "$RUNNER_TEMP/mesiteia-electron" <<EOF
+          abi <abi/4.0>,
+          include <tunables/global>
+          "$GITHUB_WORKSPACE/apps/desktop/node_modules/electron/dist/electron" flags=(unconfined) {
+            userns,
+          }
+          EOF
+            sudo apparmor_parser --replace "$RUNNER_TEMP/mesiteia-electron"
+          fi
+      - name: Test sandboxed Electron with a temporary profile and synthetic media
+        run: xvfb-run -a npm test --prefix apps/desktop
+
+  integration:
+    name: Forge and browser workflows
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      MODE: TEST
+      COMPOSE_PROJECT_NAME: mesiteia-test-${{ github.run_id }}-${{ github.run_attempt }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            apps/web/package-lock.json
+            apps/forge/package-lock.json
+      - name: Install locked dependencies and Chromium
+        run: |
+          npm ci
+          npm ci --prefix apps/web
+          npm ci --prefix apps/forge
+          apps/web/node_modules/.bin/playwright install --with-deps chromium
+      - name: Check the resolver, Custom UI and local manifest
+        run: |
+          npm test --prefix apps/forge
+          npm run build --prefix apps/forge
+      - name: Exercise the compiled Jira UI with a simulated host
+        run: npm run test:jira --prefix apps/web -- --workers=1 --forbid-only
+      - name: Start the isolated TEST stack
+        id: stack
+        run: docker compose up --build --wait --wait-timeout 240
+      - name: Check static files and the worker handoff through the loopback gateway
+        run: |
+          for asset in theme.js mark.svg; do
+            curl --fail --silent --show-error --max-time 10 "http://127.0.0.1:3180/$asset" > /dev/null
+          done
+          node scripts/check-stack.mjs
+      - name: Run the browser suite serially against the shared TEST workspace
+        run: npm run test:e2e --prefix apps/web -- --workers=1 --forbid-only
+      - name: Inspect failed services
+        if: failure() && steps.stack.outcome != 'skipped'
+        run: |
+          docker compose ps --all
+          docker compose logs --no-color --tail 80 postgres kafka migrate worker api gateway
+      - name: Remove the temporary stack and its TEST volumes
+        if: always() && steps.stack.outcome != 'skipped'
+        run: docker compose down --volumes --remove-orphans
