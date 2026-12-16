@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import type { LanguageState } from '../../../libs/common/language'
 import type {
   Activity,
   LiveActions,
@@ -6,7 +7,7 @@ import type {
   VoiceLevels,
   VoiceSession,
 } from './voice/session'
-import { availableEngine, DeviceSpeech } from './voice/device'
+import { availableEngine, DeviceSpeech, type DeviceReply } from './voice/device'
 import { RealtimeAudio } from './voice/realtime'
 
 type Status = 'idle' | 'starting' | Activity | 'error'
@@ -24,17 +25,18 @@ function motionLevel(level: number) {
 
 type VoiceOptions = Partial<LiveActions> & {
   owner: string
+  language?: LanguageState
   chatUsesOpenAI?: boolean
-  onTurn(text: string): Promise<string>
+  onTurn(text: string): Promise<DeviceReply>
 }
 
-function useDeviceAvailability(enabled: boolean) {
+function useDeviceAvailability(enabled: boolean, language?: string) {
   const [available, setAvailable] = useState(false)
   useEffect(() => {
     if (!enabled) return
     let disposed = false
     async function check() {
-      const engine = await availableEngine()
+      const engine = await availableEngine(language)
       if (!disposed) setAvailable(!!engine)
     }
     void check()
@@ -43,7 +45,7 @@ function useDeviceAvailability(enabled: boolean) {
       disposed = true
       window.removeEventListener('focus', check)
     }
-  }, [enabled])
+  }, [enabled, language])
   return enabled && available
 }
 
@@ -54,12 +56,14 @@ export function useVoice(options: VoiceOptions) {
   const [volume, setVolume] = useState<number | undefined>(100)
   const [volumeOpen, showVolume] = useState(false)
   const [micUnavailable, setMicUnavailable] = useState(false)
+  const [recognitionLanguage, setRecognitionLanguage] = useState<string>()
   const [deadline, setDeadline] = useState<number>()
   const meter = useRef<HTMLMeterElement>(null)
   const levels = useRef<VoiceLevels>(silence)
   const [message, setMessage] = useState('')
   const localAvailable = useDeviceAvailability(
     !options.open && (state === 'idle' || state === 'error'),
+    options.language?.language,
   )
   const current = useRef<{
     session: VoiceSession
@@ -80,6 +84,7 @@ export function useVoice(options: VoiceOptions) {
     showVolume(false)
     levels.current = silence
     setMicUnavailable(false)
+    setRecognitionLanguage(undefined)
     setDeadline(undefined)
     setState('idle')
     setMessage('')
@@ -154,6 +159,9 @@ export function useVoice(options: VoiceOptions) {
       micUnavailable: (unavailable: boolean) => {
         if (events.active()) setMicUnavailable(unavailable)
       },
+      recognitionLanguage: (language) => {
+        if (events.active()) setRecognitionLanguage(language)
+      },
       notice: (value) => {
         if (events.active()) setMessage(value)
       },
@@ -171,7 +179,11 @@ export function useVoice(options: VoiceOptions) {
             end: options.end,
             controls: options.controls,
           })
-        : new DeviceSpeech(events, (text) => latest.current.onTurn(text))
+        : new DeviceSpeech(
+            events,
+            (text) => latest.current.onTurn(text),
+            options.language?.language,
+          )
     current.current = {
       session,
       muted: false,
@@ -205,6 +217,7 @@ export function useVoice(options: VoiceOptions) {
     adjustVolume: (percent: number) =>
       current.current?.session.setVolume?.(percent),
     micUnavailable,
+    recognitionLanguage,
     deadline,
     meter,
     levels,

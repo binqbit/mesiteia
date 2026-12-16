@@ -34,6 +34,7 @@ export interface SessionEvents {
   end(): void
   /** Input suspended by the capture device or browser, distinct from mute. */
   micUnavailable?(value: boolean): void
+  recognitionLanguage?(language?: string): void
   deadline?(at: number): void
   notice(message: string): void
   fail(message: string): void

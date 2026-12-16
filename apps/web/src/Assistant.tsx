@@ -16,6 +16,8 @@ import {
 } from 'lucide-react'
 import { readControls, request } from './api'
 import type { DemoWorkspace } from '../../../libs/common/workspaces'
+import { localReply } from '../../../libs/common/reply-language'
+import type { LanguageState } from '../../../libs/common/language'
 import type { Action } from '../../../libs/common/contract'
 import { Dialog, firstName, type ScreenProps } from './ui'
 import { CallPanel } from './CallPanel'
@@ -26,6 +28,7 @@ type Attachment = { name: string; text: string }
 type Turn = {
   question: string
   answer: string
+  language?: string
   source: 'chat' | 'voice'
   noteId?: string
   planId?: string
@@ -40,6 +43,17 @@ type AssistantProps = ScreenProps & {
   onCallChange: (mode: CallMode) => void
   privacy: () => void
   refresh: () => Promise<void>
+}
+
+// Always read the current grant. A withdrawal can change a previous answer.
+function agentReply(name: string, answer: string, language?: string) {
+  const label =
+    language === 'uk'
+      ? 'Асистент ' + name
+      : language === 'ru'
+        ? 'Ассистент ' + name
+        : name + '’s agent'
+  return label + ' · ' + localReply(answer, language)
 }
 
 function AttachmentDialog({
@@ -102,6 +116,7 @@ export function Assistant({
 }: AssistantProps) {
   const [text, setText] = useState('')
   const [turns, setTurns] = useState<Turn[]>([])
+  const [language, setLanguage] = useState<LanguageState>()
   const [thinking, setThinking] = useState(false)
   const [file, setFile] = useState<Attachment>()
   const [preview, setPreview] = useState<Attachment>()
@@ -118,13 +133,22 @@ export function Assistant({
 
   // Removing memory also drops the previous-turn payload. Preserve unsent drafts.
   useEffect(() => {
-    if (cleared) setTurns([])
+    if (cleared) {
+      setTurns([])
+      setLanguage(undefined)
+    }
   }, [cleared])
 
   async function send(content: string, source: Turn['source'] = 'chat') {
     const question = content.trim()
-    if (!question || busy || thinking) return ''
-    const action: Action = { type: 'message', text: question, source, useOpenAI: state.openai }
+    if (!question || busy || thinking) return { answer: '' }
+    const action: Action = {
+      type: 'message',
+      text: question,
+      source,
+      useOpenAI: state.openai,
+      language,
+    }
     if (source === 'chat' && file) action.excerpt = file.text
     const previous = turns.at(-1)
     if (source === 'chat' && !file && state.openai && previous?.continuation) {
@@ -139,15 +163,20 @@ export function Assistant({
     setThinking(false)
     if (!result) {
       if (source === 'voice') throw new Error('Voice turn could not be saved.')
-      return ''
+      return { answer: '' }
     }
-    const answer = result.reply || 'I could not prepare a reply. Please review your notes.'
+    if (result.language) setLanguage(result.language)
+    const responseLanguage = result.language?.language
+    const answer =
+      result.reply ||
+      localReply('I could not prepare a reply. Please review your notes.', responseLanguage)
     const latest = result.state.standups[0]
     const planId = latest?.plan?.id
     setTurns((items) => [
       ...items,
       {
         question,
+        language: responseLanguage,
         answer: result.exchangeId ? '' : answer,
         exchangeId: result.exchangeId,
         source,
@@ -162,11 +191,12 @@ export function Assistant({
       setFileError('')
       requestAnimationFrame(() => input.current?.focus())
     }
-    return answer
+    return { answer, language: result.language, spokenLanguage: result.spokenLanguage }
   }
 
   const voice = useVoice({
     owner: state.project + '/' + state.role,
+    language,
     chatUsesOpenAI: state.openai,
     onTurn: (question) => send(question, 'voice'),
     controls: (id, after) => readControls({ workspace, role: state.role }, id, after),
@@ -174,7 +204,10 @@ export function Assistant({
       ? async (sdp) => {
           setNegotiating(true)
           try {
-            const response = await request({ workspace, role: state.role }, { type: 'call', sdp })
+            const response = await request(
+              { workspace, role: state.role },
+              { type: 'call', sdp, language: language?.tentative ? undefined : language?.language },
+            )
             if (!response.call) throw new Error('No call was created')
             return response.call
           } finally {
@@ -186,7 +219,10 @@ export function Assistant({
       ? async (id) => {
           setClosing(true)
           try {
-            await request({ workspace, role: state.role }, { type: 'end', id })
+            const response = await request({ workspace, role: state.role }, { type: 'end', id })
+            // A late hangup must not replace the language of a newer chat turn.
+            if (response.language)
+              setLanguage((current) => (current === language ? response.language : current))
           } finally {
             // A hold can keep voice disabled until the server settles this call.
             await refresh()
@@ -268,43 +304,48 @@ export function Assistant({
         <>
           {voice.active && <CallPanel voice={voice} />}
           <div className="conversation" ref={feed} role="log" aria-label="Current conversation">
-            {turns.map(({ question, answer, source, noteId, planId, exchangeId }, index) => {
-              const expired = planId && !state.standups.some((run) => run.plan?.id === planId)
-              const exchange =
-                exchangeId && state.exchanges?.find((entry) => entry.id === exchangeId)
-              const saved = noteId && state.notes.find((note) => note.id === noteId)
-              return (
-                <article key={index}>
-                  <div className="question">
-                    {source === 'voice' && <AudioLines />}
-                    {question}
-                  </div>
-                  <div className="reply">
-                    <img src="./mark.svg" alt="Mesiteia" width="25" />
-                    <p>
-                      {exchangeId
-                        ? exchange
-                          ? state.names[exchange.to] + '’s agent · ' + exchange.answer
-                          : 'This agent reply is no longer available.'
-                        : expired
-                          ? 'The plan behind this reply changed. Ask again for a current answer.'
-                          : answer}
-                    </p>
-                  </div>
-                  {saved && saved.automatic && saved.sharedUntil && (
-                    <small className="shared-wording">
-                      <strong>Shared automatically</strong> {saved.preview.join(' ')}
-                    </small>
-                  )}
-                  {saved && (
-                    <button className="plain receipt" onClick={() => go('notes')}>
-                      <CheckCircle2 />
-                      Saved to My notes <ArrowUpRight />
-                    </button>
-                  )}
-                </article>
-              )
-            })}
+            {turns.map(
+              ({ question, answer, source, noteId, planId, exchangeId, language: lang }, index) => {
+                const expired = planId && !state.standups.some((run) => run.plan?.id === planId)
+                const exchange =
+                  exchangeId && state.exchanges?.find((entry) => entry.id === exchangeId)
+                const saved = noteId && state.notes.find((note) => note.id === noteId)
+                return (
+                  <article key={index}>
+                    <div className="question" dir="auto">
+                      {source === 'voice' && <AudioLines />}
+                      {question}
+                    </div>
+                    <div className="reply">
+                      <img src="./mark.svg" alt="Mesiteia" width="25" />
+                      <p lang={lang} dir="auto">
+                        {exchangeId
+                          ? exchange
+                            ? agentReply(state.names[exchange.to], exchange.answer, lang)
+                            : localReply('This agent reply is no longer available.', lang)
+                          : expired
+                            ? localReply(
+                                'The plan behind this reply changed. Ask again for a current answer.',
+                                lang,
+                              )
+                            : answer}
+                      </p>
+                    </div>
+                    {saved && saved.automatic && saved.sharedUntil && (
+                      <small className="shared-wording">
+                        <strong>Shared automatically</strong> {saved.preview.join(' ')}
+                      </small>
+                    )}
+                    {saved && (
+                      <button className="plain receipt" onClick={() => go('notes')}>
+                        <CheckCircle2 />
+                        Saved to My notes <ArrowUpRight />
+                      </button>
+                    )}
+                  </article>
+                )
+              },
+            )}
             {thinking && (
               <p className="row muted">
                 <LoaderCircle className="spin" />
@@ -471,8 +512,8 @@ export function Assistant({
                 : 'For live OpenAI calls, your workspace needs Realtime access and a funded allowance.'}
           </p>
           <p>
-            For an on-device call, use a browser with English (US) speech recognition already
-            installed.
+            For an on-device call, use a browser with speech recognition installed for one of your
+            preferred languages.
           </p>
           <footer>
             <button

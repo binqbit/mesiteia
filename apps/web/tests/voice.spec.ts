@@ -5,7 +5,9 @@ import type { VoiceControl } from '../../../libs/common/voice'
 type Fixture = {
   starts: number
   playback: string[]
-  speak?: () => void
+  speak?: (text?: string) => void
+  inputLocales?: string[]
+  outputLocales?: string[]
   microphone?: MediaStreamTrack
   constraints?: MediaStreamConstraints
   ready?: () => void
@@ -54,11 +56,27 @@ async function workspace(page: Page, realtime = false, controls = false) {
   return { actions, state }
 }
 
-async function localSpeech(page: Page, available = true) {
-  await page.addInitScript((installed) => {
-    const fixture: Fixture = { starts: 0, playback: [] }
+type DeviceLanguages = {
+  preferred?: string[]
+  installed?: string[]
+  voices?: string[]
+}
+
+async function localSpeech(page: Page, languages: DeviceLanguages = {}) {
+  await page.addInitScript(({ preferred, installed, voices }) => {
+    if (preferred) {
+      Object.defineProperty(navigator, 'language', { value: preferred[0] })
+      Object.defineProperty(navigator, 'languages', { value: preferred })
+    }
+    const fixture: Fixture = {
+      starts: 0,
+      playback: [],
+      inputLocales: [],
+      outputLocales: [],
+    }
     window.voiceFixture = fixture
     class LocalSpeech {
+      lang = ''
       private local = false
       get processLocally() {
         return this.local
@@ -66,19 +84,25 @@ async function localSpeech(page: Page, available = true) {
       set processLocally(value: boolean) {
         this.local = value
       }
-      static async available(options: { processLocally: boolean }) {
-        if (!options.processLocally)
+      static async available(options: {
+        processLocally: boolean
+        langs: string[]
+      }) {
+        if (!options.processLocally || options.langs.length !== 1)
           throw new Error('Online recognition is forbidden')
-        return installed ? 'available' : 'downloadable'
+        return !installed || installed.includes(options.langs[0])
+          ? 'available'
+          : 'downloadable'
       }
       onstart!: () => void
       onresult!: (event: unknown) => void
       start() {
         if (!this.local) throw new Error('Online recognition is forbidden')
         fixture.starts++
-        fixture.speak = () =>
+        fixture.inputLocales?.push(this.lang)
+        fixture.speak = (transcript = 'Check the build.') =>
           this.onresult({
-            results: [{ isFinal: true, 0: { transcript: 'Check the build.' } }],
+            results: [{ isFinal: true, 0: { transcript } }],
           })
         this.onstart()
       }
@@ -95,13 +119,18 @@ async function localSpeech(page: Page, available = true) {
         getVoices() {
           return [
             { lang: 'en-US', localService: false },
-            { lang: 'en-US', localService: true },
+            { lang: 'uk-UA', localService: false },
+            ...(voices ?? ['en-US']).map((lang) => ({
+              lang,
+              localService: true,
+            })),
           ]
         },
         speak(output: SpeechSynthesisUtterance) {
           if (!output.voice?.localService)
             throw new Error('Online playback is forbidden')
           fixture.playback.push(output.text)
+          fixture.outputLocales?.push(output.lang)
           queueMicrotask(() =>
             output.onend?.(new Event('end') as SpeechSynthesisEvent),
           )
@@ -109,7 +138,7 @@ async function localSpeech(page: Page, available = true) {
         cancel() {},
       },
     })
-  }, available)
+  }, languages)
 }
 
 test('local speech starts in one click and ignores late results after mute or end', async ({
@@ -147,14 +176,119 @@ test('local speech starts in one click and ignores late results after mute or en
   ])
 })
 
+test('on-device audio follows the conversation and can translate a reply without changing recognition', async ({
+  page,
+}) => {
+  await localSpeech(page, {
+    preferred: ['uk-UA', 'en-US'],
+    installed: ['uk-UA', 'en-US', 'ru-RU'],
+    voices: ['en-US', 'uk-UA', 'ru-RU'],
+  })
+  const { state } = await workspace(page)
+  const turns = [
+    [
+      'Підкажи, що сьогодні в мене за планом?',
+      'Спочатку перевір збірку.',
+      'uk',
+      'uk',
+    ],
+    ['Okay, sounds good.', 'Тоді почнемо.', 'uk', 'uk'],
+    ['Як сказати це англійською?', 'Let’s get started.', 'uk', 'en'],
+    ['Давай далі російською.', 'Хорошо.', 'ru', 'ru'],
+  ]
+  let received = 0
+  await page.route('**/api/action', (route) => {
+    const previous = turns[received - 1]
+    const [text, reply, language, spokenLanguage] = turns[received++]
+    expect(route.request().postDataJSON()).toMatchObject({
+      type: 'message',
+      source: 'voice',
+      text,
+      ...(previous && { language: { language: previous[2] } }),
+    })
+    return route.fulfill({
+      json: { state, reply, language: { language }, spokenLanguage },
+    })
+  })
+  await page.getByRole('button', { name: 'Start a call' }).click()
+  await expect(
+    page.getByText('On-device recognition · Ukrainian'),
+  ).toBeVisible()
+  for (const [i, [text]] of turns.entries()) {
+    await page.evaluate((text) => window.voiceFixture.speak?.(text), text)
+    await expect
+      .poll(() => page.evaluate(() => window.voiceFixture.starts))
+      .toBe(i + 2)
+  }
+  await expect(page.getByText('On-device recognition · Russian')).toBeVisible()
+  expect(await page.evaluate(() => window.voiceFixture.inputLocales)).toEqual([
+    'uk-UA',
+    'uk-UA',
+    'uk-UA',
+    'uk-UA',
+    'ru-RU',
+  ])
+  expect(await page.evaluate(() => window.voiceFixture.outputLocales)).toEqual([
+    'uk-UA',
+    'uk-UA',
+    'en-US',
+    'ru-RU',
+  ])
+  await page.getByRole('button', { name: 'End call' }).click()
+  await page.getByRole('button', { name: 'Start a call' }).click()
+  await expect(page.getByText('On-device recognition · Russian')).toBeVisible()
+  await page.getByRole('button', { name: 'End call' }).click()
+  await page.getByRole('button', { name: 'New chat' }).click()
+  await page.getByRole('button', { name: 'Start a call' }).click()
+  await expect(
+    page.getByText('On-device recognition · Ukrainian'),
+  ).toBeVisible()
+  await page.getByRole('button', { name: 'End call' }).click()
+})
+
+test('missing Ukrainian packs or voices keep the working input and text reply without remote speech', async ({
+  page,
+}) => {
+  await localSpeech(page, {
+    preferred: ['uk-UA', 'en-GB'],
+    installed: ['en-US'],
+    voices: ['en-US'],
+  })
+  const { state } = await workspace(page)
+  const reply = 'Добре, продовжимо українською.'
+  await page.route('**/api/action', (route) =>
+    route.fulfill({
+      json: {
+        state,
+        reply,
+        language: { language: 'uk' },
+        spokenLanguage: 'uk',
+      },
+    }),
+  )
+  await page.getByRole('button', { name: 'Start a call' }).click()
+  await expect(page.getByText('On-device recognition · English')).toBeVisible()
+  await page.evaluate(() =>
+    window.voiceFixture.speak?.('Please reply in Ukrainian.'),
+  )
+  await expect(page.getByText(reply)).toBeVisible()
+  await expect(page.getByText(/No matching local voice/)).toBeVisible()
+  await expect(page.getByText('On-device recognition · English')).toBeVisible()
+  await expect
+    .poll(() => page.evaluate(() => window.voiceFixture.inputLocales))
+    .toEqual(['en-US', 'en-US'])
+  expect(await page.evaluate(() => window.voiceFixture.playback)).toEqual([])
+  await page.getByRole('button', { name: 'End call' }).click()
+})
+
 test('a missing device pack never starts recognition and chat remains usable', async ({
   page,
 }) => {
-  await localSpeech(page, false)
+  await localSpeech(page, { installed: [] })
   const { actions } = await workspace(page)
   await page.getByRole('button', { name: 'Voice setup' }).click()
   await expect(page.getByRole('dialog')).toContainText('OPENAI_API_KEY')
-  await expect(page.getByRole('dialog')).toContainText('English (US)')
+  await expect(page.getByRole('dialog')).toContainText('preferred languages')
   await expect(page.getByRole('button', { name: 'Start a call' })).toHaveCount(
     0,
   )
@@ -727,4 +861,47 @@ test('microphone mute does not discard an on-device reply already on its way', a
   await expect(page.getByText('Mic muted', { exact: true })).toBeVisible()
   expect(await page.evaluate(() => window.voiceFixture.starts)).toBe(1)
   await page.getByRole('button', { name: 'End call' }).click()
+})
+
+test('Realtime opens with the chat language and carries an in-call switch back to chat', async ({
+  page,
+}) => {
+  await mockPeer(page)
+  const { state } = await workspace(page, true)
+  const received: Action[] = []
+  await page.route('**/api/action', async (route) => {
+    const action = route.request().postDataJSON() as Action
+    received.push(action)
+    const call =
+      action.type === 'call'
+        ? { id: 'private-call', sdp: 'mock-answer', seconds: 60 }
+        : undefined
+    const switched = action.type === 'end' || received.length > 3
+    await route.fulfill({
+      json: {
+        state,
+        call,
+        language: { language: switched ? 'uk' : 'ru' },
+        reply: switched ? 'Добре.' : 'Хорошо.',
+      },
+    })
+  })
+  const send = async (text: string) => {
+    await page.getByLabel('Message your assistant').fill(text)
+    await page.getByRole('button', { name: 'Send message' }).click()
+  }
+  await send('Давай на русском.')
+  await expect(page.getByText('Хорошо.')).toBeVisible()
+  await page.getByRole('button', { name: 'Start a call' }).click()
+  await page.waitForFunction(() => !!window.voiceFixture.ready)
+  await page.evaluate(() => window.voiceFixture.ready?.())
+  expect(received[1]).toMatchObject({ type: 'call', language: 'ru' })
+  await page.getByRole('button', { name: 'End call' }).click()
+  await expect(page.getByRole('button', { name: 'Start a call' })).toBeEnabled()
+  await send('Okay.')
+  await expect(page.getByText('Добре.')).toBeVisible()
+  expect(received[3]).toMatchObject({
+    type: 'message',
+    language: { language: 'uk' },
+  })
 })

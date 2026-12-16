@@ -379,3 +379,29 @@ test('A superseded plan cannot be accepted from a stale browser tab', async ({ p
   await expect(button(page, 'Accept plan')).toHaveCount(0)
   await expect(page.getByText('accepted', { exact: true })).toHaveCount(0)
 })
+
+test('Chat follows sustained speech, keeps work quotes intact and starts fresh in a new chat', async ({
+  page,
+}) => {
+  const replies = page.getByRole('log').locator('.reply p')
+  async function ask(message: string, lang: string, expected: RegExp) {
+    const count = await replies.count()
+    await page.getByLabel('Message your assistant').fill(message)
+    await button(page, 'Send message').click()
+    await expect(replies).toHaveCount(count + 1)
+    await expect(replies.last()).toHaveAttribute('lang', lang)
+    await expect(replies.last()).toContainText(expected)
+  }
+  await ask('Покажи мені мої завдання в Jira.', 'uk', /Твої завдання в Jira/)
+  await ask('Thank you!', 'uk', /Привіт, Maya/)
+  await ask('Спитай у Сема, що там по адаптеру?', 'uk', /Асистент Sam · Адаптер можна перевірити/)
+  await ask('Давай далі російською.', 'ru', /продолжим на русском/)
+  await ask('Покажи мои задачи', 'ru', /Твои задачи в Jira/)
+  await expect(replies.nth(2)).toContainText('Асистент Sam')
+  await ask('Could you show me all the issues on the board?', 'ru', /Твои задачи в Jira/)
+  await ask('What should I work on next and where should I start?', 'en', /The adapter needs/)
+  await button(page, 'New chat').click()
+  await expect(page.getByRole('heading', { name: 'Hello, Maya.' })).toBeVisible()
+  await ask('Вітаю!', 'uk', /Привіт, Maya/)
+  await checkWidth(page)
+})

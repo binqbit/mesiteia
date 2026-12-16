@@ -4,6 +4,18 @@ import { acknowledgements, questions } from './topics'
 // Jira fields and the exact wording approved for standup stay as written.
 type Pair = readonly [uk: string, ru: string]
 export const messages: Record<string, Pair> = {
+  'This agent reply is no longer available.': [
+    'Ця відповідь асистента більше недоступна.',
+    'Этот ответ ассистента больше недоступен.',
+  ],
+  'The plan behind this reply changed. Ask again for a current answer.': [
+    'План змінився. Запитай ще раз, щоб отримати актуальну відповідь.',
+    'План изменился. Спроси ещё раз, чтобы получить актуальный ответ.',
+  ],
+  'I could not prepare a reply. Please review your notes.': [
+    'Не вдалося підготувати відповідь. Переглянь свої нотатки.',
+    'Не удалось подготовить ответ. Проверь свои заметки.',
+  ],
   'I’ll continue in Ukrainian.': [
     'Добре, продовжимо українською.',
     'Хорошо, продолжим на украинском.',

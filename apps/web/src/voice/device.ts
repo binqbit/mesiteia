@@ -1,6 +1,18 @@
 import type { SessionEvents, VoiceSession } from './session'
+import type { LanguageState } from '../../../../libs/common/language'
+import {
+  installedLocale,
+  languageName,
+  localVoice,
+  type LocalPacks,
+} from './device-locale'
 
-type LocalPack = { langs: string[]; processLocally: true }
+export interface DeviceReply {
+  answer: string
+  language?: LanguageState
+  spokenLanguage?: string
+}
+
 type Recognizer = {
   lang: string
   processLocally: boolean
@@ -15,11 +27,9 @@ type Recognizer = {
   start(): void
   abort(): void
 }
-type SpeechEngine = {
+type SpeechEngine = LocalPacks & {
   new (): Recognizer
-  available(options: LocalPack): Promise<string>
 }
-const pack: LocalPack = { langs: ['en-US'], processLocally: true }
 
 function localEngine() {
   const browser = window as Window & {
@@ -37,19 +47,21 @@ function localEngine() {
     return engine
 }
 
-export async function availableEngine() {
+export async function availableEngine(language?: string) {
   try {
     const engine = localEngine()
-    if (engine && (await engine.available(pack)) === 'available') return engine
+    if (!engine) return
+    const locale = await installedLocale(engine, language)
+    if (locale) return { engine, locale }
   } catch {
-    // An embedded host may deny access to on-device speech recognition.
+    // A host can block access to browser speech services altogether.
     return undefined
   }
 }
 
 // Accessibility mode alternates recognition and playback to avoid capturing replies.
 export class DeviceSpeech implements VoiceSession {
-  private engine?: SpeechEngine
+  private device?: { engine: SpeechEngine; locale: string }
   private recognizer?: Recognizer
   private restart?: number
   private speaking?: SpeechSynthesisUtterance
@@ -57,15 +69,16 @@ export class DeviceSpeech implements VoiceSession {
 
   constructor(
     private readonly events: SessionEvents,
-    private readonly onTurn: (text: string) => Promise<string>,
+    private readonly onTurn: (text: string) => Promise<DeviceReply>,
+    private preferred?: string,
   ) {}
 
   async start() {
-    this.engine = await availableEngine()
+    this.device = await availableEngine(this.preferred)
     if (!this.events.active()) return
-    if (!this.engine) {
+    if (!this.device) {
       this.events.fail(
-        'On-device English recognition is unavailable. You can continue in Chat.',
+        'On-device recognition is unavailable. You can continue in Chat.',
       )
       return
     }
@@ -88,7 +101,7 @@ export class DeviceSpeech implements VoiceSession {
 
   private listen() {
     if (
-      !this.engine ||
+      !this.device ||
       !this.events.active() ||
       this.events.muted() ||
       this.waiting ||
@@ -97,15 +110,18 @@ export class DeviceSpeech implements VoiceSession {
     )
       return
     try {
-      const input = new this.engine()
+      const { engine, locale } = this.device
+      const input = new engine()
       this.recognizer = input
       input.processLocally = true
       if (!input.processLocally) throw new Error('No local recognizer.')
-      input.lang = 'en-US'
+      input.lang = locale
       input.continuous = false
       input.interimResults = false
       input.onstart = () => {
-        if (input === this.recognizer) this.events.activity('listening')
+        if (input !== this.recognizer) return
+        this.events.recognitionLanguage?.(languageName(locale))
+        this.events.activity('listening')
       }
       input.onerror = ({ error }) => {
         if (input !== this.recognizer || error === 'no-speech') return
@@ -146,9 +162,14 @@ export class DeviceSpeech implements VoiceSession {
 
   private async reply(text: string) {
     this.waiting = true
+    this.events.notice('')
     this.events.activity('thinking')
     try {
-      const answer = await this.onTurn(text)
+      const {
+        answer,
+        language: state,
+        spokenLanguage,
+      } = await this.onTurn(text)
       if (!this.events.active()) return
       if (!answer) {
         this.events.fail(
@@ -156,7 +177,18 @@ export class DeviceSpeech implements VoiceSession {
         )
         return
       }
-      this.readAloud(answer)
+      const language = state?.language
+      if (this.device && language && language !== this.preferred) {
+        const locale = await installedLocale(
+          this.device.engine,
+          language,
+          this.device.locale,
+        )
+        if (!this.events.active()) return
+        if (locale) this.device.locale = locale
+        this.preferred = language
+      }
+      this.readAloud(answer, spokenLanguage)
     } catch {
       this.events.fail(
         'The reply was interrupted. Check Chat before repeating anything.',
@@ -168,20 +200,22 @@ export class DeviceSpeech implements VoiceSession {
     }
   }
 
-  private readAloud(answer: string) {
+  private readAloud(answer: string, spokenLanguage?: string) {
+    if (!this.device) return
     const synth = window.speechSynthesis
-    const voice = synth
-      ?.getVoices()
-      .find((v) => v.localService && /^en(-|_)/i.test(v.lang))
+    const input = this.device.locale
+    // A translated answer can use another voice for this utterance only.
+    const language = spokenLanguage ?? this.preferred ?? input.split('-')[0]
+    const voice = localVoice(synth?.getVoices() ?? [], language, input)
     if (!voice) {
       this.events.notice(
-        'Your reply is in Chat. No local English voice is available for playback.',
+        'Your reply is in Chat. No matching local voice is available.',
       )
       return
     }
     const output = new SpeechSynthesisUtterance(answer)
     output.voice = voice
-    output.lang = voice.lang
+    output.lang = voice.lang.replaceAll('_', '-')
     const finished = (event: SpeechSynthesisEvent) => {
       if (!this.events.active() || output !== this.speaking) return
       this.speaking = undefined

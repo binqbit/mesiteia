@@ -43,9 +43,7 @@ function guidance(voice: Voice) {
   if (voice.state === 'speaking')
     return voice.realtime ? 'Speak to interrupt.' : 'Wait for Listening before you speak.'
   if (voice.state === 'thinking') return 'Your assistant is preparing a reply.'
-  return voice.realtime
-    ? 'Pause after your question so Mesiteia can reply.'
-    : 'Say a message in English.'
+  return 'Pause after your question so Mesiteia can reply.'
 }
 
 function ReplyVolume({ voice }: { voice: Voice }) {
@@ -115,7 +113,13 @@ export function CallPanel({ voice }: { voice: Voice }) {
   return (
     <section className="call-session" aria-label="Voice call">
       <div className="call-meta">
-        {voice.realtime ? <ReplyVolume voice={voice} /> : <span>On-device speech</span>}
+        {voice.realtime ? (
+          <ReplyVolume voice={voice} />
+        ) : (
+          <span aria-live="polite">
+            On-device recognition{voice.recognitionLanguage && ' · ' + voice.recognitionLanguage}
+          </span>
+        )}
         {voice.deadline !== undefined && <RemainingTime deadline={voice.deadline} />}
       </div>
       <Orb active={voice.state === 'speaking'} levels={voice.realtime ? voice.levels : undefined} />
