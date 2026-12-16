@@ -26,7 +26,7 @@ The update leaves out the cause. People may still infer who was involved from th
 
 ## Who has access?
 
-Guests in the [demo](run.md) can switch identities. Use fictional information. Alder and Birch keep separate notebooks, messages and standups. The session cookie restores your selected workspace. The browser keeps your theme preference.
+Guests in the [demo](run.md) can switch identities. Use fictional information. Alder and Birch keep separate notebooks, messages and standups. The session cookie restores your selected workspace. The browser keeps your theme preference. The [desktop app](desktop.md) starts a fresh guest session each launch and stores its notebook under the local OS account. It has its own allowance and history.
 
 Mesiteia uses your messages and recognized speech to follow your language. The current chat holds a language hint and counts for a possible switch. **New chat** resets them. The detector runs on the Mesiteia server without sending a separate request to a language service.
 

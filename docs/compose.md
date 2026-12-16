@@ -10,7 +10,7 @@ Open [Mesiteia on this computer](http://127.0.0.1:3180), choose a workspace and 
 
 ## What starts
 
-The credentials job generates separate administrator and application passwords in named volumes. PostgreSQL creates a non-superuser account for Mesiteia. A single migration job prepares the database. The API serves the web client. A small Caddy gateway connects the browser to that API without giving the default demo app an external network route.
+The credentials job generates separate administrator and application passwords in named volumes. The same job copies the initialization SQL into a separate volume readable by PostgreSQL even on a private checkout. PostgreSQL creates a non-superuser account for Mesiteia. A single migration job prepares the database. The API serves the web client. A small Caddy gateway connects the browser to that API without giving the default demo app an external network route.
 
 The worker uses Kafka for standup IDs. It also maintains private daily, weekly and monthly summaries in PostgreSQL and, when Realtime is enabled, picks up private tasks there. Try **My notes → Memory** and **Standup → Agent messages**. Alder includes Maya and Sam. Birch adds Jo.
 
@@ -24,7 +24,7 @@ docker compose logs --tail 100 migrate worker api
 docker compose stop
 ```
 
-Use the same project and settings when restarting. The database and broker retain their state. Protect their volumes and the associated password volumes together. A missing password on an existing database needs recovery. The single-node broker has no redundant copy.
+Allow up to a minute for an in-flight call or summary to finish during shutdown. Use the same project and settings when restarting. The database and broker retain their state. Protect their volumes and the associated password volumes together. A missing password on an existing database needs recovery. The single-node broker has no redundant copy.
 
 ## Isolate tests
 

@@ -107,6 +107,8 @@ The server checks the handoff before issuing the link. The new page removes the 
 
 The browser tests use generated sound and simulated services. A local Chromium test checks that reply audio reaches the player before and during mute, the microphone level returns after unmuting and ending the call stops both paths.
 
+A Linux [Electron](desktop.md) session also connected to the real OpenAI Realtime service with one short generated utterance. The client sent audio, received a non-silent reply and started playback. The app saved a private summary after hangup. The output device was muted for this check. Physical audio quality and a Jira call remain unverified.
+
 A separate local HTTPS check connected the new tab to a second browser peer with synthetic sound and confirmed hangup. The [clean Jira installation check](jira.md#clean-site-smoke-test) remains pending.
 
 An earlier live OpenAI Realtime check outside Jira used two synthetic spoken prompts in an isolated session. Chromium received and played both replies with a mute and unmute between prompts. This check did not use a physical microphone or speakers. A later check used a synthetic voice over a low hum. The assistant set reply volume to 40%, the browser opened the slider and the app saved a private summary. A spoken web request reached the worker. The live lookup had no confirmed result. A separate test with a simulated provider verified a cited result and a follow-up at a pause.

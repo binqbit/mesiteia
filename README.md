@@ -8,6 +8,8 @@ Mesiteia gives each person a private notebook and an assistant. The agents turn 
 
 **For Codegeist reviewers** · [Install in Jira Cloud](docs/jira.md#for-judges) · [Try the two-issue walkthrough](docs/codegeist.md#reviewer-walkthrough) · [See verification status](docs/forge-readiness.md). The production installation link is pending.
 
+**For a quick call** · Run `npm run desktop` to go straight to the [desktop assistant](docs/desktop.md). With an OpenAI key in your environment or root `.env`, press **Start a call**. Paid usage applies. Use `npm run desktop:offline` for a local chat rehearsal. In the Forge app, open your assigned Jira issue and choose **••• → Open Mesiteia assistant**. A single matching handoff opens directly.
+
 ## Try it in two minutes
 
 Use a current **Node.js 24 LTS** release with npm. From the repository root, run one command.
@@ -33,6 +35,7 @@ With Realtime enabled, try asking “Prepare a short test plan for staging build
 
 ## Choose a setup
 
+- [Open and package the desktop assistant](docs/desktop.md)
 - [Run, reset and test the local demo](docs/run.md)
 - [Try the full PostgreSQL and Kafka stack](docs/compose.md)
 - [Build, deploy and share the Forge app](docs/jira.md#for-the-organizer)

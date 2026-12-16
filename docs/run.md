@@ -6,6 +6,8 @@ Use Node.js 24.11 or a newer 24 LTS release with npm. Run all commands from the 
 npm run demo
 ```
 
+Prefer a desktop window? [Start Electron](desktop.md) to skip the landing page and open a separate demo notebook.
+
 Open [the app](http://127.0.0.1:3180). If that port is occupied, set the environment variable `MESITEIA_PORT` to another free port before launching. Keep the terminal open. Press Ctrl+C to stop the app. Running the same command again restores your notes, summaries, tasks, agent messages and standups. [Readiness](http://127.0.0.1:3180/api/health) reports when the standup runner is active.
 
 **If a server key is already configured**, the demo enables paid OpenAI chat and Realtime calls by default. Calendar summaries and standup planning can also use the allowance in the background. Previously accepted tasks may resume at startup. For a local rehearsal with all paid work paused, use `npm run demo:offline`. It uses the same saved workspace data. Both commands may download packages during setup.
@@ -120,8 +122,11 @@ node scripts/check-stack.mjs
 npm exec --prefix apps/web -- playwright install chromium
 npm run test:e2e --prefix apps/web
 npm run test:jira --prefix apps/web
+npm run test:handoff
 ```
 
-The root test command disables WebAssembly tiering for the test process. This avoids a V8 crash seen when repeatedly opening and closing embedded databases on Node 24.22.3. The demo and deployed services keep their normal runtime settings.
+The root test command runs up to three test files at a time and disables WebAssembly tiering and code garbage collection for that process. This avoids a V8 crash seen when repeatedly opening and closing embedded databases on Node 24.22.3. The demo and deployed services keep their normal runtime settings.
+
+The [release checks](../.github/workflows/release-checks.yml) cover the server, Electron, Forge and the isolated Compose stack. They have no publish or deployment step. The additional [two-account rehearsal](../scripts/test-handoff.ts) runs both browser profiles against a local LIVE API with synthetic Jira data and signing keys. It does not require the TEST server.
 
 The Jira suite uses built Forge assets and a simulated host. It needs no running Jira site. The other browser and service tests can target the [Compose TEST profile](compose.md#isolate-tests). Set `PORT` for the service script and use a localhost or loopback `BASE_URL` for Playwright. Browser tests simulate provider errors, permission loss and voice events. The [audio check](voice.md#what-has-been-checked) also sends generated tones between two local browser connections without using your microphone or an OpenAI account. Follow the [Jira guide](jira.md) for the separate live installation check.
