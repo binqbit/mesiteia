@@ -405,3 +405,34 @@ test('Chat follows sustained speech, keeps work quotes intact and starts fresh i
   await ask('Вітаю!', 'uk', /Привіт, Maya/)
   await checkWidth(page)
 })
+
+test('keyboard dialogs restore focus and a drag beyond the editor keeps the note', async ({
+  page,
+}) => {
+  await button(page, /^My notes/).press('Enter')
+  const create = button(page, 'New note')
+  await create.press('Enter')
+  const editor = page.getByRole('textbox', { name: 'Note', exact: true })
+  await expect(editor).toBeFocused()
+  await editor.fill('Keep this draft.')
+  const box = (await editor.boundingBox())!
+  await page.mouse.move(box.x + 30, box.y + 20)
+  await page.mouse.down()
+  await page.mouse.move(8, 8, { steps: 12 })
+  await page.mouse.up()
+  await expect(editor).toHaveValue('Keep this draft.')
+  await page.keyboard.press('Escape')
+  await expect(create).toBeFocused()
+
+  const review = button(page, 'Review sharing')
+  await review.press('Enter')
+  await expect(page.getByRole('dialog')).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(review).toBeFocused()
+  const edit = button(page, 'Edit')
+  await edit.press('Enter')
+  await expect(editor).toBeFocused()
+  await page.mouse.click(8, 8)
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+  await expect(edit).toBeFocused()
+})

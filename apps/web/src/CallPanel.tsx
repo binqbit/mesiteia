@@ -124,7 +124,7 @@ export function CallPanel({ voice }: { voice: Voice }) {
       </div>
       <Orb active={voice.state === 'speaking'} levels={voice.realtime ? voice.levels : undefined} />
       <div className="call-feedback" role="status" aria-atomic="true">
-        <h2>{activity(voice)}</h2>
+        <h1>{activity(voice)}</h1>
         <p>{guidance(voice)}</p>
       </div>
       <div className="mic-status" data-live={live} data-muted={voice.muted}>

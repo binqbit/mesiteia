@@ -221,7 +221,6 @@ export function Notes({ state, run, busy }: ScreenProps) {
               </p>
               <textarea
                 aria-label="Note"
-                autoFocus
                 rows={6}
                 placeholder="What would you like to remember?"
                 maxLength={2000}

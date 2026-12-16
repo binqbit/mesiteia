@@ -84,7 +84,6 @@ function AttachmentDialog({
         stays on this device.
       </p>
       <textarea
-        autoFocus
         aria-label="File excerpt"
         value={text}
         onChange={(e) => setText(e.target.value)}
@@ -365,7 +364,11 @@ export function Assistant({
         </div>
       ) : (
         <>
-          {voice.active && <CallPanel voice={voice} />}
+          {voice.active ? (
+            <CallPanel voice={voice} />
+          ) : (
+            <h1 className="visually-hidden">Chat with Mesiteia</h1>
+          )}
           <div className="conversation" ref={feed} role="log" aria-label="Current conversation">
             {turns.map(
               ({ question, answer, source, noteId, planId, exchangeId, language: lang }, index) => {

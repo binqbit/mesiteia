@@ -17,7 +17,7 @@
 .time-left.soon { color: var(--warning); font-weight: 750 }
 .time-left svg { width: 15px; height: 15px }
 .call-session .orb { width: clamp(180px, 100dvh - 620px, 270px) }
-.call-feedback h2 { font-size: clamp(29px, 4vw, 42px); color: var(--ink) }
+.call-feedback h1 { font-size: clamp(29px, 4vw, 42px); color: var(--ink) }
 .call-feedback p { color: var(--secondary); margin-top: 7px; font-size: 14px; line-height: 1.45; min-height: 2.9em; text-wrap: balance }
 .mic-status { border-radius: 99px; background: var(--soft); color: var(--secondary); font-weight: 750; font-size: 13px; gap: 7px; padding: 8px 15px }
 .mic-status svg { width: 16px; height: 16px; stroke-width: 2.2 }
@@ -50,13 +50,13 @@
   .call-controls { gap: 8px }
   .call-controls button { width: min(140px, calc(50% - 4px)); padding-inline: 9px; font-size: 14px; gap: 6px; min-height: 46px }
   .call-feedback p { font-size: 13px }
-  .call-feedback h2 { font-size: 30px }
+  .call-feedback h1 { font-size: 30px }
   .voice-status { gap: 6px; padding: 10px 12px; font-size: 13px }
 }
 @media (max-height: 780px) {
   .call-session { padding-top: 8px; gap: 10px }
   .call-session .orb { width: clamp(126px, 100dvh - 550px, 180px) }
-  .call-feedback h2 { font-size: 30px }
+  .call-feedback h1 { font-size: 30px }
 }
 @media (max-height: 670px) {
   .call-session { gap: 8px }
@@ -65,7 +65,7 @@
 }
 @media (max-height: 520px) {
   .call-session { padding-top: 4px }
-  .call-feedback h2 { font-size: 25px }
+  .call-feedback h1 { font-size: 25px }
   .call-controls button { min-height: 44px }
 }
 @media (max-height: 520px) and (max-width: 519px) {

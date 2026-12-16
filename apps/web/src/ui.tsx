@@ -1,4 +1,4 @@
-import { type ReactNode, useEffect, useId, useRef } from 'react'
+import { type ReactNode, useLayoutEffect, useId, useRef } from 'react'
 import { X } from 'lucide-react'
 import type { Action, Result, Role, State } from '../../../libs/common/contract'
 
@@ -48,11 +48,16 @@ export function Dialog({
 }) {
   const ref = useRef<HTMLDialogElement>(null)
   const labelId = useId()
-  useEffect(() => {
+  const pressedBackdrop = useRef(false)
+  useLayoutEffect(() => {
     const dialog = ref.current!
+    // React tries to focus editors before the native dialog is visible.
+    // Let showModal choose the editor and restore the opener before unmount.
+    const editor = dialog.querySelector('textarea')
+    if (editor) editor.autofocus = true
     dialog.showModal()
     return () => dialog.close()
-  }, [])
+  }, [title])
   return (
     <dialog
       ref={ref}
@@ -61,8 +66,13 @@ export function Dialog({
         event.preventDefault()
         close()
       }}
+      onPointerDown={(event) => {
+        pressedBackdrop.current = event.target === event.currentTarget
+      }}
       onClick={(event) => {
-        if (event.target === event.currentTarget) close()
+        // Dragging a selection past the editor edge can target the backdrop.
+        if (pressedBackdrop.current && event.target === event.currentTarget) close()
+        pressedBackdrop.current = false
       }}
     >
       <div className="dialog-body">

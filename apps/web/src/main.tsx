@@ -33,7 +33,12 @@ function Blocker({
     return () => dialog.close()
   }, [])
   return (
-    <dialog ref={ref} className="blocker" onCancel={(event) => event.preventDefault()}>
+    <dialog
+      ref={ref}
+      className="blocker"
+      aria-label="Workspace access"
+      onCancel={(event) => event.preventDefault()}
+    >
       <div className="loading">
         <img src="./mark.svg" width="44" alt="Mesiteia" />
         <p role="status">{problem || 'Opening your workspace…'}</p>

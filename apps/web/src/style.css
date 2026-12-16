@@ -124,6 +124,7 @@ h2 { font-size: 29px }
 p, h1, h2, strong, li, .file-name, .question, .plain { overflow-wrap: anywhere }
 small { display: block; font-size: 13px; color: var(--muted) }
 a { color: var(--accent) }
+.visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap }
 [hidden], .mobile-only { display: none !important }
 .row { gap: 8px }
 .between, .filters, .page-head { justify-content: space-between }
