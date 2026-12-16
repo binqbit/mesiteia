@@ -1,3 +1,4 @@
+import { languageName } from '../../libs/assistant/language'
 import { colleagueRequest } from '../../libs/common/colleagues'
 import { z } from 'zod'
 import type { Action } from '../../libs/common/contract'
@@ -11,6 +12,23 @@ const id = z.uuid(),
     .max(2000)
     .refine((v) => !v.includes('\0'))
 const requestId = z.uuid()
+const code = z
+  .string()
+  .regex(/^[a-z]{2}$/)
+  .refine((value) => !!languageName(value))
+// The client carries only the transient language signal for its current chat.
+// A hint controls wording only and cannot contain instructions or speech.
+const language = z.strictObject({
+  language: code.optional(),
+  tentative: z.boolean().optional(),
+  candidate: z
+    .strictObject({
+      language: code,
+      turns: z.int().min(1).max(2),
+      words: z.int().min(3).max(2000),
+    })
+    .optional(),
+})
 export function parseControlRead(input: unknown) {
   const result = z
     .strictObject({ id, after: z.int().nonnegative() })
@@ -51,6 +69,7 @@ const command = z.discriminatedUnion('type', [
   z.strictObject({
     requestId,
     type: z.literal('message'),
+    language: language.optional(),
     useOpenAI: z.boolean().optional(),
     previous: z
       .strictObject({ question: text, answer: text, context: z.hash('sha256') })
@@ -115,6 +134,7 @@ const command = z.discriminatedUnion('type', [
   z.strictObject({
     requestId,
     type: z.literal('call'),
+    language: code.optional(),
     sdp: z.string().min(1).max(80000),
   }),
   z.strictObject({

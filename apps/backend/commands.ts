@@ -1,3 +1,10 @@
+import {
+  advanceLanguage,
+  detectLanguage,
+  languageName,
+  switchOnly,
+} from '../../libs/assistant/language'
+import { localReply } from '../../libs/common/reply-language'
 import { localGuidance } from '../../libs/assistant/conversation'
 import { observe, roster } from '../../libs/assistant/scheduling'
 import { captureChat } from '../../libs/database/chat'
@@ -45,7 +52,7 @@ type Command = ReturnType<typeof parseCommand>
 type Prepared =
   | { kind: 'local'; result: Result }
   | { kind: 'text'; turn: PendingTurn }
-  | { kind: 'voice'; allocation: Allocation; sdp: string }
+  | { kind: 'voice'; allocation: Allocation; sdp: string; language?: string }
 
 export class Commands {
   private readonly calls?: Calls
@@ -73,8 +80,11 @@ export class Commands {
     a?: Command,
     payerId: string = v.role,
   ): Promise<Result> {
-    if (a?.type === 'end') await this.endCall(space, v, a.id)
-    const next = await this.prepare(space, v, a, payerId)
+    const lastLanguage =
+      a?.type === 'end' ? await this.calls?.end(space, v, a.id) : undefined
+    const dialogue =
+      a?.type === 'message' ? advanceLanguage(a.language, a.text) : undefined
+    const next = await this.prepare(space, v, a, payerId, dialogue?.language)
     let result: Result
     switch (next.kind) {
       case 'local':
@@ -89,7 +99,12 @@ export class Commands {
         )
         break
       case 'voice': {
-        const call = await this.calls!.open(next.allocation, v, next.sdp)
+        const call = await this.calls!.open(
+          next.allocation,
+          v,
+          next.sdp,
+          next.language,
+        )
         const state = await this.db.tx(async (q) =>
           view(await lockSpace(q, space, v.mode, Date.now()), v, Date.now()),
         )
@@ -122,6 +137,16 @@ export class Commands {
       if (tasks.length) result.state.tasks = tasks
       if (recent.length) result.state.history = recent
     })
+    if (lastLanguage) result.language = { language: lastLanguage }
+    if (a?.type === 'message' && dialogue) {
+      result.language = dialogue
+      if (result.reply && next.kind === 'local')
+        result.reply = localReply(result.reply, dialogue.language)
+      // Playback may be a translation. Never use it as evidence about the speaker.
+      if (a.source === 'voice' && result.reply)
+        result.spokenLanguage =
+          detectLanguage(result.reply) ?? dialogue.language
+    }
     if (this.config) await this.describeAllowance(payerId, result, this.config)
     return result
   }
@@ -148,6 +173,7 @@ export class Commands {
     v: Viewer,
     a: Command | undefined,
     payerId: string,
+    language?: string,
   ): Promise<Prepared> {
     return this.db.tx(async (q) => {
       const s = await lockSpace(q, space, v.mode, Date.now())
@@ -245,7 +271,7 @@ export class Commands {
         )
         await reserve(q, allocation, at, available, callHold)
         await persist(q, space, s)
-        return { kind: 'voice', allocation, sdp: a.sdp }
+        return { kind: 'voice', allocation, sdp: a.sdp, language: a.language }
       }
       const exchange =
         a.type === 'colleague'
@@ -265,6 +291,17 @@ export class Commands {
         }
       }
       if (a.type === 'message' && !a.excerpt) {
+        const requested = switchOnly(a.text)
+        if (requested && ['uk', 'ru', 'en'].includes(requested)) {
+          await persist(q, space, s)
+          return {
+            kind: 'local',
+            result: {
+              state,
+              reply: 'I’ll continue in ' + languageName(requested) + '.',
+            },
+          }
+        }
         const context = await personalContext(q, space, s, state, at)
         const reply = periodReply(a.text, context)
         if (reply) {
@@ -296,6 +333,7 @@ export class Commands {
             available < this.config.person / 5,
             context,
             memory,
+            language,
           )
           if (available >= request.reserve) {
             await reserve(q, allocation, at, available, request.reserve)
@@ -306,6 +344,7 @@ export class Commands {
                 allocation,
                 viewer: v,
                 action: a,
+                language,
                 body: request.body,
                 context,
               },

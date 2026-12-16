@@ -7,6 +7,7 @@ import { CallControls } from './controls'
 import {
   CallSummaries,
   callerText,
+  callerLanguage,
   notebookVersion,
   type CallReceipt,
 } from './summary'
@@ -41,6 +42,7 @@ interface Active {
   viewer: Viewer
   day: number
   initialNotebook?: string
+  language?: string
   teamContext?: boolean
   turns: VoiceTranscript[]
   receipts: CallReceipt[]
@@ -94,6 +96,7 @@ export class Calls {
         clearTimeout(current.timer)
         try {
           if (confirmed) await this.db.tx((q) => settle(q, current.allocation))
+          current.language = callerLanguage(current.turns, current.language)
           await this.summaries.begin(
             current.allocation,
             current.viewer,
@@ -103,6 +106,7 @@ export class Calls {
               : current.turns,
             current.receipts,
             current.initialNotebook,
+            current.language,
           )
         } finally {
           // Reset can now delete the pending summary. A late result only
@@ -251,7 +255,12 @@ export class Calls {
     context.timer = setTimeout(poll, 1250)
   }
 
-  async open(allocation: Allocation, v: Viewer, sdp: string) {
+  async open(
+    allocation: Allocation,
+    v: Viewer,
+    sdp: string,
+    language?: string,
+  ) {
     const owner = identity(allocation.space, v)
     try {
       validateOffer(sdp)
@@ -265,6 +274,7 @@ export class Calls {
     const active: Active = {
       allocation,
       viewer: v,
+      language,
       day: Math.floor(Date.now() / 86400000),
       turns: [],
       receipts: [],
@@ -283,7 +293,7 @@ export class Calls {
       active.privateExcerpts = initial.privateExcerpts
       active.snapshot = JSON.stringify({ tasks: taskSnapshot(initial.tasks) })
       opening = true
-      const call = await this.client.open(owner, sdp, initial.context)
+      const call = await this.client.open(owner, sdp, initial.context, language)
       active.id = call.id
       this.controls.open(allocation.space, v.role, call.id)
       this.follow(owner, active)
@@ -307,6 +317,7 @@ export class Calls {
     const context = this.active.get(owner)
     if (context?.id === id && !authorized(v)) delete context.initialNotebook
     await this.client.end(owner, id)
+    if (context?.id === id) return context.language
   }
   async close() {
     await this.client.close()

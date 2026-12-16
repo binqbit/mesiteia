@@ -267,3 +267,71 @@ test('a spoken public lookup reaches the worker and returns to the same call at 
     charges.every((row) => Number(row.cost) > 0 && Number(row.reserved) === 0),
   )
 })
+
+test('a call inherits chat language and returns a deliberate switch to chat and its private recap', async (t) => {
+  const db = await openDatabase('memory://')
+  await migrate(db, 'TEST')
+  const viewer = sampleViewer('maya', 'TEST')
+  let instructions = ''
+  t.mock.method(globalThis, 'fetch', async (_: unknown, init: RequestInit) => {
+    instructions = JSON.parse(String(init.body)).instructions
+    return receipt(
+      'recap',
+      JSON.stringify({
+        title: 'План',
+        summary: 'Обговорили план на завтра.',
+        continuity: 'Уточнити пріоритети.',
+        updates: [],
+      }),
+    )
+  })
+  const commands = new Commands(db, demoFunding({ OPENAI_API_KEY: 'mock' }))
+  t.after(async () => {
+    await commands.close()
+    await db.close()
+  })
+  const transport = RealtimeConnection.prototype
+  const open = t.mock.method(
+    transport,
+    'open',
+    async (..._args: Parameters<typeof transport.open>) => sdp,
+  )
+  const sent = t.mock.method(transport, 'send', (_event: object) => {})
+  t.mock.method(transport, 'hangup', async () => true)
+  const { call } = await commands.execute('demo', viewer, {
+    type: 'call',
+    sdp,
+    language: 'ru',
+    requestId: randomUUID(),
+  })
+  assert.ok(call)
+  const { onEvent } = open.mock.calls[0].arguments[4]
+  for (const item_id of ['first', 'aside']) {
+    await onEvent({ type: 'input_audio_buffer.speech_started', item_id })
+    await onEvent({ type: 'input_audio_buffer.committed', item_id })
+  }
+  assert.match(
+    JSON.stringify(sent.mock.calls),
+    /established conversation language is Russian/,
+  )
+  for (const [item_id, transcript] of [
+    ['aside', 'Thank you!'],
+    ['first', 'Перейди на українську. Що в нас заплановано на завтра?'],
+  ]) {
+    await onEvent({
+      type: 'conversation.item.input_audio_transcription.completed',
+      item_id,
+      transcript,
+      usage: { type: 'tokens', ...usage },
+    })
+  }
+  const result = await commands.execute('demo', viewer, {
+    type: 'end',
+    id: call.id,
+    requestId: randomUUID(),
+  })
+  assert.deepEqual(result.language, { language: 'uk' })
+  await commands.close()
+  assert.match(instructions, /continuity in Ukrainian/)
+  assert.equal((await commands.execute('demo', viewer)).language, undefined)
+})

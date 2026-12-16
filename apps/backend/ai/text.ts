@@ -1,4 +1,8 @@
 import {
+  advanceLanguage,
+  languageInstructions,
+} from '../../../libs/assistant/language'
+import {
   disclosureInstructions,
   updatesSchema,
 } from '../../../libs/assistant/disclosure'
@@ -60,6 +64,7 @@ export function prepareText(
   compact: boolean,
   context?: string,
   memory?: object,
+  language = advanceLanguage(action.language, action.text).language,
 ) {
   const input = JSON.stringify({
     ...boardContext(state),
@@ -84,6 +89,9 @@ export function prepareText(
     input,
     instructions:
       instructions +
+      '\n' +
+      languageInstructions(language) +
+      ' Use the conversation language for the reply, note and private memory. Keep each updates entry exactly as specified in the schema.' +
       (compact ? ' Allowance is low. Answer in one sentence.' : ''),
     max_output_tokens: outputLimit,
     reasoning: { effort: 'none' },

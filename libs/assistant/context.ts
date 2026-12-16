@@ -133,14 +133,14 @@ export function workingMemory(c: PersonalContext, state: State) {
 export function periodReply(text: string, context: PersonalContext) {
   const value = text.trim().toLowerCase()
   if (
-    /^(?:good morning|morning|доброго ранку|добрий ранок|what happened (?:at|in) (?:the )?standup|що (?:там )?(?:було )?на дейліку)[!.? ]*$/u.test(
+    /^(?:good morning|morning|доброго ранку|добрий ранок|доброе утро|что (?:там )?(?:было )?на дейлике|what happened (?:at|in) (?:the )?standup|що (?:там )?(?:було )?на дейліку)[!.? ]*$/u.test(
       value,
     ) &&
     context.briefing
   )
     return context.briefing.join('\n')
   if (
-    /^(?:what do you (?:remember|know)(?: about me)?|where did we leave off|що ти (?:знаєш|пам[’']?ятаєш)(?: про мене)?|на чому ми зупинились)[!.? ]*$/u.test(
+    /^(?:what do you (?:remember|know)(?: about me)?|where did we leave off|що ти (?:знаєш|пам[’']?ятаєш)(?: про мене)?|на чому ми зупинились|что ты (?:знаешь|помнишь)(?: обо мне| про меня)?|на чём мы остановились)[!.? ]*$/u.test(
       value,
     )
   ) {
@@ -159,25 +159,27 @@ export function periodReply(text: string, context: PersonalContext) {
   }
   const label = value
     .replace(
-      /^(?:що (?:у нас |ми )?(?:було|обговорювали)|покажи(?: мені)?|what (?:did we discuss|happened)) /u,
+      /^(?:що (?:у нас |ми )?(?:було|обговорювали)|что (?:у нас |мы )?(?:было|обсуждали)|покажи(?: мені| мне)?|what (?:did we discuss|happened)) /u,
       '',
     )
-    .replace(/^(?:за |підсумок за )/u, '')
-    .replace(/^минулий місяць/u, 'last month')
+    .replace(/^(?:за |підсумок за |итоги за )/u, '')
+    .replace(/^(?:минулий місяць|прошлый месяц)/u, 'last month')
+    .replace(/^эту неделю/u, 'this week')
+    .replace(/^этот месяц/u, 'this month')
     .replace(/^цей (тиждень|місяць)/u, '$1')
   const kind =
-    /^(?:show (?:me )?|give me |what(?:'s| is) )?(?:my |the )?(daily|weekly|monthly|today|yesterday|this week|this month|last month|вчора|учора|сьогодні|тиждень|місяць)(?:'s)?(?: summary| recap)?[.!? ]*$/u.exec(
+    /^(?:show (?:me )?|give me |what(?:'s| is) )?(?:my |the )?(daily|weekly|monthly|today|yesterday|this week|this month|last month|вчора|учора|сьогодні|тиждень|місяць|месяц|неделя|вчера|сегодня)(?:'s)?(?: summary| recap)?[.!? ]*$/u.exec(
       label,
     )?.[1]
   if (!kind) return
   const period =
     kind === 'last month'
       ? context.previousMonth
-      : /month|місяць/.test(kind)
+      : /month|місяць|месяц/.test(kind)
         ? context.month
-        : /week|тиждень/.test(kind)
+        : /week|тиждень|неделя/.test(kind)
           ? context.week
-          : /yesterday|вчора|учора/.test(kind)
+          : /yesterday|вчора|учора|вчера/.test(kind)
             ? context.yesterday
             : context.today
   return period.summary || 'Nothing was saved for that period.'

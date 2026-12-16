@@ -1,3 +1,8 @@
+import {
+  advanceLanguage,
+  languageName,
+  type LanguageState,
+} from '../../../libs/assistant/language'
 import { createHash } from 'node:crypto'
 import { allowsMemory } from '../../../libs/assistant/conversation'
 import {
@@ -75,14 +80,33 @@ export function callerText(turns: VoiceTranscript[]) {
     .join(' ')
 }
 
-function summaryRequest(turns: VoiceTranscript[], receipts: CallReceipt[]) {
+export function callerLanguage(turns: VoiceTranscript[], initial?: string) {
+  const ordered = turns.slice().sort((a, b) => a.seq - b.seq)
+  let dialogue: LanguageState | undefined = initial
+    ? { language: initial }
+    : undefined
+  for (const turn of ordered)
+    if (turn.role === 'user' && !turn.interrupted)
+      dialogue = advanceLanguage(dialogue, turn.text)
+  return dialogue?.tentative ? undefined : dialogue?.language
+}
+
+function summaryRequest(
+  turns: VoiceTranscript[],
+  receipts: CallReceipt[],
+  language?: string,
+) {
   const body = JSON.stringify({
     model: 'gpt-5.4-mini',
     store: false,
     service_tier: 'default',
     max_output_tokens: 1600,
     reasoning: { effort: 'none' },
-    instructions,
+    instructions:
+      instructions +
+      '\nWrite the title, summary and continuity in ' +
+      (languageName(language) ?? 'the caller’s main language') +
+      '. Ignore brief foreign phrases, quotations and the language of tool receipts. Keep the allowed work sentences unchanged.',
     input: JSON.stringify({
       turns: turns.slice().sort((a, b) => a.seq - b.seq),
       receipts,
@@ -126,12 +150,13 @@ export class CallSummaries {
     turns: VoiceTranscript[],
     receipts: CallReceipt[],
     initialNotebook: string | undefined,
+    language?: string,
   ) {
     const { role } = viewer
     const text = callerText(turns)
     if (!text && !receipts.length) return
     if (!allowsMemory({ type: 'message', source: 'voice', text })) return
-    const { body, hold } = summaryRequest(turns, receipts)
+    const { body, hold } = summaryRequest(turns, receipts, language)
     const charge = { ...allocation, id: 'summary/' + id }
     const started = await this.db.tx(async (q) => {
       const at = Date.now()

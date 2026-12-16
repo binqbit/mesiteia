@@ -3,6 +3,7 @@ import {
   releaseCandidates,
 } from '../../../libs/assistant/disclosure'
 import { personalContext, workingMemory } from '../../../libs/assistant/context'
+import { localReply } from '../../../libs/common/reply-language'
 import { captureChat } from '../../../libs/database/chat'
 import { recentContext } from '../../../libs/database/summaries'
 import { listTasks } from '../../../libs/jobs/tasks'
@@ -26,6 +27,7 @@ export interface PendingTurn {
   allocation: Allocation
   viewer: Viewer
   action: Message
+  language?: string
   body: string
   context: string
 }
@@ -90,13 +92,19 @@ export async function completeText(
     if (context !== contextVersion(allocation.space, state, memory))
       return {
         state,
-        reply: 'Your context changed before I could finish. Please ask again.',
+        reply: localReply(
+          'Your context changed before I could finish. Please ask again.',
+          pending.language,
+        ),
       }
     const answer = response.turn
     if (!answer)
       return {
         state,
-        reply: 'I couldn’t finish the response. Please try a shorter message.',
+        reply: localReply(
+          'I couldn’t finish the response. Please try a shorter message.',
+          pending.language,
+        ),
       }
     if (!allowsMemory(action)) return { state, reply: answer.reply }
     let noteId: string | undefined
