@@ -14,7 +14,7 @@ import {
   UsersRound,
   X,
 } from 'lucide-react'
-import { readControls, request, type RequestScope } from './api'
+import { hosted, openCallTab, readControls, request, type RequestScope } from './api'
 import { localReply } from '../../../libs/common/reply-language'
 import type { LanguageState } from '../../../libs/common/language'
 import type { Action } from '../../../libs/common/contract'
@@ -22,6 +22,7 @@ import { Dialog, firstName, type ScreenProps } from './ui'
 import { CallPanel } from './CallPanel'
 import { Orb } from './Orb'
 import { useVoice } from './voice'
+import { microphoneBlocked } from './voice/realtime'
 
 type Attachment = { name: string; text: string }
 type Turn = {
@@ -123,6 +124,9 @@ export function Assistant({
   const [negotiating, setNegotiating] = useState(false)
   const [closing, setClosing] = useState(false)
   const [setup, setSetup] = useState(false)
+  const [openingTab, setOpeningTab] = useState(false)
+  const [tabError, setTabError] = useState(false)
+  const pendingTab = useRef<AbortController>()
   const assistant = useRef<HTMLElement>(null)
   const feed = useRef<HTMLDivElement>(null)
   const input = useRef<HTMLTextAreaElement>(null)
@@ -237,8 +241,11 @@ export function Assistant({
       voice.stop()
       setSetup(false)
       setPreview(undefined)
+      setTabError(false)
     } else if (feed.current) feed.current.scrollTop = feed.current.scrollHeight
   }, [visible, turns.length, thinking])
+
+  useEffect(() => () => pendingTab.current?.abort(), [visible])
 
   async function selectFile(file: File) {
     setFileError('')
@@ -260,7 +267,24 @@ export function Assistant({
     input.current?.focus()
   }
   const available = state.realtime || voice.localAvailable
-  const start = () => (available ? void voice.start() : setSetup(true))
+  const separateTab = hosted && state.realtime && microphoneBlocked()
+  async function start() {
+    if (!available) return setSetup(true)
+    if (!separateTab) return voice.start()
+    if (pendingTab.current) return
+    const opening = new AbortController()
+    pendingTab.current = opening
+    setOpeningTab(true)
+    setTabError(false)
+    try {
+      await openCallTab(scope, language?.tentative ? undefined : language?.language, opening.signal)
+    } catch {
+      if (!opening.signal.aborted) setTabError(true)
+    } finally {
+      setOpeningTab(false)
+      pendingTab.current = undefined
+    }
+  }
   useEffect(() => {
     // On short screens the call may start from a scrolled-down composer.
     if (voice.active && assistant.current) assistant.current.scrollTop = 0
@@ -277,7 +301,15 @@ export function Assistant({
     return () => window.clearInterval(timer)
   }, [voice.active, voice.realtime, refresh, state.mode])
 
-  const callLabel = ending ? 'Ending call…' : available ? 'Start a call' : 'Voice setup'
+  const callLabel = ending
+    ? 'Ending call…'
+    : separateTab
+      ? openingTab
+        ? 'Opening tab…'
+        : 'Call in a new tab'
+      : available
+        ? 'Start a call'
+        : 'Voice setup'
 
   return (
     <section className="assistant" ref={assistant} hidden={!visible} aria-label="Chat">
@@ -286,12 +318,18 @@ export function Assistant({
           {visible && <Orb active={false} />}
           <h1>Hello, {name}.</h1>
           <p>What’s on your mind?</p>
-          <button className="primary call" onClick={start} disabled={busy || ending}>
-            <Phone />
+          <button className="primary call" onClick={start} disabled={busy || ending || openingTab}>
+            {separateTab ? <ArrowUpRight /> : <Phone />}
             {callLabel}
           </button>
           {available && (
             <small className="call-info">
+              {separateTab && (
+                <>
+                  This Jira page blocks the microphone. Chat stays here.
+                  <br />
+                </>
+              )}
               {state.realtime
                 ? 'Audio goes to OpenAI · Private call summary · Workspace pays'
                 : state.openai
@@ -357,13 +395,14 @@ export function Assistant({
       )}
 
       <div className="chat-bottom">
-        {!voice.active && voice.message && (
+        {!voice.active && (voice.message || tabError) && (
           <div className="voice-status" role="status">
-            {voice.message}
+            {tabError ? 'Could not open the call tab. Try again or keep chatting.' : voice.message}
             <button
               className="plain"
               onClick={() => {
                 voice.stop()
+                setTabError(false)
                 input.current?.focus()
               }}
             >
@@ -462,15 +501,17 @@ export function Assistant({
                   type="button"
                   className="icon"
                   title={
-                    state.realtime
-                      ? 'Audio goes to OpenAI · Private call summary · Workspace pays'
-                      : 'Voice'
+                    separateTab
+                      ? callLabel
+                      : state.realtime
+                        ? 'Audio goes to OpenAI · Private call summary · Workspace pays'
+                        : 'Voice'
                   }
                   aria-label={callLabel}
                   onClick={start}
-                  disabled={busy || ending}
+                  disabled={busy || ending || openingTab}
                 >
-                  <Phone />
+                  {separateTab ? <ArrowUpRight /> : <Phone />}
                 </button>
               )}
               <button

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { Action, State } from '../../../libs/common/contract'
-import { AccessError, SessionEnded, describeError, request, type RequestScope } from './api'
+import { AccessError, SessionEnded, describeError, hosted, request, type RequestScope } from './api'
 import type { Page, Run } from './ui'
 
 // A plan and the facts used to make it can expire between server reads.
@@ -130,6 +130,10 @@ export function useWorkspace({ workspace, selection }: RequestScope, onExpired: 
     }
     active.current = true
     check()
+    function onFocus() {
+      if (!reading.current) void refresh()
+    }
+    if (hosted) window.addEventListener('focus', onFocus)
     document.addEventListener('visibilitychange', check)
     window.addEventListener('online', check)
     window.addEventListener('offline', check)
@@ -137,6 +141,7 @@ export function useWorkspace({ workspace, selection }: RequestScope, onExpired: 
       // A late 401 from this workspace must not sign the user out of the next one.
       active.current = false
       sequence.current++
+      window.removeEventListener('focus', onFocus)
       document.removeEventListener('visibilitychange', check)
       window.removeEventListener('online', check)
       window.removeEventListener('offline', check)

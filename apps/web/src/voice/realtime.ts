@@ -3,15 +3,21 @@ import { AccessError, describeError } from '../api'
 import { CallSignals, levelReader, silence } from './signals'
 import type { LiveActions, SessionEvents, VoiceSession } from './session'
 
+// A document policy and the user's permission are separate decisions.
+export function microphoneBlocked() {
+  type Policy = { allowsFeature(feature: string): boolean }
+  const page = document as Document & {
+    permissionsPolicy?: Policy
+    featurePolicy?: Policy
+  }
+  const policy = page.permissionsPolicy ?? page.featurePolicy
+  return policy?.allowsFeature?.('microphone') === false
+}
+
 function browserProblem(): string | undefined {
   if (!window.isSecureContext)
     return 'Open Mesiteia over HTTPS or on localhost to use a microphone.'
-  const policy = (
-    document as Document & {
-      featurePolicy?: { allowsFeature(feature: string): boolean }
-    }
-  ).featurePolicy
-  if (policy?.allowsFeature('microphone') === false)
+  if (microphoneBlocked())
     return 'This page blocks microphone access. Open Mesiteia directly or use Chat.'
   if (
     !navigator.mediaDevices?.getUserMedia ||

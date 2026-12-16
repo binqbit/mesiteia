@@ -1,4 +1,4 @@
-import { test, expect, type Page } from '@playwright/test'
+import { test, expect, type Page, type Route } from '@playwright/test'
 import { mockPeer } from '../tests/peer'
 import { resolve } from 'node:path'
 import type { State } from '../../../libs/common/contract'
@@ -40,32 +40,38 @@ type Command = {
   selection?: JiraSelection
 }
 
+function staticBuild(route: Route, prefix: string, unexpected: string[]) {
+  const root = resolve(process.env.FORGE_UI_DIRECTORY ?? '../forge/dist')
+  const { origin, pathname } = new URL(route.request().url())
+  const file = pathname.slice(prefix.length) || 'index.html'
+  if (
+    origin !== 'https://forge-ui.invalid' ||
+    !pathname.startsWith(prefix) ||
+    !/^(?:assets\/)?[a-zA-Z0-9_.-]+\.(?:js|css|html|woff2|svg)$/.test(file)
+  ) {
+    unexpected.push(pathname)
+    return route.abort()
+  }
+  return route.fulfill({ path: resolve(root, file) })
+}
+
 // Load the actual Forge build and @forge/bridge. Replace only the host and
 // remote responses. No requests can reach Jira, a local API or a paid service.
 async function frame(
   page: Page,
   discover: () => unknown,
   reply: (command: Command) => unknown = () => ({ state }),
+  navigate?: (location: unknown) => void,
 ) {
-  const root = resolve(process.env.FORGE_UI_DIRECTORY ?? '../forge/dist')
   const commands: Command[] = []
   const unexpected: string[] = []
   page.on('pageerror', (error) => unexpected.push(error.message))
-  await page.route('**/*', (route) => {
-    const { origin, pathname } = new URL(route.request().url())
-    const file = pathname.slice(1) || 'index.html'
-    if (
-      origin !== 'https://forge-ui.invalid' ||
-      !/^(?:assets\/)?[a-zA-Z0-9_.-]+\.(?:js|css|html|woff2|svg)$/.test(file)
-    ) {
-      unexpected.push(pathname)
-      return route.abort()
-    }
-    return route.fulfill({ path: resolve(root, file) })
-  })
+  await page.route('**/*', (route) => staticBuild(route, '/', unexpected))
   await page.exposeFunction(
     'fixtureBridge',
-    (method: string, { functionKey, payload }: { functionKey: string; payload: Command }) => {
+    (method: string, data: { functionKey: string; payload: Command }) => {
+      if (method === 'navigate' && navigate) return navigate(data)
+      const { functionKey, payload } = data
       if (method === 'invoke' && functionKey === 'jiraWork' && Object.keys(payload).length === 0)
         return discover()
       if (method === 'invoke' && functionKey === 'api') {
@@ -339,5 +345,183 @@ test('call setup, controls and hangup use the selected Jira handoff', async ({ p
   await expect(button(page, 'Change Jira work')).toBeEnabled()
   expect(commands.every((c) => c.selection?.ticket === pair.ticket)).toBe(true)
   expect(commands.find((c) => c.body?.type === 'end')?.body).toMatchObject({ id: 'chosen-call' })
+  expect(unexpected).toEqual([])
+})
+
+const startToken = 'L'.repeat(43)
+const controlToken = 'C'.repeat(43)
+const link = 'https://calls.invalid/voice/#' + startToken
+
+test('a host policy block offers a new tab only after a click and refreshes on return', async ({
+  page,
+}) => {
+  await mockPeer(page)
+  await page.addInitScript(() =>
+    Object.defineProperty(document, 'permissionsPolicy', {
+      value: { allowsFeature: (name: string) => name !== 'microphone' },
+    }),
+  )
+  const tabs: unknown[] = []
+  const { commands, unexpected } = await frame(
+    page,
+    () => choices,
+    (c) =>
+      c.path === '/api/voice-link'
+        ? { voiceLink: link }
+        : { state: { ...state, realtime: true }, language: { language: 'uk' }, reply: 'Привіт' },
+    (location) => tabs.push(location),
+  )
+  await button(page, 'Open assistant').click()
+  await expect(button(page, 'Call in a new tab')).toBeVisible()
+  expect(tabs).toEqual([])
+  await page.getByLabel('Message your assistant').fill('Привіт')
+  await button(page, 'Send message').click()
+  await expect(page.getByRole('log')).toContainText('Привіт')
+  await button(page, 'Call in a new tab').click()
+  await expect.poll(() => tabs).toEqual([{ url: link, type: 'new-tab' }])
+  expect(commands.filter((c) => c.path === '/api/voice-link')).toEqual([
+    {
+      method: 'POST',
+      path: '/api/voice-link',
+      body: { language: 'uk' },
+      selection: { ticket: pair.ticket },
+    },
+  ])
+  expect(await page.evaluate(() => window.voiceFixture.constraints)).toBeUndefined()
+  expect(await page.content()).not.toContain(startToken)
+  const reads = commands.filter((c) => c.path === '/api/state').length
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')))
+  await expect
+    .poll(() => commands.filter((c) => c.path === '/api/state').length)
+    .toBeGreaterThan(reads)
+  expect(unexpected).toEqual([])
+})
+
+test('the fallback rejects a malformed link without exposing it or losing chat', async ({
+  page,
+}) => {
+  await page.addInitScript(() =>
+    Object.defineProperty(document, 'featurePolicy', {
+      value: { allowsFeature: () => false },
+    }),
+  )
+  const { unexpected } = await frame(
+    page,
+    () => ({ mode: 'fixed' }),
+    (c) =>
+      c.path === '/api/voice-link'
+        ? { voiceLink: link.replace('https:', 'http:') }
+        : { state: { ...state, realtime: true } },
+  )
+  await button(page, 'Call in a new tab').click()
+  await expect(page.getByText(/Could not open the call tab/)).toBeVisible()
+  expect(await page.content()).not.toContain(startToken)
+  await button(page, 'Use chat').click()
+  await expect(page.getByLabel('Message your assistant')).toBeFocused()
+  expect(unexpected).toEqual([])
+})
+
+async function callTab(page: Page, options: { denied?: boolean; expired?: boolean } = {}) {
+  const unexpected: string[] = []
+  const commands: unknown[] = []
+  await mockPeer(page, options.denied ? 'NotAllowedError' : '')
+  page.on('pageerror', (e) => unexpected.push(e.message))
+  await page
+    .context()
+    .addCookies([{ name: 'session', value: 'sensitive', url: 'https://forge-ui.invalid' }])
+  await page.route('**/*', async (route) => {
+    const request = route.request()
+    const url = new URL(request.url())
+    const path = url.pathname
+    if (
+      url.origin !== 'https://forge-ui.invalid' ||
+      !/^\/voice\/(?:start|controls|end)$/.test(path)
+    )
+      return staticBuild(route, '/voice/', unexpected)
+    const headers = await request.allHeaders()
+    commands.push({
+      method: request.method(),
+      path,
+      body: request.postDataJSON(),
+      auth: headers.authorization,
+    })
+    if (headers.cookie || headers.referer || url.search) unexpected.push('ambient data')
+    if (headers.origin !== url.origin) unexpected.push('unexpected origin ' + headers.origin)
+    if (options.expired)
+      return route.fulfill({ status: 410, json: { message: 'Internal: ' + startToken } })
+    if (path === '/voice/start')
+      return route.fulfill({
+        json: {
+          call: { id: 'demo-call', sdp: 'mock-answer', seconds: 60, controls: true },
+          token: controlToken,
+        },
+      })
+    return route.fulfill({ json: path === '/voice/end' ? { ended: true } : { controls: [] } })
+  })
+  await page.goto('/voice/#' + startToken)
+  await expect(button(page, 'Start a call')).toBeVisible()
+  await expect(page).toHaveURL('https://forge-ui.invalid/voice/')
+  await expect(page.getByLabel('Message your assistant')).toHaveCount(0)
+  expect(commands).toEqual([])
+  expect(await page.evaluate(() => window.voiceFixture.constraints)).toBeUndefined()
+  return { commands, unexpected }
+}
+
+test('the voice page starts on request and rotates its single-use grant for controls and end', async ({
+  page,
+}, info) => {
+  const { commands, unexpected } = await callTab(page)
+  await page.screenshot({ path: info.outputPath('call-tab.png'), fullPage: true })
+  await button(page, 'Start a call').click()
+  await page.waitForFunction(() => !!window.voiceFixture.ready)
+  await page.evaluate(() => window.voiceFixture.ready?.())
+  await button(page, 'Mute mic').click()
+  await expect(page.getByText('Mic muted')).toBeVisible()
+  await expect.poll(() => commands.length).toBeGreaterThan(1)
+  await button(page, 'End call').click()
+  await expect(page.getByRole('heading', { name: 'Call ended' })).toBeVisible()
+  expect(commands[0]).toEqual({
+    method: 'POST',
+    path: '/voice/start',
+    auth: 'Bearer ' + startToken,
+    body: { sdp: 'mock-offer' },
+  })
+  for (const poll of commands.slice(1, -1))
+    expect(poll).toEqual({
+      method: 'POST',
+      path: '/voice/controls',
+      auth: 'Bearer ' + controlToken,
+      body: { id: 'demo-call', after: 0 },
+    })
+  expect(commands.at(-1)).toEqual({
+    method: 'POST',
+    path: '/voice/end',
+    auth: 'Bearer ' + controlToken,
+    body: { id: 'demo-call' },
+  })
+  await expect(button(page, 'Start a call')).toHaveCount(0)
+  expect(
+    await page.evaluate(() => [localStorage.length, sessionStorage.length, history.state]),
+  ).toEqual([0, 0, null])
+  await page.reload()
+  await expect(page.getByText('Call link unavailable')).toBeVisible()
+  expect(unexpected).toEqual([])
+})
+
+test('denying the microphone in the separate tab leaves the grant unused', async ({ page }) => {
+  const { commands, unexpected } = await callTab(page, { denied: true })
+  await button(page, 'Start a call').click()
+  await expect(page.getByRole('alert')).toContainText('Allow microphone access')
+  expect(commands).toEqual([])
+  expect(unexpected).toEqual([])
+})
+
+test('a rejected grant stays private and asks for a fresh call from Jira', async ({ page }) => {
+  const { commands, unexpected } = await callTab(page, { expired: true })
+  await button(page, 'Start a call').click()
+  await expect(page.getByRole('status')).toContainText('Return to Mesiteia in Jira')
+  await expect(button(page, 'Start a call')).toHaveCount(0)
+  expect(await page.content()).not.toContain(startToken)
+  expect(commands).toHaveLength(1)
   expect(unexpected).toEqual([])
 })

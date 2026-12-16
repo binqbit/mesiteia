@@ -82,3 +82,15 @@
   .call-session .orb { grid-column: 1; grid-row: 1 / 5; width: 100% }
   .call-meta { gap: 8px }
 }
+.voice-tab .home-top .plain { display: flex }
+.voice-tab main {
+  flex: 1 0 auto;
+  overflow: visible;
+  align-items: center;
+  padding-bottom: clamp(14px, 10vh, 98px);
+}
+.voice-tab .welcome { max-width: 520px; text-wrap: balance }
+.voice-tab .welcome h1 { font-size: clamp(38px, 6vw, 60px); margin-bottom: 14px }
+.voice-tab .welcome p { font-size: 16px; margin: 6px 0 }
+.voice-tab .welcome p.warning { color: var(--warning) }
+.voice-tab .call-session { margin: auto }

@@ -8,6 +8,8 @@ import { JiraStart, type JiraEntry } from './JiraStart'
 import { Landing } from './Landing'
 import { useWorkspace } from './useWorkspace'
 import { Workspace } from './Workspace'
+import { VoiceTab } from './VoiceTab'
+import { takeCallLink } from './voice/tab'
 import '@fontsource-variable/manrope'
 import '@fontsource-variable/newsreader/standard.css'
 import './style.css'
@@ -116,4 +118,6 @@ function Application() {
   )
 }
 
-createRoot(document.getElementById('root')!).render(<Application />)
+const screen =
+  location.pathname === '/voice/' ? <VoiceTab actions={takeCallLink()} /> : <Application />
+createRoot(document.getElementById('root')!).render(screen)

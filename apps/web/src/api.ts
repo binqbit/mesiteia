@@ -116,6 +116,7 @@ type Operation =
   | { method: 'GET'; path: '/api/state' }
   | { method: 'POST'; path: '/api/action'; body: Command }
   | { method: 'POST'; path: '/api/call-controls'; body: { id: string; after: number } }
+  | { method: 'POST'; path: '/api/voice-link'; body: { language?: string } }
 
 // Keep the handoff with each request. In particular, a late end-call action
 // must still target the workspace in which the call began.
@@ -127,6 +128,33 @@ async function forge(operation: Operation, selection?: JiraSelection): Promise<u
     // Bridge diagnostics may contain information unsuitable for display.
     throw new AccessError(accessMessage)
   }
+}
+
+export async function openCallTab(
+  scope: RequestScope,
+  language: string | undefined,
+  signal: AbortSignal,
+) {
+  const result = await forge(
+    { method: 'POST', path: '/api/voice-link', body: language ? { language } : {} },
+    scope.selection,
+  )
+  if (
+    !result ||
+    typeof result !== 'object' ||
+    !('voiceLink' in result) ||
+    typeof result.voiceLink !== 'string'
+  )
+    throw new AccessError(accessMessage)
+  const url = new URL(result.voiceLink)
+  if (
+    url.protocol !== 'https:' ||
+    result.voiceLink !== url.origin + '/voice/' + url.hash ||
+    !/^#[\w-]{43}$/.test(url.hash)
+  )
+    throw new AccessError(accessMessage)
+  const { router } = await import('@forge/bridge')
+  if (!signal.aborted) await router.open(result.voiceLink)
 }
 
 function isResult(value: unknown): value is Result {
@@ -216,6 +244,10 @@ export async function readControls(
   const result = hosted
     ? await forge({ method: 'POST', path, body }, scope.selection)
     : await local(path, 'POST', body, scope)
+  return voiceControls(result)
+}
+
+export function voiceControls(result: unknown): VoiceControl[] {
   if (
     !result ||
     typeof result !== 'object' ||

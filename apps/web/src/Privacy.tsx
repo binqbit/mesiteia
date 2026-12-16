@@ -8,7 +8,9 @@ export function Privacy({ close, demo }: { close: () => void; demo: boolean }) {
           <strong>Jira Cloud.</strong> Mesiteia reads linked work with Jira permissions. The
           Mesiteia service receives selected issue keys, titles, statuses and participant
           identities. Each participant’s access can be checked when a teammate opens the handoff.
-          Mesiteia never writes to Jira.
+          Mesiteia never writes to Jira. If the embedded page blocks your microphone, you can
+          open a separate call tab. Keep the one-time link private. The tab asks for your
+          microphone only when you start the call.
         </p>
       )}
       {demo && (
