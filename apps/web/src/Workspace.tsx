@@ -321,16 +321,17 @@ export function Workspace({
       {popup === 'reset' && (
         <Dialog title="Reset the demo?" close={close}>
           <p>
-            This clears both participants’ notes, approvals and plans in this demo and restores the
-            starting example.
+            This clears both participants’ notes, call summaries, tasks, approvals and plans in
+            this workspace. The demo starts over with the same remaining allowance.
           </p>
+          {callMode && <p role="status">End your call before resetting the demo.</p>}
           <footer>
             <button className="secondary" onClick={close}>
               Cancel
             </button>
             <button
               className="primary danger"
-              disabled={busy}
+              disabled={busy || !!callMode}
               onClick={() => run({ type: 'reset' }, 'Demo reset')}
             >
               Reset demo
@@ -342,14 +343,14 @@ export function Workspace({
       {popup === 'privacy' && (
         <Dialog title="Personal memory" close={close}>
           <p>
-            <LockKeyhole /> Your agent keeps short notes you can inspect, edit and delete. A standup
-            can use only the approved work details you share.
+            <LockKeyhole /> Review, edit or delete notes in My notes. Look in Activity for private
+            call summaries and tasks. Only work details you approve can go into a standup.
           </p>
           {state.openai && (
             <p>
-              OpenAI receives your message, selected file excerpt, up to six recent notes, linked
-              work and the current plan. One previous typed exchange can accompany a follow-up in
-              this chat.
+              OpenAI can receive your message, a file excerpt, up to six notes, recent call
+              reminders, task updates, linked work and your plan. A follow-up can include one
+              previous typed exchange.
             </p>
           )}
           {!state.openai && (

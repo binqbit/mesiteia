@@ -5,6 +5,7 @@ import { CallSummaries } from './ai/summary'
 import { demoFunding } from './ai/budget'
 import { callContext, recall, voiceTask } from './ai/voice-context'
 import { Commands } from './commands'
+import { RealtimeCalls } from './voice'
 import { sampleViewer } from '../../libs/assistant/standup'
 import { lockSpace, migrate, openDatabase } from '../../libs/database/store'
 import { history } from '../../libs/database/summaries'
@@ -172,4 +173,43 @@ test('task receipts survive a call and status reads never start work or reveal a
   )
   await commands.execute('a', v, { type: 'reset', requestId: randomUUID() })
   assert.equal((await commands.execute('a', v)).state.tasks, undefined)
+})
+
+test('demo reset waits for calls in the same workspace, including the other participant', async (t) => {
+  const db = await openDatabase('memory://')
+  t.after(() => db.close())
+  await migrate(db, 'TEST')
+  const commands = new Commands(db, config)
+  let started!: () => void, close!: () => void
+  const opening = new Promise<void>((resolve) => {
+    started = resolve
+  })
+  const finish = new Promise<void>((resolve) => {
+    close = resolve
+  })
+  t.mock.method(RealtimeCalls.prototype, 'open', async () => {
+    started()
+    await finish
+    throw Error('Test call closed')
+  })
+  const call = commands.execute('a', v, {
+    type: 'call',
+    requestId: randomUUID(),
+    sdp: 'v=0\r\nm=audio 9 UDP/TLS/RTP/SAVPF 111\r\n',
+  })
+  const reset = (space: string) =>
+    commands.execute(space, sampleViewer('sam', 'TEST'), {
+      type: 'reset',
+      requestId: randomUUID(),
+    })
+  await Promise.race([opening, call])
+  try {
+    await assert.rejects(reset('a'), /End active calls/)
+    await reset('b')
+  } finally {
+    close()
+    await assert.rejects(call, /connect to OpenAI/)
+  }
+  await reset('a')
+  await commands.close()
 })

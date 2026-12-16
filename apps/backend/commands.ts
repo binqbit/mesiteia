@@ -173,6 +173,10 @@ export class Commands {
       }
       if (a.type === 'reset') {
         if (v.mode === 'LIVE') throw new Refusal('This command is unavailable.')
+        if (this.calls?.hasActive(space))
+          throw new Refusal(
+            'End active calls in this workspace before resetting the demo.',
+          )
         await clearTasks(q, space)
         await q('DELETE FROM call_summaries WHERE space=$1', [space])
         const fresh = newSpace(at, v.mode)

@@ -77,17 +77,23 @@ export class Calls {
       onEnd: async (owner, id, confirmed) => {
         const current = this.active.get(owner)
         this.controls.close(id)
-        this.active.delete(owner)
         if (!current) return
         clearTimeout(current.timer)
-        if (confirmed) await this.db.tx((q) => settle(q, current.allocation))
-        await this.summaries.begin(
-          current.allocation,
-          current.viewer.role,
-          id,
-          current.turns,
-          current.receipts,
-        )
+        try {
+          if (confirmed) await this.db.tx((q) => settle(q, current.allocation))
+          await this.summaries.begin(
+            current.allocation,
+            current.viewer.role,
+            id,
+            current.turns,
+            current.receipts,
+          )
+        } finally {
+          // Reset can now delete the pending summary. A late result only
+          // updates an existing row and cannot restore cleared history.
+          this.active.delete(owner)
+          clearTimeout(current.timer)
+        }
       },
     })
   }
@@ -220,6 +226,11 @@ export class Calls {
         'I couldn’t connect to OpenAI. You can still use chat and My notes.',
       )
     }
+  }
+  hasActive(space: string) {
+    return [...this.active.values()].some(
+      (call) => call.allocation.space === space,
+    )
   }
   async end(space: string, v: Viewer, id: string) {
     await this.client.end(identity(space, v), id)
