@@ -14,7 +14,14 @@ import {
   UsersRound,
   X,
 } from 'lucide-react'
-import { hosted, openCallTab, readControls, request, type RequestScope } from './api'
+import {
+  hosted,
+  openCallTab,
+  readControls,
+  RefreshRequired,
+  request,
+  type RequestScope,
+} from './api'
 import { localReply } from '../../../libs/common/reply-language'
 import type { LanguageState } from '../../../libs/common/language'
 import type { Action } from '../../../libs/common/contract'
@@ -42,7 +49,7 @@ type AssistantProps = ScreenProps & {
   visible: boolean
   onCallChange: (mode: CallMode) => void
   privacy: () => void
-  refresh: () => Promise<void>
+  refresh: (refusal?: RefreshRequired) => Promise<void>
 }
 
 // Always read the current grant. A withdrawal can change a previous answer.
@@ -197,21 +204,33 @@ export function Assistant({
     return { answer, language: result.language, spokenLanguage: result.spokenLanguage }
   }
 
+  // Call commands bypass the ordinary chat/standup command queue.
+  async function checkAccess<T>(operation: Promise<T>) {
+    try {
+      return await operation
+    } catch (reason) {
+      if (reason instanceof RefreshRequired) void refresh(reason)
+      throw reason
+    }
+  }
+
   const voice = useVoice({
     owner: state.project + '/' + state.role,
     language,
     chatUsesOpenAI: state.openai,
     onTurn: (question) => send(question, 'voice'),
-    controls: (id, after) => readControls(scope, id, after),
+    controls: (id, after) => checkAccess(readControls(scope, id, after)),
     open: state.realtime
       ? async (sdp) => {
           setNegotiating(true)
           try {
-            const response = await request(scope, {
-              type: 'call',
-              sdp,
-              language: language?.tentative ? undefined : language?.language,
-            })
+            const response = await checkAccess(
+              request(scope, {
+                type: 'call',
+                sdp,
+                language: language?.tentative ? undefined : language?.language,
+              }),
+            )
             if (!response.call) throw new Error('No call was created')
             return response.call
           } finally {
@@ -222,14 +241,18 @@ export function Assistant({
     end: state.realtime
       ? async (id) => {
           setClosing(true)
+          let refusal: RefreshRequired | undefined
           try {
             const response = await request(scope, { type: 'end', id })
             // A late hangup must not replace the language of a newer chat turn.
             if (response.language)
               setLanguage((current) => (current === language ? response.language : current))
+          } catch (reason) {
+            if (reason instanceof RefreshRequired) refusal = reason
+            throw reason
           } finally {
             // A hold can keep voice disabled until the server settles this call.
-            await refresh()
+            await refresh(refusal)
             setClosing(false)
           }
         }
@@ -277,7 +300,9 @@ export function Assistant({
     setOpeningTab(true)
     setTabError(false)
     try {
-      await openCallTab(scope, language?.tentative ? undefined : language?.language, opening.signal)
+      await checkAccess(
+        openCallTab(scope, language?.tentative ? undefined : language?.language, opening.signal),
+      )
     } catch {
       if (!opening.signal.aborted) setTabError(true)
     } finally {

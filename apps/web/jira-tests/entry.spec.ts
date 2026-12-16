@@ -6,12 +6,23 @@ import type { JiraPair, JiraPicker, JiraSelection } from '../../../libs/common/j
 
 const search = { key: 'APP-1', summary: 'Search API', status: 'In Progress' }
 const adapter = { key: 'APP-2', summary: 'Search adapter', status: 'In Progress' }
-const backup = { key: 'APP-3', summary: 'Keyboard shortcuts', status: 'Open' }
-const other = { key: 'DOC-4', summary: 'Draft article', status: 'Open' }
+const backup = {
+  key: 'APP-3',
+  summary: 'Keyboard shortcuts',
+  status: 'Open',
+  backupEligible: true as const,
+}
+const unknown = { key: 'APP-4', summary: 'Unknown dependencies', status: 'Open' }
+const other = {
+  key: 'DOC-4',
+  summary: 'Draft article',
+  status: 'Open',
+  backupEligible: true as const,
+}
 const pair: JiraPair = { search, adapter, role: 'sam', ticket: 'opaque-integrator-ticket' }
 const choices: JiraPicker = {
   mode: 'select',
-  issues: [adapter, backup, other],
+  issues: [adapter, backup, unknown, other],
   pairs: [pair],
   more: false,
 }
@@ -110,6 +121,7 @@ test('only the chosen ticket and optional same-project task reach the workspace'
   await expect(select).toHaveValue('')
   await expect(select.locator('option')).toHaveCount(2)
   await expect(select.locator('option').last()).toContainText(backup.key)
+  await expect(select.locator('option', { hasText: unknown.key })).toHaveCount(0)
   await select.selectOption(backup.key)
   expect(commands).toEqual([])
   await page.screenshot({ path: info.outputPath('jira-picker.png'), fullPage: true })
@@ -293,6 +305,63 @@ test('a lost Jira permission removes linked details and prevents a standup', asy
   expect(unexpected).toEqual([])
 })
 
+test('a revoked handoff hides the previous plan while a fresh read is pending', async ({
+  page,
+}) => {
+  let revoked = false
+  let resume!: () => void
+  const nextRead = new Promise<void>((resolve) => {
+    resume = resolve
+  })
+  const original: State = {
+    ...state,
+    standups: [
+      {
+        id: 'original',
+        status: 'ready',
+        createdAt: new Date().toISOString(),
+        validUntil: new Date(Date.now() + 3600000).toISOString(),
+        recap: 'Contract stable',
+        discussion: [],
+        plan: {
+          id: 'a'.repeat(64),
+          title: 'Start the confidential adapter',
+          steps: [],
+          decision: 'proposed',
+        },
+      },
+    ],
+  }
+  const { unexpected } = await frame(
+    page,
+    () => choices,
+    async (c) => {
+      if (c.body?.type === 'standup') {
+        revoked = true
+        return { message: 'Check access to both Jira issues before continuing.', refresh: true }
+      }
+      if (!revoked) return { state: original }
+      await nextRead
+      return { state: { ...state, issues: [] } }
+    },
+  )
+  await button(page, 'Open assistant').click()
+  await button(page, 'Standup').click()
+  const prior = page.getByText('Start the confidential adapter')
+  await expect(prior).toBeVisible()
+  await button(page, 'Run standup').click()
+  try {
+    await expect(page.getByRole('dialog')).toContainText('Check access')
+    await expect(prior).toHaveCount(0)
+  } finally {
+    resume()
+  }
+  await expect(page.getByText('The linked work is unavailable. Check Jira access.')).toBeVisible()
+  await expect(button(page, 'Run standup')).toBeDisabled()
+  await expect(prior).toHaveCount(0)
+  expect(unexpected).toEqual([])
+})
+
 test('retry after an uncertain write reuses the command identifier in the same handoff', async ({
   page,
 }) => {
@@ -302,7 +371,10 @@ test('retry after an uncertain write reuses the command identifier in the same h
     () => choices,
     (command) => {
       if (command.body?.type === 'message' && calls++ === 0)
-        return { message: 'Workspace unavailable. Check the latest state before trying again.' }
+        return {
+          message: 'Workspace unavailable. Check the latest state before trying again.',
+          refresh: true,
+        }
       return { state, reply: 'I saved a note.' }
     },
   )
@@ -310,6 +382,7 @@ test('retry after an uncertain write reuses the command identifier in the same h
   await page.getByLabel('Message your assistant').fill('Remember the response format is stable.')
   await button(page, 'Send message').click()
   await expect(page.getByRole('alert')).toContainText('Workspace unavailable')
+  await page.getByLabel('Message your assistant').fill('Remember the response format is stable.')
   await button(page, 'Send message').click()
   await expect(page.getByRole('log')).toContainText('I saved a note.')
   const writes = commands.filter((c) => c.body?.type === 'message')

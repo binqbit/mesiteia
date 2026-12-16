@@ -1,6 +1,14 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { Action, State } from '../../../libs/common/contract'
-import { AccessError, SessionEnded, describeError, hosted, request, type RequestScope } from './api'
+import {
+  AccessError,
+  RefreshRequired,
+  SessionEnded,
+  describeError,
+  hosted,
+  request,
+  type RequestScope,
+} from './api'
 import type { Page, Run } from './ui'
 
 // A plan and the facts used to make it can expire between server reads.
@@ -90,27 +98,38 @@ export function useWorkspace({ workspace, selection }: RequestScope, onExpired: 
     [onExpired],
   )
 
-  const refresh = useCallback(async () => {
-    if (!active.current || locked.current || document.hidden || !navigator.onLine) return
-    const version = ++sequence.current
-    reading.current = true
-    try {
-      const result = await request({ workspace, selection })
-      if (version !== sequence.current) return
-      const current = await withCalendar(result.state, { workspace, selection })
-      if (version === sequence.current) {
-        setState(currentSnapshot(current, Date.now()))
-        setProblem('')
+  const refresh = useCallback(
+    async (refusal?: RefreshRequired) => {
+      if (!active.current) return
+      if (refusal instanceof RefreshRequired) {
+        // Hide the old plan and work before re-reading. A command in flight will
+        // do the read when it releases the lock, even if the tab is still open.
+        sequence.current++
+        block(refusal)
+        setError(refusal.message)
       }
-    } catch (reason) {
-      if (version === sequence.current) block(reason)
-    } finally {
-      if (version === sequence.current) {
-        reading.current = false
-        setChecking(false)
+      if (locked.current || document.hidden || !navigator.onLine) return
+      const version = ++sequence.current
+      reading.current = true
+      try {
+        const result = await request({ workspace, selection })
+        if (version !== sequence.current) return
+        const current = await withCalendar(result.state, { workspace, selection })
+        if (version === sequence.current) {
+          setState(currentSnapshot(current, Date.now()))
+          setProblem('')
+        }
+      } catch (reason) {
+        if (version === sequence.current) block(reason)
+      } finally {
+        if (version === sequence.current) {
+          reading.current = false
+          setChecking(false)
+        }
       }
-    }
-  }, [block, workspace, selection])
+    },
+    [block, workspace, selection],
+  )
 
   const pending =
     state?.standups.some((run) => run.status === 'pending') ||
@@ -210,7 +229,8 @@ export function useWorkspace({ workspace, selection }: RequestScope, onExpired: 
         return result
       } catch (reason) {
         if (!active.current) return
-        if (reason instanceof AccessError) block(reason)
+        if (reason instanceof RefreshRequired) void refresh(reason)
+        else if (reason instanceof AccessError) block(reason)
         else setError(describeError(reason))
       } finally {
         locked.current = false

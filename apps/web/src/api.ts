@@ -13,6 +13,7 @@ import {
 import type { Action, Result, Role } from '../../../libs/common/contract'
 
 export class AccessError extends Error {}
+export class RefreshRequired extends AccessError {}
 export class SessionEnded extends AccessError {}
 export const hosted = import.meta.env.VITE_FORGE === 'true'
 export type RequestScope = {
@@ -121,13 +122,17 @@ type Operation =
 // Keep the handoff with each request. In particular, a late end-call action
 // must still target the workspace in which the call began.
 async function forge(operation: Operation, selection?: JiraSelection): Promise<unknown> {
+  let result: unknown
   try {
     const { invoke } = await import('@forge/bridge')
-    return await invoke<unknown>('api', selection ? { ...operation, selection } : operation)
+    result = await invoke<unknown>('api', selection ? { ...operation, selection } : operation)
   } catch {
     // Bridge diagnostics may contain information unsuitable for display.
     throw new AccessError(accessMessage)
   }
+  if (isErrorResponse(result) && 'refresh' in result && result.refresh === true)
+    throw new RefreshRequired(result.message)
+  return result
 }
 
 export async function openCallTab(

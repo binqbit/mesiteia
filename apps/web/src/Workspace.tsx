@@ -20,6 +20,7 @@ import {
 import { type Page, type ScreenProps, Avatar, Dialog, firstName, teammates } from './ui'
 import { demoWorkspaces } from '../../../libs/common/workspaces'
 import type { WorkspaceAccess } from './session'
+import type { RefreshRequired } from './api'
 import { ThemeToggle } from './Theme'
 import { Privacy } from './Privacy'
 import { Assistant, type CallMode } from './Assistant'
@@ -48,7 +49,7 @@ export function Workspace({
 }: ScreenProps & {
   access: WorkspaceAccess
   page: Page
-  refresh: () => Promise<void>
+  refresh: (refusal?: RefreshRequired) => Promise<void>
   checking: boolean
   blocked: boolean
 }) {
