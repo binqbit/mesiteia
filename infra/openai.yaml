@@ -1,12 +1,16 @@
-# Explicitly opt into metered operations only after authorizing a budget.
+# The API and the private task worker share one metered organizer fund.
+x-openai: &openai
+  OPENAI_API_KEY: ${OPENAI_API_KEY:?Set a server-side API credential}
+  OPENAI_CHAT: ${OPENAI_CHAT:-false}
+  OPENAI_VOICE: ${OPENAI_VOICE:-false}
+  OPENAI_FUND_USD: ${OPENAI_FUND_USD:?Set the total allowance}
+  OPENAI_DAILY_USD: ${OPENAI_DAILY_USD:?Set the daily allowance}
+  OPENAI_PERSON_USD: ${OPENAI_PERSON_USD:?Set the personal allowance}
+  OPENAI_STANDUP_USD: ${OPENAI_STANDUP_USD:?Set the standup allowance}
 services:
   api:
     networks: [edge]
-    environment:
-      OPENAI_API_KEY: ${OPENAI_API_KEY:?Set a server-side API credential}
-      OPENAI_CHAT: ${OPENAI_CHAT:-false}
-      OPENAI_VOICE: ${OPENAI_VOICE:-false}
-      OPENAI_FUND_USD: ${OPENAI_FUND_USD:?Set the total allowance}
-      OPENAI_DAILY_USD: ${OPENAI_DAILY_USD:?Set the daily allowance}
-      OPENAI_PERSON_USD: ${OPENAI_PERSON_USD:?Set the personal allowance}
-      OPENAI_STANDUP_USD: ${OPENAI_STANDUP_USD:?Set the standup allowance}
+    environment: *openai
+  worker:
+    networks: [edge]
+    environment: *openai

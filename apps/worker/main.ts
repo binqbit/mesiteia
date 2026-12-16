@@ -1,11 +1,14 @@
 import { Kafka, logLevel, Partitioners } from 'kafkajs'
 import { mode, openDatabase, validate } from '../../libs/database/store'
 import { Queue, loop } from '../../libs/jobs/queue'
+import { funding } from '../../libs/jobs/budget'
+import { startTasks } from '../../libs/jobs/task-worker'
 const topic = 'mesiteia.work.v1'
 async function main() {
   const db = await openDatabase(),
     m = mode()
   await validate(db, m)
+  const config = m === 'TEST' ? undefined : funding(process.env)
   const queue = new Queue(db, m)
   const brokers = process.env.KAFKA_BROKERS?.split(',')
   if (!brokers?.length) throw Error('KAFKA_BROKERS required')
@@ -63,11 +66,14 @@ async function main() {
     },
     () => Date.now() - lastContact < 12000,
   )
+  // Private task descriptions never enter Kafka. Worker replicas coordinate
+  // directly through the durable, versioned task rows in PostgreSQL.
+  const stopTasks = config?.voice ? startTasks(db, config) : undefined
   const shutdown = async () => {
     // A broker outage can strand an idempotent producer. Its lease is recoverable.
-    const deadline = setTimeout(() => process.exit(1), 20000)
+    const deadline = setTimeout(() => process.exit(1), 25000)
     deadline.unref()
-    await stop()
+    await Promise.all([stop(), stopTasks?.()])
     await consumer.disconnect()
     await producer.disconnect()
     await db.close()
