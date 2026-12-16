@@ -82,6 +82,62 @@ test('Chat automatically shares availability without the reason and the owner ca
   await expect(page.getByText('snowboarding', { exact: false })).toHaveCount(0)
 })
 
+test('Chat memory survives a reload, can be removed and leaves private notes intact', async ({
+  page,
+}) => {
+  await button(page, 'Plan my day').click()
+  await button(page, 'Send message').click()
+  await expect(page.getByRole('log')).toContainText('The adapter needs')
+  await page.reload()
+  await button(page, /^My notes/).click()
+  await button(page, 'Memory').click()
+  const memory = page.getByRole('region', { name: 'Private memory' })
+  await memory.getByText('Chat memory · 1').click()
+  await expect(memory).toContainText('Discussed the next work step and open dependencies.')
+  await expect(memory).not.toContainText('What should I work on next?')
+  await button(page, /^Remove chat memory from/).click()
+  await button(page, 'Remove memory').click()
+  await expect(memory.getByText('Chat memory · 1')).toHaveCount(0)
+  await page.reload()
+  await button(page, /^My notes/).click()
+  await expect(page.getByRole('article')).toHaveCount(1)
+  await button(page, 'Memory').click()
+  await expect(memory).toBeVisible()
+  await expect(memory).not.toContainText('Discussed the next work step')
+})
+
+test('Withdrawing a note updates both sides of an agent conversation', async ({ page }) => {
+  await button(page, 'Open standup').click()
+  await button(page, 'Agent messages').click()
+  const dialog = page.getByRole('dialog')
+  const thread = dialog.getByRole('region', { name: 'Recent agent messages' })
+  await dialog.getByRole('combobox', { name: 'Topic' }).selectOption('adapter')
+  await button(page, 'Send to agent').click()
+  const answer = 'The adapter can be tested with sample responses.'
+  await expect(thread).toContainText(answer)
+  await page.keyboard.press('Escape')
+  await button(page, 'Switch to Sam').click()
+  await expect(button(page, 'Switch to Maya')).toBeVisible()
+  await button(page, 'Agent messages').click()
+  await expect(thread).toContainText(answer)
+  await page.keyboard.press('Escape')
+  await button(page, /^My notes/).click()
+  await button(page, 'Review sharing').click()
+  await button(page, 'Withdraw sharing').click()
+  await expect(dialog).toHaveCount(0)
+  await button(page, 'Standup').click()
+  await button(page, 'Agent messages').click()
+  await expect(thread).toContainText('For you to confirm')
+  await expect(thread).not.toContainText(answer)
+  await page.keyboard.press('Escape')
+  await button(page, 'Switch to Maya').click()
+  await expect(button(page, 'Switch to Sam')).toBeVisible()
+  await button(page, 'Agent messages').click()
+  await expect(thread).toContainText('I don’t have a confirmed answer to share.')
+  await expect(thread).not.toContainText(answer)
+  await expect(thread).not.toContainText('For you to confirm')
+})
+
 test('A file excerpt can be trimmed or cancelled and stays out of saved notes', async ({
   page,
 }) => {
