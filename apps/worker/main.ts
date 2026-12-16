@@ -31,12 +31,15 @@ async function main() {
     groupId: 'mesiteia-standups-v1',
     allowAutoTopicCreation: false,
   })
-  let ready = false
+  let lastContact = 0
+  consumer.on(consumer.events.HEARTBEAT, () => {
+    lastContact = Date.now()
+  })
   consumer.on(consumer.events.GROUP_JOIN, () => {
-    ready = true
+    lastContact = Date.now()
   })
   consumer.on(consumer.events.CRASH, ({ payload }) => {
-    ready = false
+    lastContact = 0
     if (!payload.restart) process.exit(1)
   })
   await producer.connect()
@@ -58,9 +61,12 @@ async function main() {
         messages: [{ key: id, value: id }],
       })
     },
-    () => ready,
+    () => Date.now() - lastContact < 12000,
   )
   const shutdown = async () => {
+    // A broker outage can strand an idempotent producer. Its lease is recoverable.
+    const deadline = setTimeout(() => process.exit(1), 20000)
+    deadline.unref()
     await stop()
     await consumer.disconnect()
     await producer.disconnect()

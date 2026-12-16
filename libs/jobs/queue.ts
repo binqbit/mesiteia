@@ -19,6 +19,10 @@ export class Queue {
         await persist(q, id, s, begin(s, now))
       }
       await q('DELETE FROM receipts WHERE expires<$1', [now])
+      await q(
+        'UPDATE work SET completed=$1 WHERE completed IS NULL AND expires<=$1',
+        [now],
+      )
       await q('DELETE FROM work WHERE completed<$1', [now - 7 * 86400000])
     })
   }
@@ -35,7 +39,7 @@ export class Queue {
     const jobs = await this.db.tx((q) =>
       q<{ id: string }>(
         `WITH candidates AS
-    (SELECT id FROM work WHERE completed IS NULL AND available<=$1 ORDER BY available LIMIT 10 FOR UPDATE SKIP LOCKED), leased AS (
+    (SELECT id FROM work WHERE completed IS NULL AND expires>$1 AND available<=$1 ORDER BY available LIMIT 10 FOR UPDATE SKIP LOCKED), leased AS (
     UPDATE work SET lease=$2, available=$3 WHERE id IN (SELECT id FROM candidates) RETURNING id) SELECT id FROM leased`,
         [now, lease, now + 15000],
       ),

@@ -27,7 +27,10 @@ export async function openDatabase(embedded?: string): Promise<Database> {
     return {
       tx: (fn) =>
         client.transaction((t) =>
-          fn(async (sql, params) => (await t.query(sql, params)).rows as never),
+          fn(
+            async <R extends object>(sql: string, params?: unknown[]) =>
+              (await t.query<R>(sql, params)).rows,
+          ),
         ),
       close: () => client.close(),
     }
@@ -54,7 +57,15 @@ export async function openDatabase(embedded?: string): Promise<Database> {
   await data.initialize()
   return {
     tx: (fn) =>
-      data.transaction((t) => fn(async (sql, params) => t.query(sql, params))),
+      data.transaction((manager) => {
+        const runner = manager.queryRunner
+        if (!runner)
+          throw Error('A transaction requires an active query runner')
+        return fn(
+          async (sql, params) =>
+            (await runner.query(sql, params, true)).records,
+        )
+      }),
     close: () => data.destroy(),
   }
 }
@@ -72,7 +83,7 @@ export async function migrate(db: Database, m: Mode) {
     const [row] = await q<{ mode: Mode; version: number }>(
       'SELECT mode,version FROM installation',
     )
-    if (row.mode !== m || row.version > 1)
+    if (row.mode !== m || row.version > 2)
       throw Error('Incompatible database. Check MODE and storage volume.')
     if (row.version === 0) {
       await q(
@@ -97,12 +108,20 @@ export async function migrate(db: Database, m: Mode) {
       )
       await q('UPDATE installation SET version=1')
     }
+    if (row.version < 2) {
+      await q('ALTER TABLE work ADD COLUMN expires bigint')
+      await q(`UPDATE work SET expires=COALESCE(
+        (SELECT (m->>'deadline')::bigint FROM spaces s, jsonb_array_elements(s.data->'meetings') m
+          WHERE s.id=work.space AND m->>'id'=work.id::text LIMIT 1),0)`)
+      await q('ALTER TABLE work ALTER COLUMN expires SET NOT NULL')
+      await q('UPDATE installation SET version=2')
+    }
   })
 }
 export async function validate(db: Database, m: Mode) {
   await db.tx(async (q) => {
     const [row] = await q('SELECT mode,version FROM installation')
-    if (row?.mode !== m || row.version !== 1)
+    if (row?.mode !== m || row.version !== 2)
       throw Error('Run migrations using the configured MODE first.')
   })
 }
@@ -133,11 +152,13 @@ export async function persist(q: Query, id: string, s: Space, job?: string) {
     JSON.stringify(s),
     s.nextRun ?? null,
   ])
-  if (job)
-    await q(
-      'INSERT INTO work(id,space,available) VALUES($1,$2,0) ON CONFLICT DO NOTHING',
-      [job, id],
-    )
+  if (!job) return
+  const meeting = s.meetings.find((item) => item.id === job)
+  if (!meeting) throw Error('Work must refer to a durable meeting')
+  await q(
+    'INSERT INTO work(id,space,available,expires) VALUES($1,$2,0,$3) ON CONFLICT DO NOTHING',
+    [job, id, meeting.deadline],
+  )
 }
 export async function claim(
   q: Query,

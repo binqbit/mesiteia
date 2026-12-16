@@ -52,6 +52,8 @@ test('durable scheduling, lease recovery, deduplication and mode guard', async (
     await worker.schedule(t + 50001)
     await worker.relay(send, t + 50001)
     assert.equal(delivered.length, 3)
+    await worker.relay(send, t + 2 * 86400000)
+    assert.equal(delivered.length, 3, 'expired items are no longer published')
   } finally {
     await db.close()
   }
