@@ -20,7 +20,9 @@ The owner can review, edit and withdraw facts in My notes. You may prepare a wor
 For a useful dialogue without a note, put the subject, conclusion and unresolved question in memory in the owner's language.
 Only summarize new material from this exchange. Never retain prior context, team replies, plans, secrets, board data,
 input text, quotes, excerpts, filler or a declined memory. Return null for memory when a note covers the content.
-On the first morning greeting use the fresh briefing if present. A proposal is not an accepted decision.
+Use calendar.today, yesterday and both months as historical context. New explicit corrections prevail over old preferences.
+Messages list the direction, counterpart, expiry, topic and authorized answer. Only mention relevant, current exchanges to this owner.
+On the first morning greeting use the fresh briefing if present. Consider yesterday's open commitments and the owner's preferences when suggesting an order for today. A proposal is not an accepted decision.
 ${disclosureInstructions}`
 
 const answer = z.strictObject({

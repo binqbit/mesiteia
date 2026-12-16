@@ -185,3 +185,47 @@ test('changing an unshared detail does not affect any approved question, answer 
     risk.meeting?.openQuestions.some((q) => q.question.includes('version')),
   )
 })
+
+test('agents outside the original pair can propose a handoff and check availability without committing anyone', () => {
+  const s = newSpace(at, 'TEST')
+  const names = { ...jo.names, 'member-2': 'Charlie' }
+  roster(s, names)
+  const update = (role: 'member-1' | 'member-2', text: string) => {
+    const n = createNote(text, role, at)
+    n.sharedUntil = new Date(at + 3600000).toISOString()
+    s.notes[role].push(n)
+    return n
+  }
+  update('member-1', 'My task is blocked.')
+  const done = update('member-2', 'The task is complete.')
+  assert.ok(
+    prepareMeeting(s, { ...jo, names }, at).questions.includes(
+      questions.availability,
+    ),
+  )
+  const id = begin(s, at)
+  finish(s, id, at)
+  const report = readMeeting(s.meetings[0], s, { ...jo, names }, at)
+  assert.equal(report.status, 'ready')
+  assert.ok(
+    report.discussion.some(
+      (t) => t.role === 'member-1' && t.text === questions.availability,
+    ),
+  )
+  assert.ok(
+    report.meeting?.openQuestions.some(
+      (q) => q.role === 'member-2' && q.question === questions.availability,
+    ),
+  )
+  control(
+    s,
+    { ...jo, names, role: 'member-2' },
+    { type: 'withdraw', id: done.id },
+    at,
+  )
+  assert.ok(
+    !prepareMeeting(s, { ...jo, names }, at).questions.includes(
+      questions.availability,
+    ),
+  )
+})

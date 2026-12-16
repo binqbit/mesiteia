@@ -25,14 +25,14 @@ export function agendaFor(
   role: Role,
   approved: string[],
   check: State['check'],
-  roster: Role[],
+  updates: MeetingSummary['updates'],
 ): AgendaEntry {
   const prompts: Question[] = []
   const ask = (to: Role, topic: ColleagueTopic) =>
     prompts.push({ from: role, to, topic })
   if (role === 'maya') {
     ask('sam', 'adapter')
-    for (const member of roster)
+    for (const { role: member } of updates)
       if (member !== 'maya' && member !== 'sam') ask(member, 'status')
   } else if (role === 'sam') {
     ask('maya', 'format')
@@ -42,6 +42,26 @@ export function agendaFor(
     if (approved.some((f) => f === facts.blocked || f === facts.help))
       ask('maya', 'blockers')
     else ask('sam', 'adapter')
+  }
+  // A teammate who has finished can be a possible handoff partner. A
+  // completed task is not a promise that they can take on another one.
+  const needsHandoff = approved.some(
+    (f) => f === facts.blocked || f === facts.help || f === facts.ready,
+  )
+  if (needsHandoff) {
+    const partner = updates.find(
+      (u) =>
+        u.role !== role &&
+        u.facts.includes(facts.done) &&
+        !u.facts.some(
+          (f) =>
+            f === facts.blocked ||
+            f === facts.help ||
+            f === facts.working ||
+            f === facts.risk,
+        ),
+    )
+    if (partner) ask(partner.role, 'availability')
   }
   return {
     role,

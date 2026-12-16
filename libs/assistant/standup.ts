@@ -171,20 +171,29 @@ export function begin(s: Space, at: number) {
   return meeting.id
 }
 
-function prepare(s: Space, role: Role, at: number) {
-  const approved = s.notes[role]
-    .filter((n) => active(n, at))
-    .flatMap((n) => n.preview)
-  return agendaFor(role, [...new Set(approved)], s.check, roles(s))
+function sharedUpdates(s: Space, at: number) {
+  return roles(s).map((role) => ({
+    role,
+    facts: [
+      ...new Set(
+        s.notes[role].filter((n) => active(n, at)).flatMap((n) => n.preview),
+      ),
+    ],
+  }))
 }
 
 export function prepareMeeting(s: Space, v: Viewer, at: number): Preparation {
-  const { facts, questions } = prepare(s, v.role, at)
-  return { facts, questions }
+  const updates = sharedUpdates(s, at)
+  const own = updates.find((u) => u.role === v.role)!
+  const { facts, questions } = agendaFor(v.role, own.facts, s.check, updates)
+  return { facts, questions: [...new Set(questions)] }
 }
 
 export function prepareDiscussion(s: Space, at: number) {
-  return roles(s).map((role) => prepare(s, role, at))
+  const updates = sharedUpdates(s, at)
+  return updates.map(({ role, facts }) =>
+    agendaFor(role, facts, s.check, updates),
+  )
 }
 
 export function finish(

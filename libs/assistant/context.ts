@@ -71,13 +71,24 @@ export async function personalContext(
   // Resolve revocable team facts each time and never archive them as personal data.
   const report = state.standups[0]
   if (!selected && report?.status === 'ready') {
-    result.briefingUntil = report.validUntil
+    // An inbox request belongs to this recipient only, even in a briefing.
+    // Expire the rendered copy as soon as any of its sources expires.
+    const incoming = (state.exchanges ?? [])
+      .filter((x) => x.to === role && (x.followUp || x.intent === 'accepted'))
+      .slice(0, 3)
+    result.briefingUntil = [
+      report.validUntil,
+      ...incoming.map((x) => x.validUntil),
+    ].sort()[0]
     result.briefing = [
       ...new Set([
         report.recap,
         ...(report.meeting?.openQuestions ?? [])
           .filter((x) => x.role === role)
           .map((x) => x.question),
+        ...incoming.map(
+          (x) => state.names[x.from] + ' · ' + (x.followUp ?? x.question),
+        ),
         ...(report.plan.decision === 'declined'
           ? []
           : [report.plan.title, ...report.plan.steps]),
@@ -110,7 +121,9 @@ export function workingMemory(c: PersonalContext, state: State) {
     messages: state.exchanges
       ?.slice(0, 2)
       .map((x) => [
-        state.names[x.from].slice(0, 45),
+        x.from === state.role ? 'to' : 'from',
+        state.names[x.from === state.role ? x.to : x.from].slice(0, 45),
+        x.validUntil,
         x.question,
         x.answer.slice(0, 130),
       ]),
@@ -126,9 +139,17 @@ export function periodReply(text: string, context: PersonalContext) {
     context.briefing
   )
     return context.briefing.join('\n')
+  const label = value
+    .replace(
+      /^(?:що (?:у нас |ми )?(?:було|обговорювали)|покажи(?: мені)?|what (?:did we discuss|happened)) /u,
+      '',
+    )
+    .replace(/^(?:за |підсумок за )/u, '')
+    .replace(/^минулий місяць/u, 'last month')
+    .replace(/^цей (тиждень|місяць)/u, '$1')
   const kind =
-    /^(?:show (?:me )?|give me |what(?:'s| is) )?(?:my |the )?(daily|weekly|monthly|today|yesterday|this week|this month|last month|вчора|сьогодні|тиждень|місяць)(?:'s)?(?: summary| recap)?[.!? ]*$/u.exec(
-      value,
+    /^(?:show (?:me )?|give me |what(?:'s| is) )?(?:my |the )?(daily|weekly|monthly|today|yesterday|this week|this month|last month|вчора|учора|сьогодні|тиждень|місяць)(?:'s)?(?: summary| recap)?[.!? ]*$/u.exec(
+      label,
     )?.[1]
   if (!kind) return
   const period =
@@ -138,7 +159,7 @@ export function periodReply(text: string, context: PersonalContext) {
         ? context.month
         : /week|тиждень/.test(kind)
           ? context.week
-          : /yesterday|вчора/.test(kind)
+          : /yesterday|вчора|учора/.test(kind)
             ? context.yesterday
             : context.today
   return period.summary || 'Nothing was saved for that period.'
