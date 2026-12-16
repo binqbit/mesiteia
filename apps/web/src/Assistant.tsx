@@ -272,7 +272,7 @@ export function Assistant({
               const expired = planId && !state.standups.some((run) => run.plan?.id === planId)
               const exchange =
                 exchangeId && state.exchanges?.find((entry) => entry.id === exchangeId)
-              const saved = noteId && state.notes.some((note) => note.id === noteId)
+              const saved = noteId && state.notes.find((note) => note.id === noteId)
               return (
                 <article key={index}>
                   <div className="question">
@@ -291,6 +291,11 @@ export function Assistant({
                           : answer}
                     </p>
                   </div>
+                  {saved && saved.automatic && saved.sharedUntil && (
+                    <small className="shared-wording">
+                      <strong>Shared automatically</strong> {saved.preview.join(' ')}
+                    </small>
+                  )}
                   {saved && (
                     <button className="plain receipt" onClick={() => go('notes')}>
                       <CheckCircle2 />

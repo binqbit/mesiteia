@@ -74,8 +74,7 @@ export function Workspace({
     return result
   }
   const changeRole = async (role: typeof state.role) => {
-    if (await run({ type: 'switch', role }, 'Switched to ' + firstName(state.names[role])))
-      close()
+    if (await run({ type: 'switch', role }, 'Switched to ' + firstName(state.names[role]))) close()
   }
   const switchPerson = () => (peers.length === 1 ? changeRole(peers[0]) : setPopup('switch'))
 
@@ -358,26 +357,26 @@ export function Workspace({
       {popup === 'privacy' && (
         <Dialog title="Personal memory" close={close}>
           <p>
-            <LockKeyhole /> My notes shows both your private memory and the work details agents
-            can share. Review automatic sharing there and withdraw it at any time. Activity holds
-            call summaries and tasks.
+            <LockKeyhole /> Your agent can share clear work updates, blockers and availability for
+            48 hours. My notes shows the exact wording. Withdraw sharing there at any time. Activity
+            holds private call summaries and tasks.
           </p>
           {state.openai && (
             <p>
-              OpenAI can receive your message, a file excerpt, up to six notes, personal
-              summaries, task updates, linked work and your plan. A follow-up can include one
-              previous typed exchange.
+              OpenAI can receive your message, a file excerpt, up to six notes, personal summaries,
+              task updates, linked work and your plan. A follow-up can include one previous typed
+              exchange.
             </p>
           )}
           {!state.openai && (
             <p>
-              Rule-based chat understands a few work updates. For anything else, start with
-              “Remember” to save a private note. For example, “Remember I’m away on Friday.”
+              Rule-based chat understands a few work updates. To save a note, try “Remember I’m away
+              on Friday.” Your team can see that you’re unavailable that day.
             </p>
           )}
           <p>
-            A new chat clears the screen. Review summaries by date or remove chat memory in My
-            notes → Memory. Say “Keep this private” to keep an update out of team discussions.
+            A new chat clears the screen. Review summaries by date or remove chat memory in My notes
+            → Memory. Say “Keep this private” to keep an update out of team discussions.
           </p>
           <footer>
             <button className="plain" onClick={() => setPopup('policy')}>

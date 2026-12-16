@@ -6,9 +6,8 @@ export function Privacy({ close, demo }: { close: () => void; demo: boolean }) {
       {demo && (
         <p>
           <strong>Use fictional details.</strong> Anyone who can open this local demo can switch
-          people and read their notes, messages, tasks and summaries. Alder and Birch have
-          separate data. A session cookie remembers your selection. Your browser stores your
-          theme.
+          people and read their notes, messages, tasks and summaries. Alder and Birch have separate
+          data. A session cookie remembers your selection. Your browser stores your theme.
         </p>
       )}
       <p>
@@ -30,28 +29,32 @@ export function Privacy({ close, demo }: { close: () => void; demo: boolean }) {
       </p>
       <p>
         <strong>Personal memory.</strong> Mesiteia combines short chat summaries, call summaries,
-        notes and tasks into day, week and month views. Your browser’s time zone helps set the
-        calendar and plan quiet hours. You can review these summaries and remove chat memories in
-        My notes → Memory. Other records of the same fact may remain.
+        notes and tasks into day, week and month views. Review these summaries and remove chat
+        memories in My notes → Memory. Other records of the same fact may remain.
+      </p>
+      <p>
+        <strong>Daily standup.</strong> The team’s agents meet automatically after the first day.
+        Mesiteia uses your browser’s time zone and hourly activity counts to find a quiet time. You
+        can turn this off in Standup.
       </p>
       <p>
         <strong>Background work.</strong> The assistant can look up public terms automatically.
         Search queries can reach external search providers. Private analysis can use up to four
-        matching note excerpts. Work you delegate can continue after the call and use your
-        workspace allowance. Avoid sharing secrets.
+        matching note excerpts. Work you delegate can continue after the call and use your workspace
+        allowance. Avoid sharing secrets.
       </p>
       <p>
-        <strong>Chat.</strong> When labeled OpenAI, messages, excerpts, up to six recent notes,
-        personal summaries, task updates, work items, a plan and one previous exchange may go to
-        OpenAI. Rule-based chat runs locally. OpenAI features use the organizer’s paid allowance
-        and are subject to the provider’s data policies.
+        <strong>Chat.</strong> Chat uses OpenAI when your workspace has a key and chat is enabled.
+        Messages, excerpts, up to six recent notes, personal summaries, task updates, work items, a
+        plan and one previous exchange may go to OpenAI. Rule-based chat runs locally. OpenAI
+        features use the organizer’s paid allowance and are subject to the provider’s data policies.
       </p>
       <p>
         <strong>Team coordination.</strong> Agents can automatically share clear work updates,
-        blockers and availability in standups and replies to teammates’ agents. Mark an update
-        private to keep it out of those exchanges. Review and withdraw shared details in My notes.
-        Messages to other agents use short, standard questions and updates. People may remember
-        what they already saw.
+        blockers and availability from chat and calls for 48 hours in standups and replies to
+        teammates’ agents. Mark an update private to keep it out of those exchanges. Review and
+        withdraw shared details in My notes. Messages to other agents use short, standard questions
+        and updates. People may remember what they already saw.
       </p>
     </Dialog>
   )

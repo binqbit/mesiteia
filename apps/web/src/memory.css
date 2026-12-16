@@ -12,7 +12,7 @@
   font-size: 14px;
 }
 .memory-picker button { padding-inline: 12px }
-.memory-day { background: linear-gradient(118deg, var(--tint), var(--surface) 70%); border-color: var(--tint-line) }
+.panel.memory-day { background: linear-gradient(118deg, var(--tint), var(--surface) 70%); border-color: var(--tint-line) }
 .memory-text { white-space: pre-wrap; line-height: 1.75 }
 .memory summary, .memory button { min-height: 44px }
 .memory summary:hover, .memory-entry .icon:hover { color: var(--accent) }
@@ -31,7 +31,7 @@
 .memory-brief ul { margin-top: 10px }
 .memory-periods .tag { margin-left: auto; flex: none }
 .memory-periods .tag + svg { margin-left: 0 }
-.memory-long { padding-block: 12px }
+.panel.memory-long { padding-block: 12px }
 @media (max-width: 440px) {
   .notes-filters .segmented { width: 100% }
   .notes-filters .segmented button { flex: auto; padding-inline: 7px }

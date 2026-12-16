@@ -50,10 +50,14 @@ test('Chat automatically shares availability without the reason and the owner ca
     source: 'chat',
     useOpenAI: false,
   })
+  const wording = page.getByRole('log').locator('small').filter({ hasText: 'Shared automatically' })
+  await expect(wording).toContainText('Unavailable on Friday.')
+  await expect(wording).not.toContainText('snowboarding')
   await button(page, 'Saved to My notes').click()
   await page.getByRole('searchbox').fill('snowboarding')
   await expect(page.getByRole('article')).toHaveCount(1)
   await expect(page.getByRole('article')).toContainText('Shared automatically')
+  await expect(page.getByRole('article')).toContainText('Unavailable on Friday.')
   await button(page, 'Review sharing').click()
   const dialog = page.getByRole('dialog')
   await expect(dialog).toContainText('Unavailable on Friday.')
@@ -204,9 +208,7 @@ test('A shared edit changes Sam’s plan while the Jira issue stays blocked', as
   await button(page, 'Switch to Sam').click()
   await expect(button(page, 'Switch to Maya')).toBeVisible()
   await button(page, 'Run standup').click()
-  await expect(
-    page.getByRole('heading', { name: 'Switch to the keyboard shortcut' }),
-  ).toBeVisible({
+  await expect(page.getByRole('heading', { name: 'Switch to the keyboard shortcut' })).toBeVisible({
     timeout: 15000,
   })
   await button(page, 'Jira work').click()

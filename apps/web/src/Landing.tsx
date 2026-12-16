@@ -129,7 +129,7 @@ export function Landing({
           <LockKeyhole />
           <h2>Review what’s shared</h2>
           <p>
-            Clear work updates can be shared automatically. Review or withdraw them in My notes.
+            Your agent can share work updates for 48 hours. Review or withdraw them in My notes.
           </p>
         </div>
         <div>

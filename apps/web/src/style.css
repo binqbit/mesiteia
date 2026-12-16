@@ -261,6 +261,9 @@ textarea { resize: vertical; width: 100%; display: block }
 .reply { display: flex; align-items: flex-start; gap: 12px }
 .reply p, .note-text { white-space: pre-wrap; line-height: 1.72 }
 .receipt { margin: 7px 0 0 28px; font-size: 13px; color: var(--positive) }
+.shared-wording { background: var(--positive-tint); color: var(--ink); padding: 10px 14px; border-radius: 12px; font-size: 14px }
+.shared-wording strong { display: block; color: var(--positive); font-size: 12px; margin-bottom: 3px }
+.conversation .shared-wording { margin: 12px 0 0 37px; width: fit-content }
 
 .content { margin-inline: auto; padding: clamp(32px, 5vh, 80px) 28px 60px; width: min(100%, 872px) }
 .page-head { margin-bottom: 30px; gap: 24px }

@@ -104,8 +104,8 @@ export function Notes({ state, run, busy }: ScreenProps) {
         )}
         {tab === 'shared' && (
           <p className="muted">
-            Your agent can use these details in standups and answers to teammates. Original notes
-            stay private.
+            In standups and replies to teammates, your agent can share clear work updates from chat
+            and calls for 48 hours. Notes you write here stay private until you share them.
           </p>
         )}
         {tab !== 'memory' &&
@@ -127,7 +127,14 @@ export function Notes({ state, run, busy }: ScreenProps) {
                 )}
               </div>
               {tab === 'all' ? (
-                <p className="note-text">{note.text}</p>
+                <>
+                  <p className="note-text">{note.text}</p>
+                  {shared(note) && (
+                    <small className="shared-wording">
+                      <strong>What teammates see</strong> {note.preview.join(' ')}
+                    </small>
+                  )}
+                </>
               ) : (
                 <ul>
                   {note.preview.map((line, i) => (
@@ -264,8 +271,8 @@ export function Notes({ state, run, busy }: ScreenProps) {
               <>
                 <p>
                   Only these details can go to{' '}
-                  <strong>{peers.map((role) => state.names[role]).join(', ')}</strong> through
-                  their agents in {state.project}.
+                  <strong>{peers.map((role) => state.names[role]).join(', ')}</strong> through their
+                  agents in {state.project}.
                 </p>
                 <ul className="preview">
                   {found.preview.map((line, i) => (

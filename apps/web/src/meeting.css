@@ -1,4 +1,4 @@
-.talking-points { padding-block: 12px }
+.panel.talking-points { padding-block: 12px }
 .talking-points[open] { padding-bottom: 24px }
 .talking-points small { margin: 8px 0 14px }
 .talking-points summary, .meeting summary { min-height: 42px }
