@@ -8,7 +8,7 @@ import {
   type Exchange,
 } from '../common/colleagues'
 import type { Role } from '../common/contract'
-import { active } from './memory'
+import { active, restricted } from './memory'
 import { answerQuestion } from './answers'
 import { authorized, type Space, type Viewer } from './standup'
 
@@ -235,9 +235,8 @@ export function colleagueMessage(
         'I can pass on “I accepted the task” or ask a work question. I haven’t sent anything.',
     }
   if (
-    /\b(?:private|confidential|secret|don't|never|do not|ask|tell)\b|приватн|конфіденц|не (?:кажи|питай|пиши|передавай)|[?!;]/u.test(
-      prompt,
-    )
+    restricted(prompt) ||
+    /\b(?:don't|never|do not|ask|tell)\b|не (?:питай|пиши)|[?!;]/u.test(prompt)
   )
     return {
       reply: 'I haven’t sent anything. Please ask one public project question.',

@@ -7,7 +7,14 @@ const subjects: Record<Exclude<ColleagueTopic, 'availability'>, string[]> = {
   cursor: [facts.fixed, facts.moving],
   staging: [facts.pending, facts.risk],
   adapter: [facts.mock],
-  blockers: [facts.changing, facts.moving, facts.pending, facts.risk],
+  blockers: [
+    facts.blocked,
+    facts.help,
+    facts.changing,
+    facts.moving,
+    facts.pending,
+    facts.risk,
+  ],
 }
 const availability =
   /^Unavailable on (Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday)\.$/
@@ -20,15 +27,19 @@ export function answerQuestion(
     topic === 'availability'
       ? [...allowed].filter((f) => availability.test(f))
       : subjects[topic].filter((f) => allowed.has(f))
-  for (const [yes, no] of [
-    [facts.stable, facts.changing],
-    [facts.fixed, facts.moving],
+  for (const [yes, no, clarify] of [
+    [facts.stable, facts.changing, questions.format],
+    [facts.fixed, facts.moving, questions.cursor],
+    [facts.done, facts.working, questions.status],
+    [facts.done, facts.blocked, questions.status],
+    [facts.done, facts.help, questions.status],
+    [facts.ready, facts.blocked, questions.status],
   ]) {
     if (matching.includes(no) && allowed.has(yes))
       return {
         answer: 'These updates conflict. Please confirm the latest position.',
         evidence: [yes, no],
-        followUp: yes === facts.stable ? questions.format : questions.cursor,
+        followUp: clarify,
       }
   }
   if (!matching.length)

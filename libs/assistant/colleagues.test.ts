@@ -150,3 +150,29 @@ test('tool input and contact handler both reject injected sender, project or fre
   }
   assert.equal(s.exchanges, undefined)
 })
+
+test('another teammate can answer a blocker question without sharing its private cause', () => {
+  const s = newSpace(at, 'TEST')
+  const names = { ...maya.names, 'member-1': 'Jo' }
+  const viewer = { ...maya, names }
+  const note = createNote(
+    'I am blocked by a confidential review.',
+    'member-1',
+    at,
+  )
+  const approved = createNote('I am blocked by another client.', 'member-1', at)
+  approved.sharedUntil = new Date(at + 3000).toISOString()
+  s.notes['member-1'] = [note, approved]
+  const result = colleagueMessage(s, viewer, 'Ask Jo about blockers', at)!
+  assert.equal(result.exchange?.answer, facts.blocked)
+  assert.doesNotMatch(JSON.stringify(result), /review|client/)
+  assert.deepEqual(inbox(s, { ...sam, names }, at), [])
+  const second = createNote('The task is complete.', 'member-1', at)
+  second.sharedUntil = approved.sharedUntil
+  s.notes['member-1'].unshift(second)
+  assert.match(inbox(s, viewer, at)[0].answer, /conflict/)
+  assert.equal(
+    inbox(s, { ...viewer, role: 'member-1' }, at)[0].followUp,
+    questions.status,
+  )
+})
