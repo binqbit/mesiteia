@@ -73,18 +73,29 @@ function quietest(s: Space, start: number, latest: number) {
 
 function plan(s: Space, at: number) {
   const activity = s.activity
-  if (!activity?.started || roles(s).some((r) => !s.scheduled[r])) {
+  if (roles(s).some((r) => !s.scheduled[r])) {
     delete s.nextRun
+    if (activity) delete activity.latest
     return
   }
+  if (activity?.started === undefined) return
+  // A settings refresh cannot move a due job ahead of the worker, or
+  // restart the waiting period when a teammate changes time zones.
+  if (s.nextRun !== undefined && s.nextRun <= at) return
   // Allow a full day of work before the first run. Keep subsequent runs
   // roughly a day apart, including when activity spans the entire globe.
+  const previous = activity.lastRun
   const start = Math.max(
     at + step,
-    activity.lastRun ? activity.lastRun + 20 * hour : activity.started + day,
+    previous !== undefined ? previous + 20 * hour : activity.started + day,
   )
-  const earliest = Math.ceil(start / step) * step
-  activity.latest = earliest + (activity.lastRun ? 8 : 18) * hour
+  const earliest = Math.min(
+    s.nextRun ?? Infinity,
+    Math.ceil(start / step) * step,
+  )
+  if (s.nextRun === undefined)
+    activity.latest = earliest + (previous !== undefined ? 8 : 18) * hour
+  else activity.latest ??= s.nextRun
   s.nextRun = quietest(s, earliest, activity.latest)
 }
 
@@ -99,14 +110,15 @@ export function observe(
   const activity = (s.activity ??= { members: {} })
   const person = (activity.members[role] ??= {})
   person.payer = payer
-  if (zone) person.zone = zone
+  const changedZone = zone !== undefined && person.zone !== zone
+  if (changedZone) person.zone = zone
   if (event === 'activity') {
     activity.started ??= at
-    if (!person.last || at - person.last >= 5 * 60000) {
+    if (person.last === undefined || at - person.last >= 5 * 60000) {
       const h = localHour(at, ownerZone(s, role))
       const hours = (person.hours ??= Array(24).fill(0))
       if (
-        person.last &&
+        person.last !== undefined &&
         localDay(at, ownerZone(s, role)) !==
           localDay(person.last, ownerZone(s, role))
       ) {
@@ -116,26 +128,31 @@ export function observe(
     }
     person.last = at
   }
-  if (!s.nextRun || event !== 'activity') plan(s, at)
+  if (s.nextRun === undefined || changedZone || event === 'schedule')
+    plan(s, at)
 }
 
 export function shouldMeet(s: Space, now: number) {
   if (roles(s).some((r) => !s.scheduled[r])) {
     delete s.nextRun
+    if (s.activity) delete s.activity.latest
     return false
   }
-  if (!s.nextRun || now < s.nextRun) return false
+  if (s.nextRun === undefined || now < s.nextRun) return false
   const activity = (s.activity ??= { members: {}, started: now - day })
   const latest = activity.latest ?? now
   if (
     now + step <= latest &&
-    Object.values(activity.members).some((p) => p?.last && now - p.last < step)
+    Object.values(activity.members).some(
+      (p) => p?.last !== undefined && now - p.last < step,
+    )
   ) {
     s.nextRun = quietest(s, now + step, latest)
     return false
   }
   activity.started ??= now - day
   activity.lastRun = now
+  delete s.nextRun
   plan(s, now)
   return true
 }
