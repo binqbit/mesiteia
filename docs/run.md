@@ -117,4 +117,6 @@ npm exec --prefix apps/web -- playwright install chromium
 npm run test:e2e --prefix apps/web
 ```
 
+The root test command disables WebAssembly tiering for the test process. This avoids a V8 crash seen when repeatedly opening and closing embedded databases on Node 24.22.3. The demo and deployed services keep their normal runtime settings.
+
 The same tests can target the [Compose TEST profile](compose.md#isolate-tests). Set `PORT` for the service script and use a localhost or loopback `BASE_URL` for Playwright. Browser tests simulate provider errors, permission loss and voice events. The [audio check](voice.md#what-has-been-checked) also sends generated tones between two local browser connections without using your microphone or an OpenAI account. Follow the [Jira guide](jira.md) for the separate live installation check.
