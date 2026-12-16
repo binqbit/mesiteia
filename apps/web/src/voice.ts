@@ -11,6 +11,7 @@ import { RealtimeAudio } from './voice/realtime'
 type Status = 'idle' | 'starting' | Activity | 'muted' | 'error'
 type VoiceOptions = Partial<LiveActions> & {
   owner: string
+  chatUsesOpenAI?: boolean
   onTurn(text: string): Promise<string>
 }
 
@@ -36,10 +37,17 @@ function useDeviceAvailability(enabled: boolean) {
 export function useVoice(options: VoiceOptions) {
   const [state, setState] = useState<Status>('idle')
   const [message, setMessage] = useState('')
-  const localAvailable = useDeviceAvailability(!options.open)
-  const current = useRef<{ session: VoiceSession; muted: boolean }>()
+  const localAvailable = useDeviceAvailability(
+    !options.open && (state === 'idle' || state === 'error'),
+  )
+  const current = useRef<{
+    session: VoiceSession
+    muted: boolean
+    destination: 'realtime' | 'openai-chat' | 'local-chat'
+  }>()
   const latest = useRef(options)
   latest.current = options
+  const chatDestination = options.chatUsesOpenAI ? 'openai-chat' : 'local-chat'
 
   function stop() {
     const call = current.current
@@ -56,7 +64,23 @@ export function useVoice(options: VoiceOptions) {
       window.removeEventListener('pagehide', stop)
       stop()
     }
-  }, [options.owner, !!options.open])
+  }, [options.owner])
+
+  // A Realtime reservation can lower the balance below the cost of another
+  // call. It does not change the destination of the call already in progress.
+  useEffect(() => {
+    const destination = current.current?.destination
+    if (
+      destination &&
+      destination !== 'realtime' &&
+      destination !== chatDestination
+    ) {
+      stop()
+      setMessage(
+        'Chat processing changed. Start a new call to review the updated settings.',
+      )
+    }
+  }, [chatDestination])
 
   async function start() {
     if (current.current) return
@@ -68,7 +92,9 @@ export function useVoice(options: VoiceOptions) {
     const events: SessionEvents = {
       active: () =>
         current.current?.session === session &&
-        latest.current.owner === options.owner,
+        latest.current.owner === options.owner &&
+        (current.current.destination === 'realtime' ||
+          !!latest.current.chatUsesOpenAI === !!options.chatUsesOpenAI),
       muted: () => current.current?.muted ?? true,
       activity: (value) => {
         if (events.active() && !events.muted()) setState(value)
@@ -87,7 +113,11 @@ export function useVoice(options: VoiceOptions) {
       options.open && options.end
         ? new RealtimeAudio(events, { open: options.open, end: options.end })
         : new DeviceSpeech(events, (text) => latest.current.onTurn(text))
-    current.current = { session, muted: false }
+    current.current = {
+      session,
+      muted: false,
+      destination: options.open ? 'realtime' : chatDestination,
+    }
     setState('starting')
     setMessage('')
     await session.start()
