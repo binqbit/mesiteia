@@ -7,8 +7,7 @@ import {
   persist,
   type Database,
 } from '../../../libs/database/store'
-import { RealtimeCalls } from '../voice'
-import { validateOffer } from '../voice/openai'
+import { RealtimeCalls, validateOffer, VoiceSetupError } from '../voice'
 import { meter, settle, type Allocation, type Funding } from './budget'
 
 const limits = { maxSeconds: 60, maxResponses: 8, maxOutputTokens: 320 }
@@ -96,8 +95,9 @@ export class Calls {
     })
     try {
       return await this.client.open(owner, sdp, JSON.stringify(boardContext(v)))
-    } catch {
+    } catch (error) {
       this.active.delete(owner)
+      if (error instanceof VoiceSetupError) throw new Refusal(error.message)
       throw new Refusal(
         'I couldn’t connect to OpenAI. You can still use chat and My notes.',
       )
