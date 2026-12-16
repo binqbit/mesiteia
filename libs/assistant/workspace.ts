@@ -1,3 +1,6 @@
+import { inbox } from './colleagues'
+import { roles } from './scheduling'
+import { grantAutomatic, releaseCandidates } from './disclosure'
 import { interpretLocal } from './conversation'
 import type { Action, Note, Result, State } from '../common/contract'
 import { active, createNote, ownNotes, recall } from './memory'
@@ -5,8 +8,7 @@ import {
   authorized,
   begin,
   invalidate,
-  nextStandup,
-  other,
+  prepareMeeting,
   readMeeting,
   type Space,
   type Viewer,
@@ -21,7 +23,16 @@ export function view(s: Space, v: Viewer, at: number): State {
     standups: linked ? s.meetings.map((m) => readMeeting(m, s, v, at)) : [],
     check: s.check,
     scheduled: s.scheduled[v.role],
-    partnerScheduled: linked && s.scheduled[other(v.role)],
+    partnerScheduled:
+      linked &&
+      roles(s)
+        .filter((r) => r !== v.role)
+        .every((r) => s.scheduled[r]),
+    timeZone: s.activity?.members[v.role]?.zone,
+    nextRun:
+      linked && s.nextRun ? new Date(s.nextRun).toISOString() : undefined,
+    exchanges: linked ? inbox(s, v, at) : [],
+    preparation: linked ? prepareMeeting(s, v, at) : undefined,
     realtime: false,
     openai: false,
     notice: linked
@@ -75,6 +86,7 @@ export function control(s: Space, v: Viewer, a: Action, at: number): Change {
     case 'withdraw': {
       const n = find(s, v, a.id)
       if (active(n, at)) invalidate(s)
+      delete n.automatic
       delete n.sharedUntil
       break
     }
@@ -84,6 +96,7 @@ export function control(s: Space, v: Viewer, a: Action, at: number): Change {
       if (!n.preview.length)
         throw new Refusal('There is no approved project wording in this note.')
       invalidate(s)
+      delete n.automatic
       n.sharedUntil = new Date(at + a.hours * 3600000).toISOString()
       break
     }
@@ -106,9 +119,7 @@ export function control(s: Space, v: Viewer, a: Action, at: number): Change {
     case 'schedule': {
       if (a.enabled) requireAccess(v)
       s.scheduled[v.role] = a.enabled
-      if (s.scheduled.maya && s.scheduled.sam) {
-        s.nextRun = nextStandup(at)
-      } else delete s.nextRun
+      if (!a.enabled) delete s.nextRun
       break
     }
     case 'message':
@@ -176,13 +187,15 @@ export function localMessage(
   const result = interpretLocal(view(s, v, at), a, at)
   if ('reply' in result) return result
   const note = save(s, v, at, result.memory, a.source ?? 'chat')
+  const eligible = releaseCandidates(v.role, text)
+  grantAutomatic(s, v.role, note, at, eligible)
   const follow = note.preview.length
-    ? 'You can review the project wording in My notes before sharing.'
+    ? 'Your assistant can share the work update. Review or withdraw it in My notes.'
     : 'This stays between us.'
   return {
     noteId: note.id,
     reply:
-      'I saved a private note. ' +
+      'I saved a note. ' +
       follow +
       (/\bformat\b/i.test(text) && !/cursor/i.test(text)
         ? ' Is the pagination cursor settled too?'

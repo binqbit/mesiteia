@@ -7,6 +7,9 @@ type Reply = { reply: string } | { memory: string }
 export function allowsMemory(message: Message) {
   return (
     !message.excerpt &&
+    !/не (?:запам[’']?ятовуй|зберігай|записуй|сохраняй|запоминай)/iu.test(
+      message.text,
+    ) &&
     !/\b(?:don’t|don't|do not|never) (?:save|remember|record|store)\b/i.test(
       message.text,
     )

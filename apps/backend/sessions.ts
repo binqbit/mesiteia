@@ -114,7 +114,12 @@ export class DemoSessions {
   async signIn(req: Request, res: Response): Promise<DemoSession> {
     const workspace = selectWorkspace(req.body)
     const current = this.current(req)
-    await this.rotate(res, current, workspace, current?.role ?? 'maya')
+    const role = current?.role ?? 'maya'
+    const member = Object.hasOwn(
+      sampleViewer(role, this.mode, workspace).names,
+      role,
+    )
+    await this.rotate(res, current, workspace, member ? role : 'maya')
     return { workspace: workspace.id }
   }
 
@@ -169,6 +174,10 @@ export class DemoSessions {
           ? 'maya'
           : role
     const viewer = sampleViewer(nextRole, this.mode, workspace)
+    if (!Object.hasOwn(viewer.names, nextRole))
+      throw new UnprocessableEntityException(
+        'Choose a member of this workspace.',
+      )
     const space = spaces[workspace.id]
     const result = await this.commands.execute(space, viewer, action)
 

@@ -1,3 +1,9 @@
+import {
+  grantAutomatic,
+  releaseCandidates,
+} from '../../../libs/assistant/disclosure'
+import { personalContext, workingMemory } from '../../../libs/assistant/context'
+import { captureChat } from '../../../libs/database/chat'
 import { recentContext } from '../../../libs/database/summaries'
 import { listTasks } from '../../../libs/jobs/tasks'
 import type { Query } from '../../../libs/database/store'
@@ -6,7 +12,7 @@ import { createHash } from 'node:crypto'
 import { allowsMemory } from '../../../libs/assistant/conversation'
 import type { State, Action, Result } from '../../../libs/common/contract'
 import { save, view, Refusal } from '../../../libs/assistant/workspace'
-import type { Viewer } from '../../../libs/assistant/standup'
+import type { Viewer, Space } from '../../../libs/assistant/standup'
 import { lockSpace, persist, type Database } from '../../../libs/database/store'
 import { meter, settle, type Allocation } from './budget'
 import { requestText, RequestRejected } from './text'
@@ -19,10 +25,21 @@ export interface PendingTurn {
   body: string
   context: string
 }
-export async function textMemory(q: Query, space: string, role: State['role']) {
+export async function textMemory(
+  q: Query,
+  space: string,
+  state: State,
+  s: Space,
+  at: number,
+) {
+  const role = state.role
+  const calendar = workingMemory(
+    await personalContext(q, space, s, state, at),
+    state,
+  )
   const previousCalls = await recentContext(q, space, role)
   const tasks = taskSnapshot(await listTasks(q, space, role))
-  if (previousCalls.length || tasks.length) return { previousCalls, tasks }
+  return { calendar, previousCalls, tasks }
 }
 export function contextVersion(space: string, state: State, memory?: object) {
   // Do not let a late answer repopulate a forgotten note or expired plan.
@@ -65,7 +82,7 @@ export async function completeText(
     await settle(q, allocation)
     const at = Date.now(),
       state = view(s, viewer, at)
-    const memory = await textMemory(q, allocation.space, viewer.role)
+    const memory = await textMemory(q, allocation.space, state, s, at)
     if (context !== contextVersion(allocation.space, state, memory))
       return {
         state,
@@ -80,14 +97,34 @@ export async function completeText(
     if (!allowsMemory(action)) return { state, reply: answer.reply }
     let noteId: string | undefined
     if (answer.note) {
-      noteId = save(s, viewer, at, answer.note, action.source ?? 'chat').id
+      const note = save(s, viewer, at, answer.note, action.source ?? 'chat')
+      noteId = note.id
+      grantAutomatic(
+        s,
+        viewer.role,
+        note,
+        at,
+        releaseCandidates(viewer.role, action.text, answer.updates ?? []),
+      )
       await persist(q, allocation.space, s)
-    }
+    } else
+      await captureChat(
+        q,
+        allocation.space,
+        viewer.role,
+        at,
+        action,
+        answer.memory ?? null,
+      )
     const updated = view(s, viewer, at)
     const continuation =
       action.source === 'voice'
         ? undefined
-        : contextVersion(allocation.space, updated, memory)
+        : contextVersion(
+            allocation.space,
+            updated,
+            await textMemory(q, allocation.space, updated, s, at),
+          )
     return { state: updated, reply: answer.reply, noteId, continuation }
   })
 }

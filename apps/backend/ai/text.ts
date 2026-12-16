@@ -1,3 +1,7 @@
+import {
+  disclosureInstructions,
+  updatesSchema,
+} from '../../../libs/assistant/disclosure'
 import { textCost } from './budget'
 import { boardContext } from './context'
 import { z } from 'zod'
@@ -12,9 +16,16 @@ Return a concise factual private note only when the current message clearly supp
 work update, commitment or explicit request to remember it. Preserve uncertainty. Never infer blame or performance.
 Do not copy raw messages, secrets, files, board content, other people's plans or old notes.
 For a question, casual comment or ambiguity return null and ask one useful question if needed.
-The user controls editing, deletion and sharing in My notes. Only owner-approved details can reach a standup.`
+The owner can review, edit and withdraw facts in My notes. You may prepare a work update with a matching private note.
+For a useful dialogue without a note, put the subject, conclusion and unresolved question in memory in the owner's language.
+Only summarize new material from this exchange. Never retain prior context, team replies, plans, secrets, board data,
+input text, quotes, excerpts, filler or a declined memory. Return null for memory when a note covers the content.
+On the first morning greeting use the fresh briefing if present. A proposal is not an accepted decision.
+${disclosureInstructions}`
 
 const answer = z.strictObject({
+  memory: z.string().trim().min(1).max(600).nullable().optional(),
+  updates: z.array(z.string()).optional(),
   reply: z.string().trim().min(1).max(1800),
   note: z.string().trim().min(1).max(500).nullable(),
 })
@@ -36,7 +47,7 @@ const message = z.object({
     .array(z.object({ type: z.literal('output_text'), text: z.string() }))
     .length(1),
 })
-const outputLimit = 384
+const outputLimit = 540
 type Message = Extract<Action, { type: 'message' }>
 
 export { textCost } from './budget'
@@ -50,6 +61,7 @@ export function prepareText(
 ) {
   const input = JSON.stringify({
     ...boardContext(state),
+    colleagues: state.names,
     memory,
     previous:
       action.previous &&
@@ -82,9 +94,11 @@ export function prepareText(
           type: 'object',
           properties: {
             reply: { type: 'string' },
+            memory: { type: ['string', 'null'] },
+            updates: updatesSchema,
             note: { type: ['string', 'null'] },
           },
-          required: ['reply', 'note'],
+          required: ['reply', 'note', 'memory', 'updates'],
           additionalProperties: false,
         },
       },

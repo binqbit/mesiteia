@@ -1,3 +1,7 @@
+import { observe, roster } from '../../libs/assistant/scheduling'
+import { captureChat } from '../../libs/database/chat'
+import { personalContext, periodReply } from '../../libs/assistant/context'
+import { colleagueMessage, contact } from '../../libs/assistant/colleagues'
 import {
   changeTask,
   clearTasks,
@@ -93,6 +97,25 @@ export class Commands {
       }
     }
     await this.db.tx(async (q) => {
+      const at = Date.now()
+      const s = await lockSpace(q, space, v.mode, at)
+      result.state = view(s, v, at)
+      result.state.context = await personalContext(
+        q,
+        space,
+        s,
+        result.state,
+        at,
+      )
+      if (a?.type === 'context')
+        result.context = await personalContext(
+          q,
+          space,
+          s,
+          result.state,
+          at,
+          a.day,
+        )
       const tasks = await listTasks(q, space, v.role)
       const recent = await history(q, space, v.role)
       if (tasks.length) result.state.tasks = tasks
@@ -127,9 +150,16 @@ export class Commands {
   ): Promise<Prepared> {
     return this.db.tx(async (q) => {
       const s = await lockSpace(q, space, v.mode, Date.now())
-      const at = Date.now(),
-        state = view(s, v, at)
-      if (!a || a.type === 'switch' || a.type === 'end')
+      if (!Object.hasOwn(v.names, v.role))
+        throw new Refusal('Unknown workspace member.')
+      const at = Date.now()
+      if (roster(s, v.names)) {
+        for (const list of Object.values(s.notes))
+          for (const note of list) if (!note.automatic) delete note.sharedUntil
+        await persist(q, space, s)
+      }
+      const state = view(s, v, at)
+      if (!a || a.type === 'switch' || a.type === 'end' || a.type === 'context')
         return { kind: 'local', result: { state } }
       if (a.type === 'history')
         return {
@@ -154,6 +184,13 @@ export class Commands {
               'This request was already received. Check your latest notes.',
           },
         }
+      if (a.type === 'forgetChat') {
+        await q(
+          'DELETE FROM chat_memories WHERE space=$1 AND role=$2 AND id=$3',
+          [space, v.role, a.id],
+        )
+        return { kind: 'local', result: { state } }
+      }
       if (a.type === 'deleteConversation') {
         await q(
           'DELETE FROM call_summaries WHERE space=$1 AND role=$2 AND id=$3',
@@ -178,11 +215,20 @@ export class Commands {
             'End active calls in this workspace before resetting the demo.',
           )
         await clearTasks(q, space)
+        await q('DELETE FROM chat_memories WHERE space=$1', [space])
+        await q('DELETE FROM memory_periods WHERE space=$1', [space])
         await q('DELETE FROM call_summaries WHERE space=$1', [space])
         const fresh = newSpace(at, v.mode)
+        roster(fresh, v.names)
         await persist(q, space, fresh)
         return { kind: 'local', result: { state: view(fresh, v, at) } }
       }
+      if (a.type === 'timeZone') {
+        observe(s, v.role, at, payerId, 'zone', a.timeZone)
+        await persist(q, space, s)
+        return { kind: 'local', result: { state } }
+      }
+      if (a.type !== 'schedule') observe(s, v.role, at, payerId, 'activity')
       const allocation = { space, owner: payerId, id }
       if (a.type === 'call') {
         if (!this.config?.voice) throw new Refusal('Live calls are disabled.')
@@ -193,7 +239,33 @@ export class Commands {
           at,
         )
         await reserve(q, allocation, at, available, callHold)
+        await persist(q, space, s)
         return { kind: 'voice', allocation, sdp: a.sdp }
+      }
+      const exchange =
+        a.type === 'colleague'
+          ? contact(s, v, a.request, at)
+          : a.type === 'message' && !a.excerpt
+            ? colleagueMessage(s, v, a.text, at)
+            : undefined
+      if (exchange) {
+        await persist(q, space, s)
+        return {
+          kind: 'local',
+          result: {
+            state,
+            reply: exchange.reply,
+            exchangeId: exchange.exchange?.id,
+          },
+        }
+      }
+      if (a.type === 'message' && !a.excerpt) {
+        const context = await personalContext(q, space, s, state, at)
+        const reply = periodReply(a.text, context)
+        if (reply) {
+          await persist(q, space, s)
+          return { kind: 'local', result: { state, reply } }
+        }
       }
       if (a.type === 'message' && a.useOpenAI && this.config?.chat) {
         const command = privacyCommand(s, v, a.text, at, a.source)
@@ -211,7 +283,7 @@ export class Commands {
           at,
         )
         if (available >= 5000) {
-          const memory = await textMemory(q, space, v.role)
+          const memory = await textMemory(q, space, state, s, at)
           const context = contextVersion(space, state, memory)
           const request = prepareText(
             state,
@@ -221,6 +293,7 @@ export class Commands {
             memory,
           )
           await reserve(q, allocation, at, available, request.reserve)
+          await persist(q, space, s)
           return {
             kind: 'text',
             turn: {
@@ -234,6 +307,15 @@ export class Commands {
         }
       }
       const { job, ...change } = control(s, v, a, at)
+      if (a.type === 'schedule') observe(s, v.role, at, payerId, 'schedule')
+      if (
+        a.type === 'message' &&
+        !change.noteId &&
+        !/^(?:please )?(?:forget|delete|remove|share|publish|tell the team)\b/i.test(
+          a.text,
+        )
+      )
+        await captureChat(q, space, v.role, at, a)
       await persist(q, space, s, job)
       return { kind: 'local', result: { state: view(s, v, at), ...change } }
     })

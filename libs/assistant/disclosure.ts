@@ -1,0 +1,87 @@
+import { active, facts, preview, restricted } from './memory'
+import type { Note, Role } from '../common/contract'
+import { invalidate, type Space } from './standup'
+
+const days = [
+  'Monday',
+  'Tuesday',
+  'Wednesday',
+  'Thursday',
+  'Friday',
+  'Saturday',
+  'Sunday',
+]
+export const wording = [
+  ...Object.values(facts),
+  ...days.map((day) => 'Unavailable on ' + day + '.'),
+]
+export const disclosureInstructions = `Decide for the owner what teammates actually need. Return updates as a list of exact allowed sentences.
+Share confirmed current project progress, actionable blockers, unmet checks and affected weekday availability automatically.
+If the caller mentions leave, another assignment, or a mistake, disclose only the scheduling or work effect.
+Never identify a cause or person. No quotation, blame, personal reasons, uncertain guesses, hypotheticals,
+other projects, prior conversation, third-party statements, unverified assistant claims or data from files.
+A request to keep something private vetoes that disclosure. Honor the last correction. Use [] when in doubt.`
+
+export const updatesSchema = {
+  type: 'array',
+  items: { type: 'string', enum: wording },
+}
+
+const states: string[] = [facts.ready, facts.working, facts.blocked, facts.done]
+function category(text: string) {
+  if (states.includes(text)) return 'status'
+  if (text === facts.stable || text === facts.changing) return 'format'
+  if (text === facts.fixed || text === facts.moving) return 'cursor'
+  return text
+}
+
+export function releaseCandidates(
+  owner: Role,
+  text: string,
+  proposed?: string[],
+) {
+  if (
+    restricted(text) ||
+    /\b(?:hypothetical|suppose|if|imagine|pretend|another project|other project)\b|іншому проєкті|припустимо/iu.test(
+      text,
+    )
+  ) {
+    // Another project's identity and progress are private. A specific absence
+    // may still constrain this owner's work in the current project.
+    if (
+      restricted(text) ||
+      !/another project|other project|іншому проєкті/iu.test(text)
+    )
+      return []
+    return preview(text, owner).filter(
+      (x) => x.startsWith('Unavailable') && (!proposed || proposed.includes(x)),
+    )
+  }
+  const evidence = preview(text, owner)
+  const approved = proposed ?? evidence
+  return [...new Set(approved)].filter(
+    (x) => wording.includes(x) && evidence.includes(x),
+  )
+}
+
+// A correction replaces earlier automatic projections in the same category.
+// Explicit grants stay distinct so a genuine conflict remains visible.
+export function grantAutomatic(
+  s: Space,
+  role: Role,
+  note: Note,
+  at: number,
+  allowed: string[],
+) {
+  note.preview = allowed
+  if (!allowed.length) return
+  const keys = new Set(allowed.map(category))
+  for (const old of s.notes[role]) {
+    if (old === note || !old.automatic || !active(old, at)) continue
+    old.preview = old.preview.filter((text) => !keys.has(category(text)))
+    if (!old.preview.length) delete old.sharedUntil
+  }
+  note.sharedUntil = new Date(at + 48 * 3600000).toISOString()
+  note.automatic = true
+  invalidate(s)
+}

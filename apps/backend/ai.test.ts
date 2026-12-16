@@ -100,15 +100,18 @@ test('text adapter sends only the current owner view and validates a billable re
 import { Commands } from './commands'
 import { parseCommand } from './validation'
 
-test('only the standalone demo enables voice from a key and keeps chargeable chat opt-in', async () => {
+test('the standalone demo enables both assistant channels with a key and honors explicit overrides', async () => {
   const env = { OPENAI_API_KEY: 'test-only' }
   const preset = demoFunding(env)!
   assert.equal(demoFunding({}), undefined)
-  assert.equal(demoFunding({ ...env, OPENAI_VOICE: 'false' }), undefined)
-  assert.equal(demoFunding({ ...env, OPENAI_CHAT: 'true' })?.chat, true)
+  assert.equal(
+    demoFunding({ ...env, OPENAI_VOICE: 'false', OPENAI_CHAT: 'false' }),
+    undefined,
+  )
+  assert.equal(demoFunding({ ...env, OPENAI_CHAT: 'false' })?.chat, false)
   assert.throws(() => demoFunding({ ...env, OPENAI_DAILY_USD: '0' }))
   assert.equal(preset.voice, true)
-  assert.equal(preset.chat, false)
+  assert.equal(preset.chat, true)
   assert.equal(preset.fund, 2000000)
   assert.equal(preset.standup, 250000)
 
@@ -121,7 +124,7 @@ test('only the standalone demo enables voice from a key and keeps chargeable cha
     const v = sampleViewer('maya', 'DEMO')
     const { state } = await commands.execute('demo', v)
     assert.equal(state.realtime, true)
-    assert.equal(state.openai, false)
+    assert.equal(state.openai, true)
     assert.equal(state.voiceBudgetLow, undefined)
     assert.equal(JSON.stringify(state).includes(env.OPENAI_API_KEY), false)
     const [reserved] = await db.tx((q) =>

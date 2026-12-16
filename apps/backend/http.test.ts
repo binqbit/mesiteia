@@ -163,10 +163,10 @@ test('guest sessions keep workspace and role changes separate from Jira', async 
       assert.equal((await created.json()).state.standups.length, 1)
       const scheduled = await send(alder, 'alder', {
         type: 'schedule',
-        enabled: true,
+        enabled: false,
         requestId: crypto.randomUUID(),
       })
-      assert.equal((await scheduled.json()).state.scheduled, true)
+      assert.equal((await scheduled.json()).state.scheduled, false)
       const id = crypto.randomUUID()
       await send(alder, 'alder', {
         type: 'save',
@@ -182,7 +182,7 @@ test('guest sessions keep workspace and role changes separate from Jira', async 
       const project = (await (await state(birch, 'birch')).json()).state
       assert.equal(project.role, 'sam')
       assert.equal(project.project, 'Birch')
-      assert.equal(project.scheduled, false)
+      assert.equal(project.scheduled, true)
       assert.deepEqual(project.standups, [])
       assert.equal(project.notes.length, 1)
       assert.equal(project.issues.length, 4)
@@ -209,7 +209,7 @@ test('guest sessions keep workspace and role changes separate from Jira', async 
       const stillAlder = (await original.json()).state
       assert.equal(stillAlder.notes[0].text, 'Only Alder')
       assert.equal(stillAlder.standups.length, 1)
-      assert.equal(stillAlder.scheduled, true)
+      assert.equal(stillAlder.scheduled, false)
       const sam = cookieOf(original)
       const logout = await session('DELETE', sam)
       assert.deepEqual(await logout.json(), { workspace: null })
