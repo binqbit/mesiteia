@@ -1,75 +1,121 @@
-# Connect Mesiteia to Jira
+# Install Mesiteia in Jira Cloud
 
-The [local demo](../README.md) works without Atlassian accounts. This optional installation uses real Jira Cloud work items and the hosted Mesiteia API. An organizer connects one Jira site, the two people responsible for the linked work and any additional teammates who agree to participate. The app reads Jira. It never posts comments, reassigns issues or changes a status.
+**Review status** · The Forge package can be built locally. Production deployment, the installation link and the clean-site trial are pending. [See the evidence and outstanding checks](forge-readiness.md). If you only want to try the product with fictional data, [run the local demo](run.md).
 
-## Try an installed app
+## For judges
 
-Open **Apps → Mesiteia** in Jira. Everyone on the configured team should see the same linked work. Each person keeps separate notes, private summaries and an individual plan. Only the integrator sees the optional alternative tasks. Mesiteia drops an alternative when it reaches Jira’s Done category, even if the workflow calls that status “Shipped”. Enter a short update, review which facts can leave the notebook and start a standup. Change the cursor answer without changing Jira and compare the proposed next steps. Team results stay in Mesiteia.
+You need a Jira Cloud test site, an administrator who can install apps and a project where you can create, assign and link two tasks. Use fictional content. The organizer supplies one **production installation link**. You need no source checkout, Forge CLI, API key or configuration file.
 
-Try **Standup → Agent messages** to ask one colleague’s assistant about a blocker. Only the two people in that exchange can see the question and its current answer. When the answer needs more information, the recipient can review their notes. A withdrawn update disappears from future answers. Sending “I accepted the task” tells the other assistant about your decision and leaves the Jira issue untouched.
+1. Open the organizer's link. Verify the app name, permission to read Jira work and external processing disclosure. Choose your test site and Jira, then install. Open **Apps → Mesiteia**. Sign in as yourself and allow the requested access. An empty project should show instructions for setting up a handoff.
+2. Create **Search API** and **Search adapter** in the same project. Put both **In Progress**. From **Search API**, add the default **blocks** link to **Search adapter**. The adapter should show the inverse relationship. Leave both statuses unchanged for the rest of the test.
+3. For a team test, assign the API to Alex and the adapter to Dana. Both people need app access, Browse Projects and permission to see both tasks. Use separate signed-in browser profiles. For a solo rehearsal, assign both tasks to yourself. The two role cards will be labeled **Solo rehearsal**. Both represent your account.
+4. In Mesiteia, refresh the list and select the pair under **Choose a Jira handoff**. Open the API role first. Leave **Backup task** empty for the first pass. Choose **Open assistant**. To change roles in a solo rehearsal, use **Change Jira work** and select the adapter role.
+5. Follow the [five-step walkthrough](codegeist.md#reviewer-walkthrough). Alex edits a private chat note and shares two work facts. Dana shares an ability to use samples. The expected plan changes from **Build the adapter with sample data** to **Prepare adapter error tests** when Alex says the cursor will change. Neither plan proves the service is ready. No Jira status, assignment, comment or issue link changes.
 
-If the dependency disappears, check that everyone on the roster can open both work items and that the assignment and link still match. Private withdrawal and deletion remain available when a Jira read fails. A setup or identity error blocks the connection. There is no automatic switch to fictional data.
+An optional third task lets Dana see a real alternative. Assign Dana an open, independent task in the same project, then select it as the backup. With a changing cursor, look for **Switch to independent work** and that task's key in Dana's steps. Alex should not see it in the shared report.
 
-## Prepare a review site
+### If the pair is missing
 
-1. Choose a test project. Ask everyone to approve the use of their Jira account for this scenario, including fresh access checks while a teammate is using the app. Use fictional task content. Jira issue summaries, status, keys and visible display names are sent to the configured backend. The personal assistant also sends the user's own input there.
-2. Assign a search API item to one person and its adapter to the other. Set the Jira link so **the API blocks the adapter**. The app checks the default outward label `blocks` and the matching link from the other issue. If desired, assign the integrator an independent filters task and a keyboard shortcut task. Use distinct keys in the same project.
-3. Check Browse Projects, issue security, site app policies and each participant’s eligibility for [Forge user impersonation](https://developer.atlassian.com/platform/forge/security/#user-impersonation). The manifest requests only `read:jira-work` with delegated reads. Each board check reads both issues as the viewer and independently as every other configured participant. Only the viewer’s issue fields reach their screen. A missing or inconsistent view hides shared work for everyone. The number of Jira reads increases with the team size. Playback controls do not fetch issues. There is no app-account fallback.
+The picker looks at the 20 most recently updated open tasks assigned to you and up to 20 same-project blocking relationships. Jira search can lag a recent change. Check the actual assignees, issue security, link direction and exact outward label `blocks`. Refresh after Jira indexes the change. A generic link, an unassigned task or a task in the Done category does not qualify. The app never switches to demo data on a Jira error.
 
-## Build the package
+If the list works but the board is withheld, check both accounts' access to the app and both issues. A participant can still withdraw or delete their own information in an open workspace when Jira cannot confirm the pair. Read [what your agent shares](privacy.md) before adding work data.
 
-Use a current Node 24 LTS release and npm. Run these commands from a complete checkout. The resolver and API share their Jira configuration and signing code in `libs/common/jira.ts`.
+## For the organizer
+
+The [global page](https://developer.atlassian.com/platform/forge/manifest-reference/modules/jira-global-page/) serves the same React UI as the demo. A Forge function identifies the viewer and reads Jira. [Forge Remote](https://developer.atlassian.com/platform/forge/remote/) connects that function to the existing API. This keeps Jira permissions in Forge and lets the existing database, worker and voice service run beyond the lifetime of a page request. [Architecture and trust boundaries](architecture.md) explain what crosses the boundary.
+
+### Build and check the source
+
+Use Node.js 24 LTS (24.11 or later in the 24 series), npm and the [Forge CLI](https://developer.atlassian.com/platform/forge/getting-started/). Run these commands at the repository root. Keep the complete checkout because the resolver imports shared code from `libs/common`.
 
 ```sh
+npm ci
 npm ci --prefix apps/web
 npm ci --prefix apps/forge
+npm run check
+npm test
 npm test --prefix apps/forge
+npm run build --prefix apps/web
 npm run build --prefix apps/forge
+npm exec --prefix apps/web -- playwright install chromium
+npm run test:jira --prefix apps/web
 ```
 
-The build compiles the same web client in Forge mode into `apps/forge/dist`. It checks the TypeScript resolver and validates the manifest locally. Without an app ID or backend origin, the validator uses temporary example values for this check alone.
+The last suite hosts built assets with a simulated Jira bridge. The regular Forge build can use example manifest values offline. The production build below rejects missing and placeholder settings. It cannot verify domain ownership or app registration.
 
-## Configure the two sides
+### Register and configure production
 
-An authorized maintainer needs a [Forge CLI](https://developer.atlassian.com/platform/forge/getting-started/) login and a dedicated [LIVE deployment](compose.md#connect-an-authorized-jira-site). Expose only the API's `POST /forge/commands` route over public HTTPS. Keep the database, broker and worker private. Allow the API to retrieve [Atlassian's public signing keys](https://developer.atlassian.com/platform/forge/remote/essentials/#verifying-remote-requests). The API checks the Forge token and a signature over the exact request bytes. Preserve the authorization and `X-Mesiteia-Signature` headers.
+1. Run `forge login` and `forge whoami` as the owner or authorized contributor. Reuse the registration if one exists. For a new app only, use [`forge register Mesiteia`](https://developer.atlassian.com/platform/forge/cli-reference/register/) once in a disposable copy of `apps/forge` with the `app.id` line removed and the remote origin set. Retain the generated app ARI. Deploy from the original checkout with its parameterized manifest. Re-registering creates another identity.
+2. Export the two CLI values below. Run `forge environments list --json` in `apps/forge` to identify the production environment. Copy its UUID into the full environment ARI on the API. Use the same registered app UUID in both ARIs.
+3. Generate a fresh 32-byte signing key per environment with `openssl rand -base64 32` directly into a protected file outside the checkout. Set `SIGNING_KEY_FILE` to its absolute path. Load the same value into the API's secret store without the trailing newline. Keep secrets out of source, build variables exposed to the browser, command history and request logs.
 
-Keep paid features disabled unless separately configured and approved. When enabled, text and call requests use the same signed route. The browser sends call setup data through Forge and exchanges audio directly with OpenAI. A [Forge iframe can request microphone access](https://developer.atlassian.com/platform/forge/custom-ui/iframe/). Browser permissions and network policies can still prevent a call. If a call fails, check the notice in the app and continue with text.
+| Setting | Where it belongs | Value |
+| --- | --- | --- |
+| `FORGE_APP_ID` | CLI and API | `ari:cloud:ecosystem::app/APP_UUID` |
+| `FORGE_ENVIRONMENT_ID` | API | `ari:cloud:ecosystem::environment/APP_UUID/ENVIRONMENT_UUID` |
+| `MESITEIA_API_ORIGIN` | CLI and API | Public HTTPS origin of the API, with no path, credentials or trailing slash |
+| `FORGE_BRIDGE_SIGNING_KEY` | Encrypted Forge runtime variable and API secret | Same base64 value on both sides |
+| `MESITEIA_JIRA_BINDING` | Forge runtime and API | `discover` for all review sites. No per-site IDs or code changes. |
 
-| Setting | Where to set it |
+### Bring up the LIVE backend
+
+Use the [LIVE Compose overlay](compose.md#connect-an-authorized-jira-site) on a dedicated host with protected TLS termination, backups and separate volumes. Use one API process for active calls and one-time grants. The worker and API must share the same migrated LIVE database. No public PostgreSQL, broker, admin or demo routes are required.
+
+```sh
+export MESITEIA_JIRA_BINDING=discover
+docker compose -p mesiteia-live -f compose.yaml -f infra/live.yaml config -q
+docker compose -p mesiteia-live -f compose.yaml -f infra/live.yaml up --build --wait
+curl -fsS "http://127.0.0.1:${MESITEIA_PORT:-3180}/api/health"
+```
+
+Expect `{"ready":true}`. Point the HTTPS ingress at that loopback gateway. Forward `POST /forge/commands` with the original body, `Authorization`, `Content-Type` and `X-Mesiteia-Signature`. Disable body and credential logging. A POST with an empty JSON object and no credentials should return 403. Allow the API to retrieve [Atlassian's public signing keys](https://developer.atlassian.com/platform/forge/remote/essentials/#verifying-remote-requests). There is no Jira API token on the server.
+
+For funded voice, also enable [the OpenAI overlay and allowances](compose.md#enable-metered-features). Allow `GET /voice/`, its assets under `/voice/` and only `POST /voice/start`, `POST /voice/controls` and `POST /voice/end` at this same origin. Preserve the browser's `Origin` and bearer header. Keep these routes free of analytics and third-party scripts. The organization pays for all review sites on this deployment from one capped fund. The manual text walkthrough needs none of these paid features.
+
+### Deploy and share the link
+
+From the repository root with the CLI settings exported, run the following on an authorized machine.
+
+```sh
+cd apps/forge
+forge whoami
+forge variables set -e production MESITEIA_JIRA_BINDING discover
+forge variables set -e production --encrypt --read-secret-value FORGE_BRIDGE_SIGNING_KEY < "$SIGNING_KEY_FILE"
+npm run build:production
+forge lint -e production
+forge deploy -e production
+```
+
+[Runtime variable changes](https://developer.atlassian.com/platform/forge/cli-reference/variables-set/) take effect on [deployment](https://developer.atlassian.com/platform/forge/cli-reference/deploy/). Stop on any failure. Keep the app unlicensed and outside Marketplace submission for this distribution method.
+
+1. In the [developer console](https://developer.atlassian.com/console/myapps/), select the registered app. Choose **Distribution → Distribution controls → Edit → Sharing**. Enter accurate app and support details, save and select **Jira only**. Organization-only sharing excludes external judges. Copy the installation link. See [Atlassian's distribution instructions](https://developer.atlassian.com/platform/forge/distribute-your-apps/#start-sharing-your-app).
+2. Give that exact link to an authorized tester who administers a different, clean Jira site and is not a contributor. Complete the smoke test below. Before direct distribution, [delegated reads](https://developer.atlassian.com/platform/forge/security/#user-impersonation) may require both test accounts to be app contributors.
+3. Record the tested app ID, production version, revision, time and results. Keep the tested link available for judging. Enter that link, the matching App ID and the [review instructions](codegeist.md) in the submission only after validation.
+
+## Clean-site smoke test
+
+Use new test data and two profiles. Keep a redacted result for each row. Never capture a voice URL, bearer value, personal note, raw speech or token.
+
+| Step | Expected observation |
 | --- | --- |
-| `FORGE_APP_ID` | CLI environment and API. Use the complete registered app ARI. |
-| `FORGE_ENVIRONMENT_ID` | API. Use the full environment ARI for the deployment. |
-| `MESITEIA_API_ORIGIN` | CLI environment. Public HTTPS origin of the API, with no path or trailing slash. |
-| `FORGE_BRIDGE_SIGNING_KEY` | API secret store and encrypted Forge variable. Generate 32 random bytes once per environment and encode them as standard base64. |
-| `MESITEIA_JIRA_BINDING` | API secret store and encrypted Forge variable. Enter the same single-line JSON object on both sides. |
+| Install via the shared link on site B | Jira lists Mesiteia under Apps. It opens without a local server, site-specific setup, guest login or example tasks. |
+| Prepare the pair and open as both people | Each sees their own recent tasks and the same two linked keys. An unrelated third account cannot select their pair. |
+| Check the microphone first if funded | On a fresh browser profile, use **Start a call**, allow the microphone, ask a short fictional question and confirm an audible reply. End the call, check that capture stops and look for a private summary in **Activity**. Record the device, browser and whether the reply was audible. |
+| Exercise voice failure | Deny the permission in a fresh profile. Check that chat still works and no paid call starts. If the host itself disables the microphone, try **Call in a new tab**. Approve the external link, start within 45 seconds and return to Jira for notes and plans. Reloaded links must be unusable. Record this separately from embedded audio. |
+| Follow the [chat walkthrough](codegeist.md#reviewer-walkthrough) | Check the private sentence, safe preview, both plan titles and withdrawal. Refresh after saving. Expect one note per saved revision and one report per requested run. Check Jira history for zero app writes. |
+| Test access while a plan is visible | Restrict one participant's view of the adapter or remove the link. Refresh both profiles. The protected result and exchanges should disappear. Restore access and check the link again. Use a second installation with the same account and similar issue keys to confirm no notebook crosses sites. |
+| Test a service interruption in a controlled test environment | Temporarily block the remote on a test deployment. A protected action should clear stale work and offer recovery. Restore access and retry the read before repeating any mutation. Check for duplicate notes and jobs. |
 
-Example binding with fictional IDs and keys
+A solo rehearsal covers the plan change only. A successful chat, local browser test or local audio loop cannot establish a live voice result. Mark untested steps explicitly.
+
+## Existing fixed teams
+
+A separate deployment can keep its previous binding. Set the same single-line JSON on the API and as an encrypted Forge variable in place of `discover`. Redeploy both together. This mode skips the picker and limits access to one configured site and roster. It is unsuitable for an external review link across sites.
 
 ```json
 {"cloudId":"site-id","maya":"api-owner-account-id","sam":"integrator-account-id","search":"DEV-1","adapter":"DEV-2","filters":"DEV-3","shortcut":"DEV-4","members":[{"accountId":"third-account-id","name":"Jo Rivera"}]}
 ```
 
-Replace `cloudId` with the Jira Cloud ID, and `maya` and `sam` with distinct Atlassian account IDs. Those labels identify roles internally. Omit `filters` and `shortcut` if the tasks do not exist. Never put these values into client build variables or source control.
+Use distinct accounts and distinct issue keys within one project. Omit `filters`, `shortcut` and `members` when unnecessary. Extra teammates need a recognizable name and access to both linked issues. Changing account order, membership, site or configured keys selects a separate workspace. Correcting a display name preserves the workspace. Fixed and discovered teams have different notebook identities. Switching modes does not migrate records.
 
-For the original two-person workspace, omit `members` or use an empty list. To include more people, add one entry per additional teammate. Use a distinct account ID and a recognizable display name for each. Mesiteia uses these configured names for the extra participants. If a first name matches several people, the assistant needs a unique full name before it can send a question.
-
-**Keep the order stable.** Adding, removing, replacing or reordering accounts selects a separate workspace. Changing the site or any linked issue key does the same. This keeps the previous team’s private context out of the new group. Correcting a display name alone preserves that account’s workspace. Update the configuration on both sides together.
-
-## Install after authorization
-
-Run Forge commands in `apps/forge`. Reuse the existing registration. For a new app only, [register once](https://developer.atlassian.com/platform/forge/cli-reference/register/) in a disposable copy with the app ID line omitted. Keep the resulting app ARI and the repository's parameterized manifest. List environments with `forge environments list`. The environment ARI has the form `ari:cloud:ecosystem::environment/APP_UUID/ENVIRONMENT_UUID`.
-
-Export both CLI settings and use [encrypted runtime variables](https://developer.atlassian.com/platform/forge/cli-reference/variables-set/) for the two private values. The following example uses the development environment and reads values from protected files supplied by the operator.
-
-```sh
-forge variables set -e development --encrypt --read-secret-value FORGE_BRIDGE_SIGNING_KEY < "$SIGNING_KEY_FILE"
-forge variables set -e development --encrypt --read-secret-value MESITEIA_JIRA_BINDING < "$JIRA_BINDING_FILE"
-npm run build
-forge lint
-forge deploy -e development
-forge install -e development --product jira --site "$JIRA_SITE"
-```
-
-Use eligible contributors during development. Redeploy after changing runtime variables. For external reviewers, repeat the environment configuration for production, verify the public backend and [enable sharing](https://developer.atlassian.com/platform/forge/distribute-your-apps/) for the unlicensed production app. Have an administrator install it on the configured site. The installation link alone does not configure other sites.
-
-Before calling the integration verified, repeat the walkthrough on a clean installation, then remove one participant’s access to the adapter. Refresh each person’s view. The protected result and agent exchanges should disappear for everyone. Restore access, change the link direction, and check that the plan stays unavailable. Confirm that Jira history contains no app writes.
+[Back to Mesiteia](../README.md)

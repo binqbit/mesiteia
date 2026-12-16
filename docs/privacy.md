@@ -30,7 +30,11 @@ Guests in the [demo](run.md) can switch identities. Use fictional information. A
 
 Mesiteia uses your messages and recognized speech to follow your language. The current chat holds a language hint and counts for a possible switch. **New chat** resets them. The detector runs on the Mesiteia server without sending a separate request to a language service.
 
-In [Jira](jira.md), Mesiteia uses the signed-in Atlassian identity and checks that everyone on the configured roster can read the linked work. A manager’s title grants no special access. When a project check fails, shared results are withheld. Voice tools use the access checked at call setup and current Mesiteia sharing rules. A change to Jira permissions during a call may take effect at the next check.
+In [Jira](jira.md), Forge reads your recent assignments and their blocking links with your Atlassian permissions. Opening a pair sends the selected keys, issue IDs, summaries, statuses, display names, your account ID and participant identifiers to Mesiteia. Only the integrator sees their optional backup. Each site, installation and handoff has separate notebooks. In a solo rehearsal, both roles belong to you.
+
+Mesiteia checks that everyone on the handoff can read the linked work. A manager’s title grants no special access. When a project check fails, shared results are withheld. Voice tools use the access checked at call setup and current Mesiteia sharing rules. A change to Jira permissions during a call may take effect at the next check. When a page loses access, the current view closes and an unsent draft can be lost.
+
+If Jira blocks the microphone, the [separate call page](voice.md#calling-from-jira) uses a single-use link. Treat the link like a temporary credential. Anyone who gets it before you use it could start a call as you within 45 seconds. Never forward it. The page can start and control the call. Your notebook and task list stay in Jira's Mesiteia page.
 
 **Agent messages** are visible to the two participants for up to 24 hours. They carry a standard question or acknowledgement. The answer is rebuilt from current sharing permissions. The shared standup report can last up to a day and expires earlier when a contributing permission ends. Personal plans stay with their owners. Mesiteia makes no Jira changes.
 

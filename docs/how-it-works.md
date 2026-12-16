@@ -2,7 +2,7 @@
 
 Maya is building a search service. Sam is writing the **adapter**, the code that turns its responses into results people can see in the app. Jira still says the service is *In Progress*. Sam has a more specific question. Can he start testing the adapter today?
 
-You can follow their day in the [local demo](run.md). Choose **Alder** for Maya and Sam or **Birch** to include their teammate Jo. Choose **Log in** and use the profile menu to switch people. Anyone at this computer can try each role, so use fictional details. In an [installed Jira app](jira.md), open **Apps → Mesiteia** with your own Atlassian account.
+You can follow their day in the [local demo](run.md). Choose **Alder** for Maya and Sam or **Birch** to include their teammate Jo. Choose **Log in** and use the profile menu to switch people. Anyone at this computer can try each role, so use fictional details. In an [installed Jira app](jira.md), open **Apps → Mesiteia** with your own Atlassian account. Choose a task that blocks another task in your project. The [Jira walkthrough](codegeist.md#reviewer-walkthrough) starts with empty notebooks and keeps the same two Jira statuses throughout.
 
 The example works in text with `npm run demo:offline`. The demo starts with two shared updates that last 48 hours. OpenAI adds free-form chat, [live calls](voice.md) and help with summaries and standup priorities when the organizer has enabled and funded those features.
 

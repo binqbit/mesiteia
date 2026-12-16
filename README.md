@@ -6,6 +6,8 @@ Maya is working on search. Sam needs her API to build the app. Jira says *In Pro
 
 Mesiteia gives each person a private notebook and an assistant. The agents turn conversations into private notes. At standup they compare the work updates the team needs and bring back a plan for each person. Maya sees the check she still needs to run. Sam learns whether to start with sample data or pick up another task.
 
+**For Codegeist reviewers** · [Install in Jira Cloud](docs/jira.md#for-judges) · [Try the two-issue walkthrough](docs/codegeist.md#reviewer-walkthrough) · [See verification status](docs/forge-readiness.md). The production installation link is pending.
+
 ## Try it in two minutes
 
 Use a current **Node.js 24 LTS** release with npm. From the repository root, run one command.
@@ -33,7 +35,7 @@ With Realtime enabled, try asking “Prepare a short test plan for staging build
 
 - [Run, reset and test the local demo](docs/run.md)
 - [Try the full PostgreSQL and Kafka stack](docs/compose.md)
-- [Connect real Jira Cloud work through Atlassian Forge](docs/jira.md)
+- [Build, deploy and share the Forge app](docs/jira.md#for-the-organizer)
 - [Use voice and understand where speech goes](docs/voice.md)
 
 ## Explore the project

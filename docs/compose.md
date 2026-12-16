@@ -37,9 +37,9 @@ MODE=TEST MESITEIA_PORT=3181 docker compose -p mesiteia-test stop
 
 ## Connect an authorized Jira site
 
-Complete the [Jira configuration](jira.md) first. Use a dedicated project and an HTTPS reverse proxy that forwards only `POST /forge/commands` to the loopback gateway. Preserve the body and authorization headers. Keep request bodies, tokens and cookies out of logs. The following deployment is for a single review host. It still requires access controls, backups and protected TLS termination.
+Complete the [Jira configuration](jira.md) first. Use a dedicated project and an HTTPS reverse proxy that forwards `POST /forge/commands` to the loopback gateway. For a separate voice tab, also expose [the limited voice routes](jira.md#bring-up-the-live-backend) on that origin. Preserve the body and authorization headers. Keep request bodies, tokens and cookies out of logs. The following deployment is for a single review host. It still requires access controls, backups and protected TLS termination.
 
-The API reads `FORGE_APP_ID`, `FORGE_ENVIRONMENT_ID`, `FORGE_BRIDGE_SIGNING_KEY` and `MESITEIA_JIRA_BINDING` from the deployment environment. Set them in the operator’s protected environment. Avoid printing the resolved Compose configuration. The LIVE overlay gives the API network access for signing key verification. With this overlay alone, the worker and database stay internal.
+The API reads `FORGE_APP_ID`, `FORGE_ENVIRONMENT_ID`, `MESITEIA_API_ORIGIN`, `FORGE_BRIDGE_SIGNING_KEY` and `MESITEIA_JIRA_BINDING` from the deployment environment. Set them in the operator’s protected environment. Use `MESITEIA_JIRA_BINDING=discover` on both Forge and the API for a review link that works across Jira sites. Avoid printing the resolved Compose configuration. The LIVE overlay gives the API network access for signing key verification. With this overlay alone, the worker and database stay internal.
 
 ```sh
 docker compose -p mesiteia-live -f compose.yaml -f infra/live.yaml up --build --wait

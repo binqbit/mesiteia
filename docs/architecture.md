@@ -9,7 +9,9 @@ flowchart TB
   Local["Local web app"] -->|Demo session| API["NestJS API"]
   Hosted["Jira Custom UI"] --> Resolver["Forge resolver"]
   Resolver -->|Read as each participant| Jira["Jira Cloud"]
-  Resolver -->|Signed commands| API
+  Resolver -->|Signed commands via Forge Remote| API
+  Hosted -->|When microphone policy blocks embedding| Tab["One-call tab"]
+  Tab -->|One-time grant and call setup| API
   API -->|Workspace data| DB[("PostgreSQL")]
   API -->|Chat and call setup| AI["OpenAI"]
   DB -->|Due work| Worker["Job runner"]
@@ -23,9 +25,15 @@ The [local demo](run.md) runs the API, job runner and an embedded PostgreSQL eng
 
 **In the demo**, the landing page opens without reading a notebook. **Log in** starts a guest session for Alder or Birch. Alder has Maya and Sam. Birch adds Jo. A server-side session and an HttpOnly cookie identify the current workspace and person. Switching ends the current call, invalidates the old session and keeps a stale tab from submitting a draft to another workspace. Sessions expire after 24 hours or a server restart. Anyone who can use the local demo can switch people and see their records.
 
-**In [Jira](jira.md)**, the Forge resolver identifies the signed-in participant. The configured roster includes the API owner, the integrator and any additional teammates. A board check reads both linked issues as each participant and verifies the link and assignments. Only the integrator can see optional alternative tasks. The API verifies the Forge token, audience, signed request, site, configuration, timestamp and single-use nonce. A change to the site, ordered account list or issue keys selects a separate workspace.
+**In [Jira](jira.md)**, a single [global page](https://developer.atlassian.com/platform/forge/manifest-reference/modules/jira-global-page/) opens the React application. The resolver identifies the installation and signed-in account from Forge. It searches the viewer's recent open assignments and their blocking links. Only the selected pair, participants and an optional backup are needed for the assistant. An existing site can keep a [fixed roster](jira.md#existing-fixed-teams).
 
-If a participant loses issue access, the shared work, discussions, messages and plans disappear on the next access check. An identified owner can still withdraw or delete a note when issue reads fail. The worker has no Jira credentials. It uses the saved roster and current sharing permissions. The app checks Jira access when serving protected results. No agent writes to Jira.
+The browser receives an encrypted selection bound to that installation, site and account. The resolver checks the selection and reads both linked tasks as the viewer and as each other participant. It compares the issue IDs, assignees, statuses, link ID and direction. A completed task closes a discovered handoff. Only the integrator can choose a backup. The sole Jira scope is `read:jira-work` with delegated reads. The worker has no Jira access.
+
+The resolver signs the exact command bytes and calls the API using [Forge Remote](https://developer.atlassian.com/platform/forge/remote/). The API verifies the [Forge Invocation Token](https://developer.atlassian.com/platform/forge/remote/essentials/), including the issuer, audience, lifetime, app, environment, installation and Jira cloud context. It checks any supplied principal against the resolver's actor. The second signature binds the actor, role and observations even when a backend invocation has no principal. The API rejects stale commands and reserves each nonce once. Retried mutations with the same request ID use a separate one-day deduplication record.
+
+A discovered workspace is keyed by installation, site, issue keys, immutable issue IDs and both assignees. Each participant's role scopes their notes. Reassignment creates a separate workspace. The backup is a private planning option and does not change this identity. When both issues belong to one person, that account can rehearse both roles. It cannot switch into another person's notebook.
+
+If a participant loses issue access, the shared work, discussions, messages and plans disappear on the next access check. An identified owner can still withdraw or delete a note when issue reads fail. The worker uses the saved roster and current sharing permissions. The app checks Jira access when serving protected results. No agent writes to Jira.
 
 ## From conversation to private memory
 
@@ -78,7 +86,7 @@ A transaction records the meeting and pending job together. A lease allows anoth
 
 The [organizer's allowance](run.md#enable-openai) covers personal work and a separate daily reserve for team standups. Private calendar processing counts against the person's limit. Daily spending resets at midnight UTC. The worker reserves funds before dispatch and releases database locks during the request. It accounts for reported usage even when a changed source invalidates the result. An uncertain request retains its reservation for review. The worker can finish the standup locally.
 
-With paid chat enabled, calendar and standup work can use OpenAI in the background. Use `npm run demo:offline` to keep both local. This build coordinates one configured dependency with a known roster. It does not discover teams automatically, initiate calls, predict productivity or publish reports to Jira.
+With paid chat enabled, calendar and standup work can use OpenAI in the background. Use `npm run demo:offline` to keep both local. This build coordinates one selected dependency at a time. It does not initiate calls, predict productivity or publish reports to Jira.
 
 ## Where to make a change
 

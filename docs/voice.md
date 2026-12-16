@@ -95,11 +95,21 @@ Use Chat to try the same note and question. For on-device speech, check that you
 
 If **Start a call** appears but connection fails, read the message above the composer. Check the browser’s microphone setting for this site, whether another app has exclusive microphone access, the server key, model access and account billing. A configured key alone cannot prove provider access. A confirmed refusal releases the unused hold. An uncertain request keeps its hold for review.
 
+## Calling from Jira
+
+Start inside the installed app. [Forge allows microphone requests](https://developer.atlassian.com/platform/forge/custom-ui/iframe/), but your browser and administrator also control access. Grant permission only when you want a call. If you decline it, continue in chat or change the browser setting yourself.
+
+If the embedded page explicitly reports a blocked microphone policy, choose **Call in a new tab**. Approve the [external destination](https://developer.atlassian.com/platform/forge/apis-reference/ui-api-bridge/router/) and choose **Start a call** within 45 seconds. Use a fresh link after a timeout or reload. Return to Jira for tasks, private summaries and results. If the browser cannot identify why the microphone failed, chat remains available.
+
+The server checks the handoff before issuing the link. The new page removes the link fragment and exchanges the single-use grant for control of one call. It cannot browse your workspace. Media goes directly between the browser and OpenAI over WebRTC. The backend holds the provider key and connects to the event channel. Forge Remote carries commands and never proxies audio or a WebSocket.
+
 ## What has been checked?
 
 The browser tests use generated sound and simulated services. A local Chromium test checks that reply audio reaches the player before and during mute, the microphone level returns after unmuting and ending the call stops both paths.
 
-A separate live OpenAI Realtime check used two synthetic spoken prompts in an isolated session. Chromium received and played both replies with a mute and unmute between prompts. This check did not use a physical microphone or speakers. A later check used a synthetic voice over a low hum. The assistant set reply volume to 40%, the browser opened the slider and the app saved a private summary. A spoken web request reached the worker. The live lookup had no confirmed result. A separate test with a simulated provider verified a cited result and a follow-up at a pause.
+A separate local HTTPS check connected the new tab to a second browser peer with synthetic sound and confirmed hangup. The [clean Jira installation check](jira.md#clean-site-smoke-test) remains pending.
+
+An earlier live OpenAI Realtime check outside Jira used two synthetic spoken prompts in an isolated session. Chromium received and played both replies with a mute and unmute between prompts. This check did not use a physical microphone or speakers. A later check used a synthetic voice over a low hum. The assistant set reply volume to 40%, the browser opened the slider and the app saved a private summary. A spoken web request reached the worker. The live lookup had no confirmed result. A separate test with a simulated provider verified a cited result and a follow-up at a pause.
 
 Mixed-language checks used simulated speech recognition, voices and OpenAI responses. They covered brief asides, translations, requests to switch, late transcripts and returning to chat. Live language switching, recognition quality, interruption timing and calls inside Jira still need testing with real devices.
 

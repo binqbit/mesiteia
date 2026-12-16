@@ -36,7 +36,7 @@ Have a Jira site administrator install the app using the production link. Use tw
 2. As Alex, type “Remember the cursor needs a second look.” Open **My notes**, edit that note to “The response format is stable. The cursor is fixed. Draft seven was a mess.” Save the note. Choose **Preview & share**, check that only the format and cursor appear, select **1h** and share with Dana.
 3. As Dana, check that Alex’s note is absent from **My notes**. Choose **New note**, enter “I can use sample responses for the adapter.” Save, preview and share with Alex for one hour. Open **Standup → Run standup**. Look for **Build the adapter with sample data**. Check the detailed report for the staging question and the absence of the sentence about draft seven.
 4. As Alex, edit the same note, replacing “The cursor is fixed.” with “The cursor will change.” Save and share the revised preview for one hour. As Dana, rerun standup. Expect **Prepare adapter error tests**. Check that the plan keeps the service disconnected and that Jira still shows both original statuses.
-5. As Alex, choose **Review sharing → Withdraw sharing**. Refresh Dana’s view. The previous plan should no longer be actionable.
+5. As Alex, choose **Review sharing → Withdraw sharing**. As Dana, open **Jira work → Refresh**, then return to **Standup**. The previous plan should no longer be actionable.
 
 Clear updates from chat and calls can be shared automatically for 48 hours. This example starts with an unresolved detail and uses the manual sharing controls on edited notes. [Review sharing and privacy](privacy.md) before adding data.
 
