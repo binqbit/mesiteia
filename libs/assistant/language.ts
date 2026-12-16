@@ -73,7 +73,7 @@ function prose(text: string) {
       ' ',
     )
     .replace(
-      /“[^”]*”|«[^»]*»|„[^“]*“|"[^"]*"|(?:^|\s)'[^'\n]+'(?=\s|[.,!?]|$)/gu,
+      /“[^”]*”|«[^»]*»|„[^“]*“|"[^"]*"|(?:^|[\s(])[‘'].*?['’](?=[\s).,!?]|$)/gu,
       ' ',
     )
     .replace(/[’‘]/gu, "'")
@@ -84,11 +84,11 @@ function prose(text: string) {
 // Only direct, standalone requests change the conversation immediately.
 // Asking for a translation or discussing a language does not set a preference.
 const direct =
-  /^(?:switch|speak|talk|reply|respond|answer|continue|use|go back|перейти|перейди|переходь|перейдемо|перейдём|перейдем|переключись|перемкнись|перемкнися|говори|говорити|говорить|говоримо|спілкуйся|спілкуватися|спілкуємось|спілкуймося|общаться|общайся|відповідай|відповідати|відповісти|отвечай|отвечать|ответь|продовжуй|продовжимо|продовжувати|продолжай|продолжим|продолжить|продовжити|parle|réponds|habla|responde|sprich|antworte|mów) /u
+  /^(?:switch|speak|talk|reply|respond|answer|continue|use|go back|перейти|перейди|переходь|перейдемо|перейдём|перейдем|переключись|перемкнись|перемкнися|поговорим|поговоримо|говори|говорити|говорить|говоримо|спілкуйся|спілкуватися|спілкуємось|спілкуймося|общаться|общайся|відповідай|відповідати|відповісти|отвечай|отвечать|ответь|продовжуй|продовжимо|продовжувати|продолжай|продолжим|продолжить|продовжити|parle|réponds|habla|responde|sprich|antworte|mów) /u
 const polite =
   /^(?:(?:please|from now on|now|будь ласка|пожалуйста|тепер|теперь|далі|дальше|відтепер|давай(?:те)?|let's) )+/u
 const question =
-  /^(?:(?:can|could|would) (?:you|we)|можеш|можно|можешь|(?:ми )?можемо|(?:мы )?можем) /u
+  /^(?:(?:can|could|would) (?:you|we)|(?:ти )?можеш|можна|можно|(?:ты )?можешь|(?:ми )?можемо|(?:мы )?можем) /u
 const modifiers =
   /^(?:(?:to me|with me|to us|me|зі мною|со мной|мені|мне|далі|дальше|please|будь ласка|пожалуйста|тепер|теперь|тільки|только|only) )+/u
 const target =
@@ -99,7 +99,10 @@ function requestedLanguage(clean: string) {
     const whole = line
       .trim()
       .replace(/,\s*/gu, ' ')
-      .replace(/^(?:(?:а|окей|ок|ok|okay|ну|hey|well|так|да) )+/u, '')
+      .replace(
+        /^(?:(?:а|окей|ок|ok|okay|добре|хорошо|ну|hey|well|так|да) )+/u,
+        '',
+      )
     const request = whole
       .replace(
         / (?:please|now|from now on|пожалуйста|будь ласка|відтепер)$/u,
@@ -107,6 +110,7 @@ function requestedLanguage(clean: string) {
       )
       .replace(polite, '')
       .replace(question, '')
+      .replace(polite, '')
     if (request === whole && !direct.test(request)) continue
     const name = target.exec(
       request.replace(direct, '').replace(modifiers, ''),
@@ -120,6 +124,8 @@ const greetings = new Map([
   ['привіт', 'uk'],
   ['вітаю', 'uk'],
   ['добрий день', 'uk'],
+  ['добрий вечір', 'uk'],
+  ['доброго вечора', 'uk'],
   ['добрий ранок', 'uk'],
   ['доброго ранку', 'uk'],
   ['дякую', 'uk'],
@@ -128,12 +134,17 @@ const greetings = new Map([
   ['здравствуйте', 'ru'],
   ['доброе утро', 'ru'],
   ['добрый день', 'ru'],
+  ['добрый вечер', 'ru'],
   ['спасибо', 'ru'],
   ['как дела', 'ru'],
   ['hi', 'en'],
   ['hey', 'en'],
   ['hello', 'en'],
   ['thanks', 'en'],
+  ['thanks a lot', 'en'],
+  ['thank you', 'en'],
+  ['thank you so much', 'en'],
+  ['sounds good to me', 'en'],
   ['good morning', 'en'],
   ['hola', 'es'],
   ['bonjour', 'fr'],
@@ -155,10 +166,13 @@ function inspect(clean: string) {
   if (greeting) return { language: greeting, words: 0 }
   if (!tokens.length) return { words: 0 }
   const cyrillic = tokens.filter((word) => /\p{Script=Cyrillic}/u.test(word))
+  const other = tokens.filter((word) => !/\p{Script=Cyrillic}/u.test(word))
   const sample =
-    cyrillic.length >= 2 && cyrillic.length * 2 >= tokens.length
+    cyrillic.length >= 2 && cyrillic.length >= other.length
       ? cyrillic.join(' ')
-      : sentence
+      : cyrillic.length && other.length >= cyrillic.length * 3
+        ? other.join(' ')
+        : sentence
   const words = Math.max(
     sample.split(' ').length,
     Math.ceil(
@@ -171,7 +185,7 @@ function inspect(clean: string) {
   if (!top || !languageName(top.lang)) return { words: 0 }
   let language = top.lang
   if (
-    cyrillic.length &&
+    /\p{Script=Cyrillic}/u.test(sample) &&
     ['uk', 'ru', 'be', 'bg', 'sr', 'mk'].includes(language)
   ) {
     const clues = (pattern: RegExp) =>
@@ -180,7 +194,7 @@ function inspect(clean: string) {
       /[іїєґ]|^(?:що|щоб|вже|зараз|мене|зробити|маю|працюю|дуже|треба|як|можеш|дивись|це|цей|розкажи|коротше|ми|будемо|плануємо|ранку|завдання|тому|розмову|поговорити)$/iu,
     )
     const ru = clues(
-      /[ыэёъ]|^(?:что|чтобы|уже|сейчас|меня|сделать|работаю|очень|нужно|надо|как|можешь|смотри|это|этот|расскажи|мы|будем|утро|задание|поэтому|поговорить)$/iu,
+      /[ыэёъ]|^(?:что|чтобы|уже|сейчас|меня|сделать|работаю|очень|нужно|надо|как|можешь|смотри|это|этот|расскажи|мы|будем|утро|мои|задачи|задание|поэтому|поговорить)$/iu,
     )
     if (uk > ru) language = 'uk'
     else if (ru > uk) language = 'ru'
@@ -190,14 +204,17 @@ function inspect(clean: string) {
   return { language, words }
 }
 
+export function switchOnly(text: string) {
+  const request = text.trim().replace(/[.!?…]+$/u, '')
+  if (/[.!?;«»“”"\n]/u.test(request)) return
+  return requestedLanguage(prose(request))
+}
+
 export function detectLanguage(text: string): string | undefined {
   return inspect(prose(text)).language
 }
 export function languageEvidence(text: string) {
   const clean = prose(text)
-  const explicit = requestedLanguage(clean)
-  if (explicit) return { language: explicit, words: 0, explicit: true }
-  const signal = inspect(clean)
   // A translation exercise can contain many full sentences in the learner's
   // second language. It may establish a starting hint but never a switch.
   if (
@@ -205,8 +222,10 @@ export function languageEvidence(text: string) {
       clean,
     )
   )
-    return { ...signal, words: 0, explicit: false }
-  return { ...signal, explicit: false }
+    return { ...inspect(clean), words: 0, explicit: false }
+  const explicit = requestedLanguage(clean)
+  if (explicit) return { language: explicit, words: 0, explicit: true }
+  return { ...inspect(clean), explicit: false }
 }
 
 export function applyLanguage(
@@ -219,9 +238,11 @@ export function applyLanguage(
   if (explicit) return { language }
   if (!current.language || (current.tentative && words >= 3))
     return words < 3 ? { language, tentative: true } : { language }
-  if (language === current.language && words >= 2 && !current.tentative)
-    return { language }
-  if (words < 4) return current
+  if (current.tentative || words < 3)
+    return language === current.language && current.candidate
+      ? { language }
+      : current
+  if (language === current.language) return { language }
   const prior =
     current.candidate?.language === language ? current.candidate : undefined
   const candidate = {
@@ -229,7 +250,11 @@ export function applyLanguage(
     turns: (prior?.turns ?? 0) + 1,
     words: (prior?.words ?? 0) + words,
   }
-  if (candidate.turns >= 3 || (candidate.turns >= 2 && candidate.words >= 16))
+  // A short aside next to a long sentence is still just one substantial turn.
+  if (
+    candidate.turns >= 3 ||
+    (prior && prior.words >= 6 && words >= 6 && candidate.words >= 16)
+  )
     return { language }
   return { language: current.language, candidate }
 }

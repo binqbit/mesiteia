@@ -33,6 +33,12 @@ test('the first substantive turn outweighs a greeting, even after mixed technica
   for (const [text, code] of [
     ['Доброго ранку!', 'uk'],
     ['Доброе утро!', 'ru'],
+    ['Доброго вечора!', 'uk'],
+    ['Покажи мои задачи', 'ru'],
+    [
+      'Привіт! Could you send a message to Sam about my tasks for this week?',
+      'en',
+    ],
     ['Що ти пам’ятаєш про мене?', 'uk'],
     ['Bonjour, tu peux me dire où nous en sommes ?', 'fr'],
     ['Czy możemy porozmawiać o projekcie?', 'pl'],
@@ -81,6 +87,11 @@ test('two brief borrowed phrases, a quote, technical names, code and noise canno
 test('a direct request applies immediately and only the final explicit request wins', () => {
   for (const [turn, code] of [
     ['Can we switch to English now?', 'en'],
+    ['Can you please reply in Ukrainian?', 'uk'],
+    ['Ти можеш спілкуватися українською?', 'uk'],
+    ['Можна українською?', 'uk'],
+    ['Добре, давай англійською.', 'en'],
+    ['Давай поговорим на русском.', 'ru'],
     ['Please reply in Ukrainian.', 'uk'],
     ['Відповідай мені англійською, будь ласка.', 'en'],
     ['Говори со мной по-русски.', 'ru'],
@@ -103,6 +114,8 @@ test('a direct request applies immediately and only the final explicit request w
     'Don’t switch to English.',
     'Translate that into English.',
     'He said “Switch to English”.',
+    'He said ‘Bonjour. Switch to French.’',
+    'Переклади цей уривок. Switch to English.',
     'Я вивчаю англійську.',
   ])
     assert.equal(languageEvidence(text).explicit, false, text)
@@ -129,6 +142,31 @@ test('a sustained change wins and a return to the main language clears pending e
       'Would that work for you?',
     ),
     ['uk', 'uk', 'uk', 'en'],
+  )
+  assert.deepEqual(
+    trace(
+      'Доброго ранку.',
+      'Sounds good to me.',
+      'Що робити?',
+      uk,
+      en,
+      'Дякую!',
+      en,
+    ),
+    Array(7).fill('uk'),
+  )
+  assert.deepEqual(
+    trace(uk, 'What is next?', 'Can we start?', 'Who is available?'),
+    ['uk', 'uk', 'uk', 'en'],
+  )
+  assert.deepEqual(
+    trace(
+      uk,
+      'I really like it.',
+      'Please give me just a minute to look at the code and get back to you.',
+      uk,
+    ),
+    Array(4).fill('uk'),
   )
   const state = advanceLanguage({ language: 'uk' }, en)
   assert.deepEqual(Object.keys(state.candidate!).sort(), [

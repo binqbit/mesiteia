@@ -109,7 +109,7 @@ export function interpretLocal(
     )
   if (dictated?.[1].trim()) return { memory: dictated[1].trim() }
   if (
-    /^(hi|hey|hello|good morning|thanks|thank you|привіт|вітаю|доброго ранку|добрий (?:ранок|день|вечір)|дякую|привет|здравствуй(?:те)?|доброе утро|добрый (?:день|вечер)|спасибо)[!,. ]*$/iu.test(
+    /^(hi|hey|hello|good morning|thanks|thank you|привіт|вітаю|доброго (?:ранку|вечора)|добрий (?:ранок|день|вечір)|дякую|привет|здравствуй(?:те)?|доброе утро|добрый (?:день|вечер)|спасибо)[!,. ]*$/iu.test(
       text,
     )
   )
