@@ -92,3 +92,69 @@ test('text adapter sends only the current owner view and validates a billable re
     /limit/,
   )
 })
+
+import { Commands } from './commands'
+import { parseCommand } from './validation'
+
+test('the AI runs outside the transaction, deduplicates requests and cannot restore forgotten context', async () => {
+  const db = await openDatabase('memory://')
+  try {
+    await migrate(db, 'TEST')
+    const v = sampleViewer('maya', 'TEST')
+    let invoked = 0
+    const ask = parseCommand({
+      type: 'message',
+      requestId: crypto.randomUUID(),
+      text: 'Remember that I am away Friday.',
+    })
+    const commands = new Commands(db, config, async () => {
+      invoked++
+      if (invoked === 2) {
+        const current = (await commands.execute('demo', v)).state.notes[0]
+        await commands.execute(
+          'demo',
+          v,
+          parseCommand({
+            type: 'forget',
+            id: current.id,
+            requestId: crypto.randomUUID(),
+          }),
+        )
+      }
+      return Response.json({
+        id: 'res' + invoked,
+        status: 'completed',
+        usage: { input_tokens: 300, output_tokens: 50 },
+        output: [
+          {
+            type: 'message',
+            content: [
+              {
+                type: 'output_text',
+                text: JSON.stringify({
+                  reply: 'Got it.',
+                  note: 'Away on Friday.',
+                }),
+              },
+            ],
+          },
+        ],
+      })
+    })
+    const result = await commands.execute('demo', v, ask)
+    assert.ok(result.noteId)
+    assert.equal(result.state.notes[0].text, 'Away on Friday.')
+    assert.equal(result.state.notes[0].sharedUntil, undefined)
+    assert.equal((await commands.execute('demo', v, ask)).state.notes.length, 2)
+    assert.equal(invoked, 1)
+    const stale = await commands.execute('demo', v, {
+      ...ask,
+      requestId: crypto.randomUUID(),
+    })
+    assert.equal(invoked, 2)
+    assert.match(stale.reply!, /context changed/)
+    assert.equal(stale.state.notes.length, 1)
+  } finally {
+    await db.close()
+  }
+})

@@ -1,5 +1,10 @@
 import type { Result } from '../../libs/common/contract'
-import { control, Refusal, view } from '../../libs/assistant/workspace'
+import {
+  control,
+  privacyCommand,
+  Refusal,
+  view,
+} from '../../libs/assistant/workspace'
 import { newSpace, type Viewer } from '../../libs/assistant/standup'
 import {
   claim,
@@ -7,33 +12,142 @@ import {
   persist,
   type Database,
 } from '../../libs/database/store'
-
 import type { parseCommand } from './validation'
+import { balance, reserve, type Allocation, type Funding } from './ai/budget'
+import { Calls, callHold } from './ai/calls'
+import { completeText, contextVersion, type PendingTurn } from './ai/turn'
+import { prepareText } from './ai/text'
+
+type Command = ReturnType<typeof parseCommand>
+type Prepared =
+  | { kind: 'local'; result: Result }
+  | { kind: 'text'; turn: PendingTurn }
+  | { kind: 'voice'; allocation: Allocation; sdp: string }
+
 export class Commands {
-  constructor(readonly db: Database) {}
-  async execute(
+  private readonly calls?: Calls
+  constructor(
+    readonly db: Database,
+    private readonly config?: Funding,
+    private readonly transport: typeof fetch = fetch,
+  ) {
+    if (config?.voice) this.calls = new Calls(db, config)
+  }
+  async close() {
+    await this.calls?.close()
+  }
+
+  async execute(space: string, v: Viewer, a?: Command): Promise<Result> {
+    if (a?.type === 'end') await this.calls?.end(space, v, a.id)
+    const next = await this.prepare(space, v, a)
+    let result: Result
+    switch (next.kind) {
+      case 'local':
+        result = next.result
+        break
+      case 'text':
+        result = await completeText(
+          this.db,
+          this.config!.key,
+          next.turn,
+          this.transport,
+        )
+        break
+      case 'voice': {
+        const call = await this.calls!.open(next.allocation, v, next.sdp)
+        const state = await this.db.tx(async (q) =>
+          view(await lockSpace(q, space, v.mode, Date.now()), v, Date.now()),
+        )
+        result = { state, call }
+        break
+      }
+    }
+    if (this.config) await this.describeAllowance(space, result, this.config)
+    return result
+  }
+  private async describeAllowance(
+    space: string,
+    result: Result,
+    config: Funding,
+  ) {
+    const left = await this.db.tx((q) =>
+      balance(q, config, space, result.state.role, Date.now()),
+    )
+    const low = left < Math.max(config.person / 5, 10000)
+    result.state.allowance =
+      'Est. $' + (left / 1000000).toFixed(3) + ' left · daily reset 00:00 UTC'
+    result.state.openai = config.chat && left >= 5000
+    result.state.realtime = config.voice && left >= callHold
+    if (low)
+      result.state.notice ??=
+        'Your allowance is low. Keep messages short or save a note directly. Standup still works.'
+  }
+  private async prepare(
     space: string,
     v: Viewer,
-    a?: ReturnType<typeof parseCommand>,
-  ): Promise<Result> {
+    a?: Command,
+  ): Promise<Prepared> {
     return this.db.tx(async (q) => {
       const s = await lockSpace(q, space, v.mode, Date.now())
-      const at = Date.now()
-      if (!a || a.type === 'switch') return { state: view(s, v, at) }
-      if (!(await claim(q, space, v.role + '/' + a.requestId, at + 86400000)))
+      const at = Date.now(),
+        state = view(s, v, at)
+      if (!a || a.type === 'switch' || a.type === 'end')
+        return { kind: 'local', result: { state } }
+      const id = v.role + '/' + a.requestId
+      if (!(await claim(q, space, id, at + 86400000)))
         return {
-          state: view(s, v, at),
-          reply: 'This request was already received. Check your latest notes.',
+          kind: 'local',
+          result: {
+            state,
+            reply:
+              'This request was already received. Check your latest notes.',
+          },
         }
       if (a.type === 'reset') {
         if (v.mode === 'LIVE') throw new Refusal('This command is unavailable.')
         const fresh = newSpace(at, v.mode)
         await persist(q, space, fresh)
-        return { state: view(fresh, v, at) }
+        return { kind: 'local', result: { state: view(fresh, v, at) } }
+      }
+      const allocation = { space, owner: v.role, id }
+      if (a.type === 'call') {
+        if (!this.config?.voice) throw new Refusal('Live calls are disabled.')
+        const available = await balance(q, this.config, space, v.role, at)
+        await reserve(q, allocation, at, available, callHold)
+        return { kind: 'voice', allocation, sdp: a.sdp }
+      }
+      if (a.type === 'message' && this.config?.chat) {
+        const command = privacyCommand(s, v, a.text, at, a.source)
+        if (command) {
+          await persist(q, space, s)
+          return {
+            kind: 'local',
+            result: { state: view(s, v, at), ...command },
+          }
+        }
+        const available = await balance(q, this.config, space, v.role, at)
+        if (available >= 5000) {
+          const request = prepareText(
+            state,
+            a,
+            available < this.config.person / 5,
+          )
+          await reserve(q, allocation, at, available, request.reserve)
+          return {
+            kind: 'text',
+            turn: {
+              allocation,
+              viewer: v,
+              action: a,
+              body: request.body,
+              context: contextVersion(state),
+            },
+          }
+        }
       }
       const { job, ...change } = control(s, v, a, at)
       await persist(q, space, s, job)
-      return { state: view(s, v, at), ...change }
+      return { kind: 'local', result: { state: view(s, v, at), ...change } }
     })
   }
 }

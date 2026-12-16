@@ -9,6 +9,7 @@ import {
 } from '../../libs/database/store'
 import { Queue, loop } from '../../libs/jobs/queue'
 import { Commands } from './commands'
+import { funding } from './ai/budget'
 import { http } from './http'
 
 async function start() {
@@ -20,7 +21,10 @@ async function start() {
   const db = await openDatabase(embedded ? folder : undefined)
   if (embedded) await migrate(db, m)
   await validate(db, m)
-  const commands = new Commands(db)
+  const commands = new Commands(
+    db,
+    m === 'TEST' ? undefined : funding(process.env),
+  )
   const app = await http(commands, m)
   const queue = new Queue(db, m)
   const stop = embedded
@@ -34,6 +38,7 @@ async function start() {
   console.log('Mesiteia ' + m + ' ready at http://' + host + ':' + port)
   const shutdown = async () => {
     await app.close()
+    await commands.close()
     await stop?.()
     await db.close()
   }

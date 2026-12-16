@@ -126,6 +126,7 @@ export function privacyCommand(
   v: Viewer,
   text: string,
   at: number,
+  source?: Note['source'],
 ): Change | undefined {
   const q = text
     .toLowerCase()
@@ -141,7 +142,7 @@ export function privacyCommand(
     const matches = s.notes[v.role].filter(
       (n) => term.length >= 3 && n.text.toLowerCase().includes(term),
     )
-    if (matches.length !== 1)
+    if (source === 'voice' || matches.length !== 1)
       return {
         reply:
           'Please choose the exact note in My notes. I haven’t removed anything.',
@@ -172,7 +173,7 @@ export function localMessage(
 ): Change {
   const text = a.text,
     q = text.toLowerCase()
-  const handled = privacyCommand(s, v, text, at)
+  const handled = privacyCommand(s, v, text, at, a.source)
   if (handled) return handled
   if (a.excerpt) {
     const lines = a.excerpt

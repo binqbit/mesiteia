@@ -1,3 +1,4 @@
+import { boardContext } from './context'
 import { z } from 'zod'
 import type { Action, State } from '../../../libs/common/contract'
 import { Refusal } from '../../../libs/assistant/workspace'
@@ -46,11 +47,10 @@ export function textCost(input: number, output: number, cached = 0) {
 
 export function prepareText(state: State, action: Message, compact: boolean) {
   const input = JSON.stringify({
-    owner: state.names[state.role],
+    ...boardContext(state),
     message: action.text,
     excerpt: action.excerpt,
     notes: state.notes.slice(0, 6).map((n) => n.text.slice(0, 360)),
-    board: state.issues,
     plan: state.standups[0]?.plan,
   })
   const body = JSON.stringify({
