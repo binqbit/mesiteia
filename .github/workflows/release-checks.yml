@@ -91,6 +91,8 @@ jobs:
           npm run build --prefix apps/forge
       - name: Exercise the compiled Jira UI with a simulated host
         run: npm run test:jira --prefix apps/web -- --workers=1 --forbid-only
+      - name: Rehearse the two-account Jira handoff against the local API
+        run: npm run test:handoff
       - name: Start the isolated TEST stack
         id: stack
         run: docker compose up --build --wait --wait-timeout 240

@@ -19,7 +19,8 @@
     "desktop": "node scripts/desktop.mjs",
     "desktop:offline": "node scripts/desktop.mjs offline",
     "desktop:package": "node scripts/desktop.mjs package",
-    "test:desktop": "node scripts/desktop.mjs test"
+    "test:desktop": "node scripts/desktop.mjs test",
+    "test:handoff": "tsc -p scripts/tsconfig.handoff.json && node --no-wasm-tier-up --no-wasm-code-gc --import tsx scripts/test-handoff.ts"
   },
   "dependencies": {
     "@electric-sql/pglite": "0.6.3",
