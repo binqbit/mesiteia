@@ -225,6 +225,13 @@ export function Assistant({
 
   // An offer can still allocate a paid session after a local cancellation.
   const ending = closing || (!voice.active && negotiating)
+  useEffect(() => {
+    if (!voice.active || !voice.realtime) return
+    // New notes and tasks can arrive while the caller stays in conversation.
+    const timer = window.setInterval(() => void refresh(), state.mode === 'LIVE' ? 10000 : 4000)
+    return () => window.clearInterval(timer)
+  }, [voice.active, voice.realtime, refresh, state.mode])
+
   const callLabel = ending ? 'Ending call…' : available ? 'Start a call' : 'Voice setup'
 
   return (

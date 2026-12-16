@@ -23,6 +23,7 @@ import type { WorkspaceAccess } from './session'
 import { ThemeToggle } from './Theme'
 import { Privacy } from './Privacy'
 import { Assistant, type CallMode } from './Assistant'
+import { History } from './History'
 import { Notes } from './Notes'
 import { Jira, Standups } from './Team'
 
@@ -165,6 +166,9 @@ export function Workspace({
                 {state.mode === 'DEMO' ? 'Demo' : 'Test'}
                 <span className="desktop"> mode</span>
               </button>
+            )}
+            {!!(state.tasks?.length || state.history?.length) && (
+              <History {...screen} refresh={refresh} />
             )}
             <ThemeToggle />
             {visible && !callMode && (
