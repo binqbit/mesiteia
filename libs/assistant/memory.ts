@@ -50,7 +50,7 @@ export function preview(text: string, owner: Role): string[] {
     )
       result.push(facts.stable, facts.fixed)
     if (
-      /\b(still need to test|check (?:is )?pending|waiting for (?:the )?(?:test|check)|haven't tested)\b/.test(
+      /\b(still need to test|check (?:is )?(?:still )?pending|waiting for (?:the )?(?:test|check)|haven't tested)\b/.test(
         s,
       )
     )
@@ -58,14 +58,14 @@ export function preview(text: string, owner: Role): string[] {
   }
   if (
     owner === 'sam' &&
-    /\b(can (?:use|start with|test with|work with) (?:sample (?:data|responses)|mocks)|mocks (?:are |will work|work)|sample (?:responses|data) (?:are fine|work))\b/.test(
+    /\b(can (?:use|start with|test with|work with) (?:sample (?:data|responses)|mocks)|mocks (?:are |will work|work)|sample (?:responses|data) (?:are fine|work)|adapter can be tested with sample responses)\b/.test(
       s,
     ) &&
     !/\b(no|not|cannot|can't|unsafe)\b/.test(s)
   )
     result.push(facts.mock)
   if (
-    /\b(wrong (?:build|version)|deployment (?:problem|issue)|deployed (?:the )?wrong)\b/.test(
+    /\b(wrong (?:build|version)|deployed version may be wrong|deployment (?:problem|issue)|deployed (?:the )?wrong)\b/.test(
       s,
     )
   )

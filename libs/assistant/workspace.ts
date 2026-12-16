@@ -1,3 +1,4 @@
+import { interpretLocal } from './conversation'
 import type { Action, Note, Result, State } from '../common/contract'
 import { active, createNote, ownNotes, recall } from './memory'
 import {
@@ -171,99 +172,12 @@ export function localMessage(
   a: Extract<Action, { type: 'message' }>,
   at: number,
 ): Change {
-  const text = a.text,
-    q = text.toLowerCase()
+  const text = a.text
   const handled = privacyCommand(s, v, text, at, a.source)
   if (handled) return handled
-  if (a.excerpt) {
-    const lines = a.excerpt
-      .split(/[\n.!?]+/)
-      .map((x) => x.trim())
-      .filter(Boolean)
-    const words = q.match(/[a-z]{4,}/g) ?? []
-    const score = (l: string) =>
-      words.filter((w) => l.toLowerCase().includes(w)).length
-    const found = lines.sort((x, y) => score(y) - score(x)).slice(0, 3)
-    return {
-      reply:
-        'These lines look relevant. ' +
-        found.join(' · ').slice(0, 600) +
-        '\nI haven’t saved the file.',
-    }
-  }
-  if (/^(hi|hey|hello|good morning|thanks|thank you)[!,. ]*$/i.test(text))
-    return {
-      reply:
-        'Hi ' +
-        v.names[v.role] +
-        '. What’s on your mind? You can tell me about a blocker or ask about your next task.',
-    }
-  if (
-    /\?|^(?:what|when|why|how|can|could|who|should|where|summarize|recap|show|list|help|give me|tell me)\b/i.test(
-      text,
-    )
-  ) {
-    if (
-      /\b(note|notes|recap|today|summary|remember|memory|week|month|share)\b/.test(
-        q,
-      ) &&
-      !/\b(work|next|task|issue)\b/.test(q)
-    )
-      return { reply: recall(s.notes[v.role], q, at) }
-    if (!authorized(v))
-      return {
-        reply:
-          'I can’t check the linked work right now. Your private notes are still available.',
-      }
-    if (/\b(jira|tasks|issues|board)\b/.test(q))
-      return {
-        reply: v.issues
-          .map((i) => i.key + ' · ' + i.summary + ' (' + i.status + ')')
-          .join('\n'),
-      }
-    const plan = view(s, v, at).standups[0]?.plan
-    if (plan && /\b(next|work|plan|start|standup|blocked)\b/.test(q))
-      return { reply: plan.title + '. ' + plan.steps.join(' ') }
-    if (
-      /\b(next|work|need|status|task|start|cursor|search|standup|plan|adapter|blocked)\b/.test(
-        q,
-      )
-    ) {
-      const task = v.issues.find(
-        (i) => i.kind === (v.role === 'maya' ? 'search' : 'adapter'),
-      )!
-      return {
-        reply:
-          task.key +
-          ' · ' +
-          task.summary +
-          ' is ' +
-          task.status.toLowerCase() +
-          '. ' +
-          (v.role === 'maya'
-            ? 'The adapter needs a stable response format and pagination cursor. Has either changed?'
-            : 'Run a standup to check the response format and cursor before starting the adapter.'),
-      }
-    }
-    return {
-      reply:
-        'I can help with your notes and linked work. Try “What do you remember?” or “What should I work on next?”',
-    }
-  }
-  if (
-    /\b(?:don’t|don't|do not|never) (?:save|remember|record|store)\b/i.test(
-      text,
-    )
-  )
-    return { reply: 'I’ll leave this out of your notebook.' }
-  const memory = text
-    .replace(
-      /^(?:please )?(?:remember(?: that)?|make a note(?: that)?|note(?: that)?|remind me to)[:, ]+/i,
-      '',
-    )
-    .trim()
-  if (!memory) return { reply: 'What would you like me to remember?' }
-  const note = save(s, v, at, memory, a.source ?? 'chat')
+  const result = interpretLocal(view(s, v, at), a, at)
+  if ('reply' in result) return result
+  const note = save(s, v, at, result.memory, a.source ?? 'chat')
   const follow = note.preview.length
     ? 'You can review the project wording in My notes before sharing.'
     : 'This stays between us.'

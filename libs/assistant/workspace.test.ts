@@ -136,3 +136,21 @@ test('a changed Jira task cannot inherit or receive approval for the previous st
   assert.equal(view(s, updated, at).standups[0].plan?.decision, 'proposed')
   assert.throws(() => control(s, updated, accept, at), /out of date/)
 })
+
+test('only explicit dictation and recognized facts survive a local conversation', () => {
+  const space = start()
+  const voice = (text: string) =>
+    control(space, maya, { type: 'message', text, source: 'voice' }, at)
+  voice('This is an unrecognized casual remark.')
+  voice('I will be away Friday to visit my parents.')
+  voice('Do not save this. The cursor will change.')
+  assert.equal(space.notes.maya.length, 2)
+  assert.equal(space.notes.maya[0].text, 'Unavailable on Friday.')
+  assert.doesNotMatch(
+    JSON.stringify(space),
+    /parents|casual|cursor will change/,
+  )
+  voice('Remember to check staging')
+  voice('Forget staging')
+  assert.equal(space.notes.maya[0].text, 'to check staging')
+})

@@ -1,3 +1,4 @@
+import { allowsMemory } from '../../../libs/assistant/conversation'
 import type { State, Action, Result } from '../../../libs/common/contract'
 import { save, view, Refusal } from '../../../libs/assistant/workspace'
 import type { Viewer } from '../../../libs/assistant/standup'
@@ -55,12 +56,8 @@ export async function completeText(
         state,
         reply: 'I couldn’t finish the response. Please try a shorter message.',
       }
-    const canSave =
-      !action.excerpt &&
-      !/\b(?:don’t|don't|do not|never) (?:save|remember|record|store)\b/i.test(
-        action.text,
-      )
-    if (!answer.note || !canSave) return { state, reply: answer.reply }
+    if (!answer.note || !allowsMemory(action))
+      return { state, reply: answer.reply }
     const note = save(s, viewer, at, answer.note, action.source ?? 'chat')
     await persist(q, allocation.space, s)
     return { state: view(s, viewer, at), reply: answer.reply, noteId: note.id }
