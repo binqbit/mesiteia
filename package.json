@@ -11,7 +11,9 @@
     "start": "node dist/apps/backend/main.js",
     "worker": "node dist/apps/worker/main.js",
     "demo": "node scripts/demo.mjs",
-    "migrate": "node dist/libs/database/migrate.js"
+    "migrate": "node dist/libs/database/migrate.js",
+    "demo:openai": "node scripts/demo.mjs --openai",
+    "demo:test": "node scripts/demo.mjs --test"
   },
   "dependencies": {
     "@electric-sql/pglite": "0.6.3",
