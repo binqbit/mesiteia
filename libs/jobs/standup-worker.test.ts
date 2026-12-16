@@ -104,6 +104,21 @@ test('expired grants skip dispatch and an uncertain or declined request still yi
     await worker.consume(await start(db, 'late'), now + 86400000),
     false,
   )
+  const slowCommit: Database = {
+    ...db,
+    tx: async (fn) => {
+      const result = await db.tx(fn)
+      await new Promise((resolve) => setTimeout(resolve, 5))
+      return result
+    },
+  }
+  const delayed = new Queue(slowCommit, 'DEMO', config, offline)
+  const lastMoment = await start(db, 'last-moment')
+  assert.equal(await delayed.consume(lastMoment, now + 86400000 - 1), false)
+  const expired = await report(db, 'last-moment')
+  assert.equal(expired.meeting.record, undefined)
+  assert.equal(Number(expired.ledger.reserved), 0)
+  assert.equal(Number(expired.ledger.cost), 0)
   const limited = new Queue(db, 'DEMO', { ...config, standup: 10 }, offline)
   assert.ok(await limited.consume(await start(db, 'limited'), now))
   assert.equal(offline.mock.callCount(), 0)

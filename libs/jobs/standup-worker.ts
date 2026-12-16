@@ -65,7 +65,8 @@ async function admit(
 ) {
   const job = await pending(q, id, mode, at)
   if (!job) return false
-  if (!pendingMeeting(job.s, id, at)) return complete(q, job, at)
+  const meeting = pendingMeeting(job.s, id, at)
+  if (!meeting) return complete(q, job, at)
 
   const charge = { space: job.space, id: 'standup/' + id, owner: standupOwner }
   // The reservation is a permanent idempotency key. The receipt only guards
@@ -84,8 +85,14 @@ async function admit(
   const available = await availableForAdmission(q, config, standupOwner, at)
   if (available < request.reserve) return complete(q, job, at)
   await reserve(q, charge, at, available, request.reserve)
-  await claim(q, charge.space, charge.id, at + 25000)
-  return { charge, agenda, body: request.body }
+  const expires = at + 25000
+  await claim(q, charge.space, charge.id, expires)
+  return {
+    charge,
+    agenda,
+    body: request.body,
+    deadline: Math.min(meeting.deadline, expires),
+  }
 }
 
 export async function runStandup(
@@ -103,16 +110,21 @@ export async function runStandup(
     })
   }
   const start = performance.now()
+  const currentTime = () => at + Math.floor(performance.now() - start)
   const dispatch = await db.tx((q) => admit(q, id, mode, at, config))
   if (typeof dispatch === 'boolean') return dispatch
-  const { charge, agenda, body } = dispatch
-  const receipt = await requestWorkerResponse(
-    config.key,
-    body,
-    transport,
-  ).catch((err: unknown) =>
-    err instanceof WorkerRefusal ? ('rejected' as const) : ('unknown' as const),
-  )
+  const { charge, agenda, body, deadline } = dispatch
+  // Waiting for a spending lock or a slow commit may outlive either grant.
+  // No request left the process in that case, so release the hold in full.
+  const receipt =
+    currentTime() >= deadline
+      ? 'rejected'
+      : await requestWorkerResponse(config.key, body, transport).catch(
+          (err: unknown) =>
+            err instanceof WorkerRefusal
+              ? ('rejected' as const)
+              : ('unknown' as const),
+        )
   return db.tx(async (q) => {
     // Meter confirmed usage even if the meeting expired, the owner changed
     // a grant or another consumer completed the standup during recovery.
@@ -121,9 +133,9 @@ export async function runStandup(
         await meter(q, charge, receipt.id, receipt.cost)
       await settle(q, charge)
     }
-    const now = at + Math.floor(performance.now() - start)
-    const job = await pending(q, id, mode, now)
+    const job = await pending(q, id, mode, currentTime())
     if (!job) return false
+    const now = currentTime()
     const guide =
       typeof receipt !== 'string' &&
       JSON.stringify(agenda) === JSON.stringify(prepareDiscussion(job.s, now))
