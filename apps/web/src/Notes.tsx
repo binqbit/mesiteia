@@ -10,7 +10,7 @@ import {
   Trash2,
 } from 'lucide-react'
 import type { Note } from '../../../libs/common/contract'
-import { dateLabel, Dialog, firstName, partner, type ScreenProps } from './ui'
+import { dateLabel, Dialog, firstName, teammates, type ScreenProps } from './ui'
 import { Memory } from './Memory'
 import './coordination.css'
 
@@ -27,7 +27,8 @@ export function Notes({ state, run, busy }: ScreenProps) {
   const [edit, setEdit] = useState<Edit>()
   const [draft, setDraft] = useState('')
   const [duration, setDuration] = useState<(typeof hours)[number]>(8)
-  const audience = firstName(state.names[partner(state.role)])
+  const peers = teammates(state)
+  const audience = peers.length === 1 ? firstName(state.names[peers[0]]) : 'the team'
   const found = state.notes.find((note) => edit && edit.kind !== 'create' && note.id === edit.id)
   const filtered = state.notes.filter(
     (note) =>
@@ -64,7 +65,7 @@ export function Notes({ state, run, busy }: ScreenProps) {
         <header className="page-head">
           <div>
             <h1>My notes</h1>
-            <p>What your assistant remembers across conversations.</p>
+            <p>Review what stays private and what your agent can share.</p>
           </div>
           <button className="primary" onClick={() => setEdit({ kind: 'create' })}>
             <Plus />
@@ -103,7 +104,8 @@ export function Notes({ state, run, busy }: ScreenProps) {
         )}
         {tab === 'shared' && (
           <p className="muted">
-            Only these details may reach {audience} in a standup. Original notes stay private.
+            Your agent can use these details in standups and answers to teammates. Original notes
+            stay private.
           </p>
         )}
         {tab !== 'memory' &&
@@ -115,7 +117,7 @@ export function Notes({ state, run, busy }: ScreenProps) {
                 {shared(note) ? (
                   <span className="tag green">
                     <Share2 />
-                    Details shared
+                    {note.automatic ? 'Shared automatically' : 'Details shared'}
                   </span>
                 ) : (
                   <span className="tag">
@@ -240,7 +242,7 @@ export function Notes({ state, run, busy }: ScreenProps) {
                 <p>
                   {shared(found)
                     ? 'Deleting this note withdraws its shared details and invalidates affected plans. '
-                    : 'This permanently removes the note from memory. '}
+                    : 'This removes the note and updates your summaries. '}
                   Information someone already saw cannot be recalled.
                 </p>
                 <footer>
@@ -261,8 +263,9 @@ export function Notes({ state, run, busy }: ScreenProps) {
             ) : found.preview.length ? (
               <>
                 <p>
-                  Only these details can go to <strong>{state.names[partner(state.role)]}</strong>{' '}
-                  for a standup in {state.project}.
+                  Only these details can go to{' '}
+                  <strong>{peers.map((role) => state.names[role]).join(', ')}</strong> through
+                  their agents in {state.project}.
                 </p>
                 <ul className="preview">
                   {found.preview.map((line, i) => (

@@ -11,7 +11,8 @@ export type ScreenProps = {
   go: (page: Page) => void
 }
 
-export const partner = (role: Role) => (role === 'maya' ? 'sam' : 'maya')
+export const roster = (state: State) => Object.keys(state.names) as Role[]
+export const teammates = (state: State) => roster(state).filter((role) => role !== state.role)
 export const firstName = (name: string) => name.trim().split(/\s+/)[0]
 export const dateLabel = (iso: string, zone = false, timeZone?: string) =>
   new Date(iso).toLocaleString('en-US', {

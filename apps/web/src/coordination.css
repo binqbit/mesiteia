@@ -30,3 +30,7 @@
   .segmented.sim button { justify-content: space-between; flex-direction: row-reverse }
   .segmented.sim button:not([aria-pressed=true]) { justify-content: flex-end }
 }
+
+.avatar[class*="member-"] { color: var(--notice-ink); background: var(--notice) }
+.introduction .people { flex-wrap: wrap }
+.introduction .people .avatar { margin-bottom: 10px }

@@ -17,7 +17,7 @@ import {
   SquarePen,
   UsersRound,
 } from 'lucide-react'
-import { type Page, type ScreenProps, Avatar, Dialog, firstName, partner } from './ui'
+import { type Page, type ScreenProps, Avatar, Dialog, firstName, teammates } from './ui'
 import { demoWorkspaces } from '../../../libs/common/workspaces'
 import type { WorkspaceAccess } from './session'
 import { ThemeToggle } from './Theme'
@@ -59,7 +59,7 @@ export function Workspace({
   const [cleared, markCleared] = useState(0)
   const demo = state.mode !== 'LIVE'
   const name = state.names[state.role]
-  const peer = firstName(state.names[partner(state.role)])
+  const peers = teammates(state)
   const visible = page === 'assistant' && !blocked
   const close = () => setPopup(undefined)
   const navigate = (target: Page) => {
@@ -73,9 +73,11 @@ export function Workspace({
     if (action.type === 'forgetChat' && result) markCleared((n) => n + 1)
     return result
   }
-  const changeRole = async () => {
-    if (await run({ type: 'switch', role: partner(state.role) }, 'Switched to ' + peer)) close()
+  const changeRole = async (role: typeof state.role) => {
+    if (await run({ type: 'switch', role }, 'Switched to ' + firstName(state.names[role])))
+      close()
   }
+  const switchPerson = () => (peers.length === 1 ? changeRole(peers[0]) : setPopup('switch'))
 
   const nav = (
     <>
@@ -127,7 +129,7 @@ export function Workspace({
             <span>
               <CircleHelp /> Explore the demo <ChevronRight />
             </span>
-            <small>Try both sides of a standup.</small>
+            <small>Try a teammate’s view.</small>
           </button>
         )}
         <button
@@ -230,14 +232,14 @@ export function Workspace({
         )}
         {!checking && page === 'notes' && <Notes {...screen} run={updateNotes} />}
         {!checking && page === 'standup' && (
-          <Standups {...screen} refresh={refresh} switchRole={demo ? changeRole : undefined} />
+          <Standups {...screen} refresh={refresh} switchRole={demo ? switchPerson : undefined} />
         )}
         {!checking && page === 'jira' && <Jira {...screen} refresh={refresh} />}
       </main>
       {popup === 'workspaces' && (
         <Dialog title="Switch workspace" close={close}>
           <p>
-            Each demo workspace keeps its own notes, standups and plans. Switching ends this chat
+            Each demo workspace keeps its own memory, standups and plans. Switching ends this chat
             or call.
           </p>
           {demoWorkspaces.map((item) => (
@@ -269,17 +271,23 @@ export function Workspace({
             Each demo participant has separate notes and a personal plan. Switching ends your
             current chat or call.
           </p>
-          {([state.role, partner(state.role)] as const).map((role) => (
+          {[state.role, ...peers].map((role) => (
             <button
               className="person row"
               key={role}
               disabled={busy || role === state.role}
-              onClick={changeRole}
+              onClick={() => changeRole(role)}
             >
               <Avatar name={state.names[role]} role={role} />
               <span>
                 {state.names[role]}
-                <small>{role === 'maya' ? 'Search API' : 'Search adapter'}</small>
+                <small>
+                  {role === 'maya'
+                    ? 'Search API'
+                    : role === 'sam'
+                      ? 'Search adapter'
+                      : 'Project member'}
+                </small>
               </span>
               {role === state.role ? <Check /> : <ArrowRight />}
             </button>
@@ -328,8 +336,8 @@ export function Workspace({
       {popup === 'reset' && (
         <Dialog title="Reset the demo?" close={close}>
           <p>
-            This clears both participants’ notes, call summaries, tasks, approvals and plans in
-            this workspace. The demo starts over with the same remaining allowance.
+            This clears everyone’s notes, summaries, tasks, messages and plans in this workspace.
+            The demo starts over with the same remaining allowance.
           </p>
           {callMode && <p role="status">End your call before resetting the demo.</p>}
           <footer>
@@ -350,13 +358,14 @@ export function Workspace({
       {popup === 'privacy' && (
         <Dialog title="Personal memory" close={close}>
           <p>
-            <LockKeyhole /> Review, edit or delete notes in My notes. Look in Activity for private
-            call summaries and tasks. Only work details you approve can go into a standup.
+            <LockKeyhole /> My notes shows both your private memory and the work details agents
+            can share. Review automatic sharing there and withdraw it at any time. Activity holds
+            call summaries and tasks.
           </p>
           {state.openai && (
             <p>
-              OpenAI can receive your message, a file excerpt, up to six notes, recent call
-              reminders, task updates, linked work and your plan. A follow-up can include one
+              OpenAI can receive your message, a file excerpt, up to six notes, personal
+              summaries, task updates, linked work and your plan. A follow-up can include one
               previous typed exchange.
             </p>
           )}
@@ -367,8 +376,8 @@ export function Workspace({
             </p>
           )}
           <p>
-            Starting a new chat clears this conversation from the screen. Your saved notes remain
-            until you remove them.
+            A new chat clears the screen. Review summaries by date or remove chat memory in My
+            notes → Memory. Say “Keep this private” to keep an update out of team discussions.
           </p>
           <footer>
             <button className="plain" onClick={() => setPopup('policy')}>

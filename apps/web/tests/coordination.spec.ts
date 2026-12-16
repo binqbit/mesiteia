@@ -85,7 +85,7 @@ test('Daily preference and readiness remain distinct when partner and Jira acces
   await expect(daily).toHaveAccessibleDescription(/Waiting for Sam/)
   state.partnerScheduled = true
   await refresh()
-  await expect(daily).toHaveAccessibleDescription(/Scheduled. Both of you opted in/)
+  await expect(daily).toHaveAccessibleDescription(/On for both of you/)
   state.issues = []
   await refresh()
   await expect(daily).toBeEnabled()

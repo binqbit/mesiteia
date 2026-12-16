@@ -13,7 +13,7 @@ import {
   RefreshCw,
   UsersRound,
 } from 'lucide-react'
-import { Avatar, dateLabel, firstName, partner, type ScreenProps } from './ui'
+import { Avatar, dateLabel, firstName, roster, teammates, type ScreenProps } from './ui'
 import type { Action, Issue, State } from '../../../libs/common/contract'
 import './coordination.css'
 
@@ -138,17 +138,23 @@ export function Jira({
 function scheduleStatus(state: State, person: string) {
   if (!state.issues.length) {
     return state.scheduled
-      ? 'You opted in. Check Jira access or turn off your preference.'
+      ? 'On. Check Jira access or turn off your preference.'
       : 'Off. Restore Jira access to opt in.'
   }
-  if (state.scheduled) {
+  if (state.nextRun && state.scheduled)
+    return 'Next meeting · ' + dateLabel(state.nextRun, true, state.timeZone) + '.'
+  if (roster(state).length > 2) {
+    if (!state.scheduled) return 'Off. Turn this on to join the team.'
     return state.partnerScheduled
-      ? 'Scheduled. Both of you opted in.'
-      : 'You opted in. Waiting for ' + person + ' to join.'
+      ? 'On for the whole team.'
+      : 'On. Waiting for teammates to join.'
+  }
+  if (state.scheduled) {
+    return state.partnerScheduled ? 'On for both of you.' : 'Waiting for ' + person + ' to join.'
   }
   return state.partnerScheduled
-    ? person + ' has opted in. Turn this on to start daily standups.'
-    : 'Off. Both people need to opt in.'
+    ? person + ' has daily standups on. Turn this on to join.'
+    : 'Off for both of you.'
 }
 
 export function Standups({
@@ -158,10 +164,11 @@ export function Standups({
   run,
   switchRole,
   refresh,
-}: ScreenProps & { switchRole?: () => Promise<void>; refresh: () => Promise<void> }) {
+}: ScreenProps & { switchRole?: () => void; refresh: () => Promise<void> }) {
   const [checking, setChecking] = useState(false)
   const [selectedId, setSelectedId] = useState('')
-  const person = firstName(state.names[partner(state.role)])
+  const peers = teammates(state)
+  const person = peers.length === 1 ? firstName(state.names[peers[0]]) : 'your team'
   const workLabel =
     state.mode === 'LIVE'
       ? 'Jira'
@@ -195,7 +202,7 @@ export function Standups({
         <header className="page-head">
           <div>
             <h1>Agent standup</h1>
-            <p>Your agents compare the updates you and {person} approved.</p>
+            <p>Your agents compare shared updates and plan the handoff.</p>
           </div>
           <button
             className="primary"
@@ -226,7 +233,7 @@ export function Standups({
           {switchRole && (
             <button className="plain accent" disabled={busy} onClick={switchRole}>
               <ArrowLeftRight />
-              Switch to {person}
+              {peers.length === 1 ? 'Switch to ' + person : 'Switch teammate'}
             </button>
           )}
         </div>
@@ -235,7 +242,7 @@ export function Standups({
         ) : !selected ? (
           <div className="panel introduction">
             <div className="people">
-              {(['maya', 'sam'] as const).map((role) => (
+              {roster(state).map((role) => (
                 <Avatar key={role} name={state.names[role]} role={role} />
               ))}
             </div>
@@ -305,7 +312,9 @@ export function Standups({
                     </ul>
                     {plan.decision === 'proposed' && (
                       <>
-                        <small>This choice applies only to your plan. Jira stays unchanged.</small>
+                        <small>
+                          This choice applies only to your plan. Jira stays unchanged.
+                        </small>
                         <footer>
                           <button
                             className="plain"
@@ -358,9 +367,10 @@ export function Standups({
         <div className="panel row schedule">
           <CalendarClock />
           <div>
-            <strong>Daily standup at 09:00 UTC</strong>
+            <strong>Daily standup</strong>
             <small id="schedule-status" role="status">
-              {scheduleStatus(state, person)} Current sharing limits apply.
+              {scheduleStatus(state, person)} Agents meet during a quiet time after everyone’s
+              first workday.
             </small>
           </div>
           <button

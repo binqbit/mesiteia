@@ -33,6 +33,7 @@ function context(): PersonalContext {
 function fixture(): State {
   return {
     mode: 'TEST',
+    timeZone: 'Europe/Kyiv',
     project: 'Alder',
     role: 'maya',
     names: { maya: 'Maya', sam: 'Sam' },
@@ -146,4 +147,22 @@ test('Removing a chat memory clears previous turns and preserves an unsent draft
   await button(page, 'Assistant').click()
   await expect(page.getByRole('log')).toHaveCount(0)
   await expect(input).toHaveValue('Unsent message')
+})
+
+test('First entry sets the calendar from the device once and keeps the saved time zone', async ({
+  page,
+}) => {
+  const state = fixture()
+  delete state.timeZone
+  const timeZone = await page.evaluate(() => Intl.DateTimeFormat().resolvedOptions().timeZone)
+  let count = 0
+  await show(page, state, (action) => {
+    expect(action).toMatchObject({ type: 'timeZone', timeZone })
+    count++
+    state.timeZone = timeZone
+    return {}
+  })
+  await button(page, /^My notes/).click()
+  await expect(button(page, 'Memory')).toBeVisible()
+  expect(count).toBe(1)
 })

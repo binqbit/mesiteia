@@ -52,6 +52,20 @@ async function intentKey(state: State, action: Action) {
   return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, '0')).join('')
 }
 
+// Set the calendar on first entry for each person. Never overwrite it during
+// a later visit from another browser or while travelling.
+async function withCalendar(state: State, workspace: DemoWorkspace | null) {
+  if (!state.context || state.timeZone) return state
+  const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone
+  if (!timeZone) return state
+  try {
+    return (await request({ workspace, role: state.role }, { type: 'timeZone', timeZone })).state
+  } catch (reason) {
+    if (reason instanceof AccessError) throw reason
+    return state
+  }
+}
+
 export function useWorkspace(workspace: DemoWorkspace | null, onExpired: () => void) {
   const [state, setState] = useState<State>()
   const [page, setPage] = useState<Page>('assistant')
@@ -84,8 +98,10 @@ export function useWorkspace(workspace: DemoWorkspace | null, onExpired: () => v
     reading.current = true
     try {
       const result = await request({ workspace })
+      if (version !== sequence.current) return
+      const current = await withCalendar(result.state, workspace)
       if (version === sequence.current) {
-        setState(currentSnapshot(result.state, Date.now()))
+        setState(currentSnapshot(current, Date.now()))
         setProblem('')
       }
     } catch (reason) {
@@ -177,7 +193,11 @@ export function useWorkspace(workspace: DemoWorkspace | null, onExpired: () => v
         pendingIds.current.set(key, id)
         const result = await request({ workspace, role: state.role }, action, id)
         pendingIds.current.delete(key)
-        setState(currentSnapshot(result.state, Date.now()))
+        const current =
+          action.type === 'reset' || action.type === 'switch'
+            ? await withCalendar(result.state, workspace)
+            : result.state
+        setState(currentSnapshot(current, Date.now()))
         if (action.type === 'reset') {
           pendingIds.current.clear()
           setEpoch((value) => value + 1)

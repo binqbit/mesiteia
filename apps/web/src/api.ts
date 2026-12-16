@@ -17,7 +17,10 @@ type ErrorResponse = { message: string }
 
 function isErrorResponse(value: unknown): value is ErrorResponse {
   return (
-    !!value && typeof value === 'object' && 'message' in value && typeof value.message === 'string'
+    !!value &&
+    typeof value === 'object' &&
+    'message' in value &&
+    typeof value.message === 'string'
   )
 }
 
@@ -67,7 +70,9 @@ async function forge(body?: Command): Promise<unknown> {
     const { invoke } = await import('@forge/bridge')
     return await invoke<Result | ErrorResponse>(
       'api',
-      body ? { method: 'POST', path: '/api/action', body } : { method: 'GET', path: '/api/state' },
+      body
+        ? { method: 'POST', path: '/api/action', body }
+        : { method: 'GET', path: '/api/state' },
     )
   } catch {
     // Bridge diagnostics may contain information unsuitable for display.
@@ -80,7 +85,13 @@ function isResult(value: unknown): value is Result {
   const state = value.state as Result['state'] | undefined
   return (
     !!state &&
-    (state.role === 'maya' || state.role === 'sam') &&
+    typeof state.role === 'string' &&
+    /^(maya|sam|member-\d+)$/.test(state.role) &&
+    Object.hasOwn(state.names ?? {}, state.role) &&
+    Object.entries(state.names ?? {}).every(
+      ([key, value]) =>
+        /^(maya|sam|member-\d+)$/.test(key) && typeof value === 'string' && !!value.trim(),
+    ) &&
     typeof state.names?.maya === 'string' &&
     typeof state.names.sam === 'string' &&
     typeof state.project === 'string' &&

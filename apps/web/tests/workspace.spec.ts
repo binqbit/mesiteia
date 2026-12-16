@@ -38,7 +38,7 @@ async function checkWidth(page: Page) {
   expect(await page.evaluate(() => document.body.scrollWidth <= innerWidth)).toBe(true)
 }
 
-test('Chat saves a private note and the owner can share only its preview, revoke and delete it', async ({
+test('Chat automatically shares availability without the reason and the owner can change or revoke it', async ({
   page,
 }) => {
   const message = 'Remember I’m away Friday to go snowboarding.'
@@ -53,9 +53,14 @@ test('Chat saves a private note and the owner can share only its preview, revoke
   await button(page, 'Saved to My notes').click()
   await page.getByRole('searchbox').fill('snowboarding')
   await expect(page.getByRole('article')).toHaveCount(1)
+  await expect(page.getByRole('article')).toContainText('Shared automatically')
+  await button(page, 'Review sharing').click()
+  const dialog = page.getByRole('dialog')
+  await expect(dialog).toContainText('Unavailable on Friday.')
+  await expect(dialog).not.toContainText('snowboarding')
+  await button(page, 'Withdraw sharing').click()
   await expect(page.getByRole('article')).toContainText('Private')
   await button(page, 'Preview & share').click()
-  const dialog = page.getByRole('dialog')
   await expect(dialog).toContainText('Unavailable on Friday.')
   await expect(dialog).not.toContainText('snowboarding')
   await button(page, '1h').click()
@@ -143,7 +148,9 @@ test('A shared edit changes Sam’s plan while the Jira issue stays blocked', as
   await button(page, 'Switch to Sam').click()
   await expect(button(page, 'Switch to Maya')).toBeVisible()
   await button(page, 'Run standup').click()
-  await expect(page.getByRole('heading', { name: 'Switch to the keyboard shortcut' })).toBeVisible({
+  await expect(
+    page.getByRole('heading', { name: 'Switch to the keyboard shortcut' }),
+  ).toBeVisible({
     timeout: 15000,
   })
   await button(page, 'Jira work').click()
@@ -159,10 +166,18 @@ test('Mobile navigation, schedule, simulated build verification and reset', asyn
   }
   await visit('Standup')
   const daily = page.getByRole('switch', { name: 'Daily standup' })
+  await expect(daily).toBeChecked()
+  await daily.click()
+  await expect(daily).not.toBeChecked()
+  await button(page, 'Switch to Sam').click()
+  await expect(daily).toBeChecked()
+  await expect(daily).toHaveAccessibleDescription(/Waiting for Maya/)
+  await button(page, 'Switch to Maya').click()
+  await expect(daily).not.toBeChecked()
   await daily.click()
   await expect(daily).toBeChecked()
   await button(page, 'Switch to Sam').click()
-  await expect(page.getByText(/Maya has opted in/)).toBeVisible()
+  await expect(button(page, 'Switch to Maya')).toBeVisible()
   await visit('Jira work')
   await button(page, 'Build 183 passed').click()
   await expect(button(page, 'Build 183 passed')).toHaveAttribute('aria-pressed', 'true')
@@ -184,7 +199,7 @@ test('Mobile navigation, schedule, simulated build verification and reset', asyn
   await button(page, 'Reset demo').click()
   await expect(page.getByRole('heading', { name: 'Hello, Maya.' })).toBeVisible()
   await visit('Standup')
-  await expect(daily).not.toBeChecked()
+  await expect(daily).toBeChecked()
   await expect(page.getByText('Can the adapter start today?')).toBeVisible()
 })
 
@@ -223,8 +238,9 @@ for (const failure of [
     // A successful intervening command must not consume the failed intent.
     await button(page, 'Open standup').click()
     const schedule = page.getByRole('switch', { name: 'Daily standup' })
-    await schedule.click()
     await expect(schedule).toBeChecked()
+    await schedule.click()
+    await expect(schedule).not.toBeChecked()
     await button(page, 'Assistant').click()
     await button(page, 'Send message').click()
     await expect(page.getByRole('log')).toContainText('already received')

@@ -84,7 +84,7 @@ export function Landing({
           </h1>
           <p>
             Stuck on something? Talk it through with your agent. It helps your team find a way
-            forward and shares only what you approve.
+            forward by sharing work updates while keeping personal reasons private.
           </p>
           <div className="entry">
             <label>
@@ -127,8 +127,10 @@ export function Landing({
         </div>
         <div>
           <LockKeyhole />
-          <h2>Choose what to share</h2>
-          <p>Review the work update your team will see. Keep the reason private.</p>
+          <h2>Review what’s shared</h2>
+          <p>
+            Clear work updates can be shared automatically. Review or withdraw them in My notes.
+          </p>
         </div>
         <div>
           <Route />
