@@ -115,3 +115,16 @@ test('Mobile Jira simulation identifies a passed check on the wrong build', asyn
   await page.getByRole('button', { name: 'Open standup' }).click()
   await expect(page.getByRole('button', { name: 'Alder · Wrong build (183)' })).toBeVisible()
 })
+
+test('the recipient, preview and send action fit together on short screens', async ({ page }) => {
+  await openWorkspace(page)
+  await page.getByRole('button', { name: 'Standup', exact: true }).click()
+  await page.getByRole('button', { name: 'Agent messages' }).click()
+  const dialog = page.getByRole('dialog')
+  for (const [width, height] of [[320, 568], [800, 360]]) {
+    await page.setViewportSize({ width, height })
+    await expect(dialog.getByLabel('Send to')).toBeInViewport({ ratio: 1 })
+    await expect(dialog.getByRole('blockquote')).toBeInViewport({ ratio: 1 })
+    await expect(dialog.getByRole('button', { name: 'Send to agent' })).toBeInViewport({ ratio: 1 })
+  }
+})

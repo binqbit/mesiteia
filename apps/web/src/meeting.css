@@ -30,3 +30,16 @@
   .agent-form .row, .agent-form { gap: 9px }
   .agent-form select { margin-top: 3px }
 }
+
+/* Keep the recipient, exact wording and send action together on short screens. */
+@media (max-height: 600px) {
+  .dialog-body:has(.agent-form) { padding: 14px 18px }
+  .dialog-body:has(.agent-form) :is(header, p) { margin-bottom: 8px; line-height: 1.4 }
+  .agent-form blockquote { padding-block: 9px; line-height: 1.4 }
+}
+@media (max-height: 480px) and (min-width: 620px) {
+  dialog:has(.agent-form) { width: min(700px, 100% - 32px) }
+  .agent-form { grid-template-columns: 1fr 1fr 1.2fr; gap: 8px }
+  .agent-form .row { display: contents }
+  .agent-form :is(blockquote, button, small) { grid-column: 1 / -1 }
+}
