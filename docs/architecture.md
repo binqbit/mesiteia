@@ -1,6 +1,6 @@
 # How the parts fit together
 
-A person’s notes answer “What do I know?” A standup has a narrower question. Can the adapter work start today? Each assistant can contribute only the wording its owner approved for this project and this teammate.
+Maya's assistant can remember why she is away on Friday. To plan a handoff, Sam's assistant needs just one fact. Maya is unavailable that day. Mesiteia builds each person's private memory and the team's discussion from different inputs.
 
 ## Two ways into the same application
 
@@ -11,73 +11,85 @@ flowchart TB
   Resolver -->|Read as each participant| Jira["Jira Cloud"]
   Resolver -->|Signed commands| API
   API -->|Workspace data| DB[("PostgreSQL")]
-  API -->|Calls and chat| AI["OpenAI"]
+  API -->|Chat and call setup| AI["OpenAI"]
   DB -->|Due work| Worker["Job runner"]
   Worker -->|Standup ID| Kafka["Kafka"]
   Kafka --> Worker
   Worker -->|Results| DB
-  Worker -->|Private tasks| AI
+  Worker -->|Tasks, calendar summaries and standup priorities| AI
 ```
 
-The [one-command demo](run.md) runs the API, job runner and an embedded PostgreSQL engine in one process. The [full stack](compose.md) runs the worker separately and delivers standup IDs through Kafka. Both setups read private tasks directly from PostgreSQL. The OpenAI paths in the diagram are optional.
+The [local demo](run.md) runs the API, job runner and an embedded PostgreSQL engine in one process. It delivers standup jobs directly. The [Compose stack](compose.md) runs the worker separately and sends only standup IDs through Kafka. Both read private assignments and calendar work directly from PostgreSQL. The OpenAI paths are optional.
 
-In local mode, the landing page opens without reading a notebook. **Log in** starts a guest session for Alder or Birch. A short-lived, HttpOnly cookie identifies the session on the server. Each workspace has separate issues, notes, permissions, schedules and plans. Switching projects preserves the selected person. Switching people, switching projects or logging out invalidates the old session and ends any call. A stale tab cannot send a draft to another workspace. The local sessions expire after 24 hours or a server restart. Anyone with access to this demo can choose either person.
+**In the demo**, the landing page opens without reading a notebook. **Log in** starts a guest session for Alder or Birch. Alder has Maya and Sam. Birch adds Jo. A server-side session and an HttpOnly cookie identify the current workspace and person. Switching ends the current call, invalidates the old session and keeps a stale tab from submitting a draft to another workspace. Sessions expire after 24 hours or a server restart. Anyone who can use the local demo can switch people and see their records.
 
-In [Jira](jira.md), the Forge resolver identifies a configured account and checks the linked work as both participants. The API verifies the Forge token, signed request, audience, site, binding, timestamp and single-use nonce before it accepts a command. Each installation and pair of participants and tasks has separate data. Missing issue access hides the discussion and plan. The owner can still withdraw or delete a note when the issue reads fail.
+**In [Jira](jira.md)**, the Forge resolver identifies the signed-in participant. The configured roster includes the API owner, the integrator and any additional teammates. A board check reads both linked issues as each participant and verifies the link and assignments. Only the integrator can see optional alternative tasks. The API verifies the Forge token, audience, signed request, site, configuration, timestamp and single-use nonce. A change to the site, ordered account list or issue keys selects a separate workspace.
 
-## How a conversation becomes a note
+If a participant loses issue access, the shared work, discussions, messages and plans disappear on the next access check. An identified owner can still withdraw or delete a note when issue reads fail. The worker has no Jira credentials. It uses the saved roster and current sharing permissions. The app checks Jira access when serving protected results. No agent writes to Jira.
 
-A typed update, a selected excerpt or a [voice turn](voice.md) starts in the assistant. Local rules can answer questions about the linked work, recognize a few facts, and save an explicit “Remember …” note. A funded workspace can use OpenAI for conversation. The model has no operation that grants permission or writes to Jira.
+## From conversation to private memory
 
-A private note has an owner, source, timestamp and a preview. Only a small set of project statements and weekday availability can enter that preview. The owner can review the wording and approve it for one, eight or 24 hours. Editing creates a new private revision. Sharing must be approved again. Ambiguous or unrecognized details stay out of the discussion.
+**Chat** can save a useful note or a short summary of a new exchange. The local assistant recognizes a limited set of work topics and explicit “Remember …” requests. Funded chat can use OpenAI to identify decisions, questions and preferences. A follow-up can include one previous typed exchange if the person, workspace and relevant context still match. The server discards a late reply if that context has changed. A selected file excerpt can help answer the current question and is excluded from saved chat memory.
 
-The browser keeps the chat on screen. Mesiteia does not store a chat log, uploaded file, audio recording or raw transcript. A paid follow-up can use the previous typed exchange if the owner, workspace and relevant context still match. If that context changes while OpenAI is answering, the server accounts for usage and discards the late reply.
+**Live calls** stream audio between the browser and OpenAI. The API controls tools, permissions and spending. The assistant can look up a date, find a note, ask a colleague's agent or delegate a task. After a call, the API uses temporary speech text and confirmed actions to prepare a detailed private summary and a shorter reminder. When the call includes a team briefing or agent replies, the summary uses the caller's side and confirmed actions. A missing transcript, interruption or lack of funds can leave a call without a recap. Mesiteia keeps no audio recording, raw transcript or permanent chat log to replay.
 
-## How the assistant keeps talking while it works
+**Background tasks** have their own private brief, version and status. The worker can select up to four matching note excerpts for analysis. A public lookup sends a short query that can reach external search providers. Checks for names, project details and private phrases can miss sensitive terms. A completed lookup requires a successful search and a usable citation. The owner can check progress in **Activity** after hanging up. Changing or cancelling an assignment prevents a late result from replacing the current version.
 
-**During a Realtime call**, the browser exchanges audio with OpenAI. The API keeps tool access and spending decisions on the server. The assistant gets a compact view of the current work, recent calls and outstanding tasks. It can request relevant notes or summary excerpts as needed. A request such as “speak more quietly” sends a playback adjustment to this call’s browser.
+## The owner's calendar
 
-**When the caller delegates a task**, the API saves a short private brief before confirming acceptance. A worker picks up that version independently. For analysis it selects up to four matching note excerpts. For a public lookup it sends only a short query to the search model. The app checks for participant names, project details, issue keys and phrases copied from private notes, call reminders, recalled summary excerpts and private analysis. These checks can miss sensitive terms. Completed searches require a successful search and at least one usable citation.
+A change to a note, short chat summary, completed call summary or assignment schedules a refresh for its owner. The server also checks for due work when a person opens their memory. It groups records by local date, using each person's reported time zone or the workspace default. A revised note or task contributes its latest version on its update date. Cancelled tasks drop out.
 
-**When a result arrives**, the server checks that the task version is still current. Changing or cancelling a task prevents an old answer from replacing the new state. Editing or deleting a source note clears dependent results. The live assistant receives task updates and decides when to mention them. The owner can ask for progress or open **Activity** after the call.
+Local summaries combine dated entries, remove repeated text and favor recent information when space runs out. A week runs Monday through Sunday. Both week and month summaries use dated days directly, so a week spanning January and February contributes the right days to each month.
 
-**After a call**, the API uses temporary speech text and confirmed actions to prepare a detailed private summary and a short reminder for future conversations. This step depends on available funds and a usable transcript or action record. The text of the conversation stays in memory only during processing. Deleting the summary leaves separately saved notes and tasks in place.
+| Period | When it closes | What the optional OpenAI summary emphasizes |
+| --- | --- | --- |
+| Day | At the next local midnight | Decisions, reasons, corrections, assignments and open questions in order. |
+| Week | At the start of Monday | Progress, repeated blockers and decisions that changed across days. |
+| Month | At the start of the next month | Milestones, ongoing responsibilities and unresolved dependencies within that month. |
 
-## What the agents decide
+The worker gives each eligible closed period its own instructions. It can extract explicitly stated preferences for **Long-term memory**. If funding or a usable answer is missing, the local summary remains available. A closed period keeps its text until its sources change. Editing or deleting a source rebuilds the affected summaries and clears preferences derived from the old version. A late model response must match the current source revision before it can replace the local summary.
 
-A manual request or the shared schedule creates a meeting. The worker checks current permissions on the contributions. Sam’s agent asks about the format and then the pagination cursor. Maya’s agent can answer with approved statements or leave a question open. This first workflow uses explicit decision rules so that a reviewer can change one input and reproduce the outcome.
+Chat and calls can start with short highlights from today, yesterday, this month and last month, plus preferences and recent work. **My notes → Memory** lets the owner inspect earlier dates. The current briefing and recent agent answers are retrieved separately so a time-limited team result can expire without becoming a permanent calendar entry.
 
-| What the agents find | What changes |
-| --- | --- |
-| Stable format and cursor, with sample data allowed | Sam can work with samples. Maya still needs to verify the target. |
-| A confirmed change to the contract | Sam can take an available independent task. Maya never sees that private alternative. |
-| Conflicting, missing or expired updates | The agents ask for clarification or mark the old result out of date. |
-| A possible deployment problem | The team sees a request to verify the build. The original admission stays private. |
+## What teammates can learn
 
-The meeting keeps the allowed discussion, a short recap and the outcome. A personal plan is prepared for the current viewer from the outcome and the tasks they can still read. Acceptance is tied to the exact proposal and its owner. A changed proposal needs a new decision. Editing or withdrawing shared information invalidates the meeting. The app keeps the latest 30 meetings. A report is usable for at most one day and expires sooner if a contributing permission ends.
+A note has an owner, source, timestamp and a preview of possible team wording. Local rules recognize a small vocabulary of project facts, such as a stable cursor, a blocker or a weekday absence. An automatic update from a funded conversation must also match the model's proposed wording and the owner's own words. A request to keep the update private blocks automatic sharing. Review **My notes → Shared details** to see exactly what can be used.
+
+Automatic updates last 48 hours. A correction can replace an earlier automatic update about the same status or dependency. A note created or edited in the notebook starts private. The owner can grant access to the preview for one, eight or 24 hours. Explicit grants remain separate, so conflicting statements can trigger a question. Withdrawing a grant stops future use. It cannot erase what another person already saw.
+
+In **Agent messages**, “Ask Maya about the cursor” becomes a project topic addressed to a single roster member. Ambiguous names need clarification. The workspace records the participants, question type and time. Each view computes the answer from current grants. Only the two participants can see the exchange, for up to 24 hours. Missing or conflicting evidence leaves a question for the recipient. An acknowledgement such as “I accepted the task” reaches the selected assistant inside Mesiteia.
+
+## How a standup runs
+
+A manual request queues a meeting immediately. Automatic meetings start enabled in new workspaces and require every participant's switch to be on. The scheduler compares half-hour slots across local time zones and hourly activity counts. The first window opens at least 24 hours after the team's first activity and lasts 18 hours. Later windows begin about 20 hours after the previous run and span eight hours. Recent activity can postpone a meeting within its window. Turning off **Daily standup** pauses the shared schedule.
+
+1. **Prepare.** Each participant's agent selects currently shared statements and possible questions. The owner can inspect **My talking points**. Private calendar summaries and personal task alternatives stay outside the group input.
+2. **Discuss.** Each agent gives an update. Others ask about dependencies, skip questions already answered and flag conflicts. A funded standup can send participant numbers, allowed statements and standard questions to OpenAI. The model can order the questions, select up to two for clarification and choose a focus. The server validates those choices. With no usable response, the local order applies.
+3. **Coordinate.** Local rules compare the evidence. A stable format and cursor plus permission to use samples let Sam start testing. A changing contract puts the adapter on hold. A possible deployment problem takes priority. The shared report records the exchange, proposed next steps and who can clarify what remains open.
+4. **Brief each owner.** The app combines the outcome with the tasks the viewer can read. Sam may get the keyboard shortcut as an alternative. A blocked teammate gets a question about what help they need. A morning greeting can bring back the latest valid recap, questions for that person and their plan unless they declined it.
+
+A decision belongs to one person and the exact proposal they saw. A changed proposal needs a new decision. The workspace keeps the latest 30 meetings. Access lasts at most a day and ends sooner if a contributing permission expires. A roster change or an edit to active shared details invalidates earlier results.
+
+## Recovery and limits
+
+A transaction records the meeting and pending job together. A lease allows another worker to recover an interrupted delivery. The consumer checks the revision, roster and expiry before it saves a result. Saving the report and marking the job complete happen together. A duplicate delivery cannot create another paid request for that meeting.
+
+The [organizer's allowance](run.md#enable-openai) covers personal work and a separate daily reserve for team standups. Private calendar processing counts against the person's limit. Daily spending resets at midnight UTC. The worker reserves funds before dispatch and releases database locks during the request. It accounts for reported usage even when a changed source invalidates the result. An uncertain request retains its reservation for review. The worker can finish the standup locally.
+
+With either paid feature enabled, calendar and standup work can use OpenAI in the background. Use `npm run demo:offline` to keep both local. This build coordinates one configured dependency with a known roster. It does not discover teams automatically, initiate calls, predict productivity or publish reports to Jira.
 
 ## Where to make a change
 
 | Directory | Responsibility |
 | --- | --- |
-| [apps/web](../apps/web) | React screens, session navigation, theme, chat, private activity and media controls. |
+| [apps/web](../apps/web) | React screens, sessions, memory, messages and media controls. |
 | [apps/backend](../apps/backend) | NestJS routes, identity checks, commands, Realtime tools, chat and call summaries. |
-| [apps/worker](../apps/worker) | Standup delivery through Kafka and the private task runner in Compose. |
+| [apps/worker](../apps/worker) | Kafka delivery and startup of the calendar and private task workers. |
 | [apps/forge](../apps/forge) | Jira page, resolver, delegated read checks and application packaging. |
-| [libs/common](../libs/common) | Shared TypeScript contract, Jira binding and request signing rules. |
-| [libs/assistant](../libs/assistant) | Memory, privacy, local conversation, standup and personal plan decisions. |
-| [libs/database](../libs/database) | PostgreSQL transactions, migrations, workspace persistence and receipts. |
-| [libs/jobs](../libs/jobs) | Standup scheduling and delivery, private task execution, response checks and the shared spending ledger. |
-| [infra](../infra) | Container build, database bootstrap and optional runtime profiles. |
+| [libs/common](../libs/common) | Shared TypeScript contracts, Jira roster and request signing rules. |
+| [libs/assistant](../libs/assistant) | Personal context, disclosure, agent messages, scheduling, discussion and plans. |
+| [libs/database](../libs/database) | Transactions, migrations, calendar sources, workspace persistence and receipts. |
+| [libs/jobs](../libs/jobs) | Standup delivery, summaries, private tasks, response checks and the spending ledger. |
+| [infra](../infra) | Container builds, database bootstrap and optional runtime profiles. |
 
-The HTTP layer translates requests. A command coordinates the steps. Domain functions decide whether an action is permitted and what it changes. Storage and provider adapters own the details of their protocols. Each executable chooses its dependencies at startup.
-
-## Recovery and limits
-
-A workspace transaction records a standup request, its receipt and the pending job together. A delivery lease lets another attempt recover a job if the sender stops. A consumer locks the job and checks the meeting revision and expiry before writing. Saving the outcome and marking the job complete happen together. A duplicate delivery has no second effect.
-
-Private tasks survive hangup. The worker records which inputs it selected and reserves funds before dispatch. It releases the database lock during the provider call and accounts for usage even if the owner cancels in the meantime. After a restart, accepted and planned tasks can resume. If a paid request might already have gone out, the worker marks the outcome unconfirmed and retains the reservation for review. A lost transcript cannot be recovered to regenerate a missing summary.
-
-Kafka receives only standup IDs. The worker has no Jira credentials. The [paid Compose overlay](compose.md#enable-metered-features) gives the API and worker access to OpenAI under one [organizer allowance](run.md#enable-openai).
-
-This build coordinates one configured dependency. Team discovery, unsolicited calls, productivity predictions, permanent weekly reports and publishing a recap to Jira are outside the running workflow. The [product story](how-it-works.md) describes how the wider assistant could work.
+[Follow the example](how-it-works.md) · [Review privacy](privacy.md) · [Run locally](run.md)
