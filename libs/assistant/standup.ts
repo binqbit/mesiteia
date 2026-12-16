@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto'
+import { createHash, randomUUID } from 'node:crypto'
 import type { Issue, Note, Role, Standup, State } from '../common/contract'
 import { active, createNote, facts } from './memory'
 
@@ -10,7 +10,7 @@ export interface Meeting {
   // A new grant, expiry or edit makes a previous meeting unusable.
   revision: number
   deadline: number
-  decisions: Partial<Pair<'accepted' | 'declined'>>
+  decisions: Partial<Pair<{ planId: string; value: 'accepted' | 'declined' }>>
   record?: Pick<
     Extract<Standup, { status: 'ready' }>,
     'recap' | 'discussion'
@@ -273,12 +273,22 @@ export function readMeeting(
       new Date(m.deadline).toISOString().slice(0, 16).replace('T', ' ') +
       ' UTC.',
   )
+  // Only the proposal actually shown to this person can carry their decision.
+  const planId = createHash('sha256')
+    .update(JSON.stringify([m.id, v.role, title, steps]))
+    .digest('hex')
+  const approved = m.decisions[v.role]
   return {
     ...base,
     status: 'ready',
     validUntil: new Date(m.deadline).toISOString(),
     recap,
     discussion,
-    plan: { title, steps, decision: m.decisions[v.role] ?? 'proposed' },
+    plan: {
+      id: planId,
+      title,
+      steps,
+      decision: approved?.planId === planId ? approved.value : 'proposed',
+    },
   }
 }

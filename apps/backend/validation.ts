@@ -36,6 +36,7 @@ const command = z.discriminatedUnion('type', [
   z.strictObject({
     requestId,
     type: z.literal('decision'),
+    planId: z.hash('sha256'),
     id,
     decision: z.enum(['accepted', 'declined']),
   }),

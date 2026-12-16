@@ -30,6 +30,7 @@ export type Standup = { id: string; createdAt: string } & (
       recap: string
       discussion: { role: Role; text: string }[]
       plan: {
+        id: string
         title: string
         steps: string[]
         decision: 'proposed' | 'accepted' | 'declined'
@@ -64,7 +65,12 @@ export type Action =
   | { type: 'share'; id: string; hours: 1 | 8 | 24 }
   | { type: 'withdraw'; id: string }
   | { type: 'standup' }
-  | { type: 'decision'; id: string; decision: 'accepted' | 'declined' }
+  | {
+      type: 'decision'
+      id: string
+      planId: string
+      decision: 'accepted' | 'declined'
+    }
   | { type: 'schedule'; enabled: boolean } // 09:00 UTC
   | { type: 'switch'; role: Role }
   | { type: 'reset' }

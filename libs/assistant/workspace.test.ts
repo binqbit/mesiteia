@@ -60,7 +60,12 @@ test('held work, conflict and no indirect disclosure', () => {
 test('expiry, permission loss and withdrawal suppress decisions, summaries and late jobs', () => {
   const s = start()
   const m = meet(s)
-  control(s, sam, { type: 'decision', id: m.id, decision: 'accepted' }, at)
+  control(
+    s,
+    sam,
+    { type: 'decision', id: m.id, planId: m.plan!.id, decision: 'accepted' },
+    at,
+  )
   assert.equal(view(s, maya, at).standups[0].plan?.decision, 'proposed')
   assert.equal(view(s, sam, at + 86400000).standups[0].plan, undefined)
   assert.deepEqual(view(s, { ...sam, issues: [] }, at).standups, [])
@@ -75,7 +80,12 @@ test('expiry, permission loss and withdrawal suppress decisions, summaries and l
     ),
   )
   assert.throws(() =>
-    control(s, sam, { type: 'decision', id: m.id, decision: 'accepted' }, at),
+    control(
+      s,
+      sam,
+      { type: 'decision', id: m.id, planId: m.plan!.id, decision: 'accepted' },
+      at,
+    ),
   )
   assert.match(meet(s).recap!, /unconfirmed/)
 })
@@ -107,4 +117,22 @@ test('private recall uses current notes, removed notes, chat and attachments do 
     JSON.stringify(s),
     /Birch|confidential-excerpt|Hello|weekly summary/,
   )
+})
+
+test('a changed Jira task cannot inherit or receive approval for the previous steps', () => {
+  const s = start(),
+    meeting = meet(s)
+  const accept = {
+    type: 'decision',
+    id: meeting.id,
+    planId: meeting.plan!.id,
+    decision: 'accepted',
+  } as const
+  control(s, sam, accept, at)
+  const updated = {
+    ...sam,
+    issues: sam.issues.filter((i) => i.kind !== 'filters'),
+  }
+  assert.equal(view(s, updated, at).standups[0].plan?.decision, 'proposed')
+  assert.throws(() => control(s, updated, accept, at), /out of date/)
 })

@@ -70,7 +70,12 @@ async function standup() {
 const first = await standup()
 assert.match(first.plan.title, /sample/)
 assert.match(JSON.stringify(first.discussion), /Friday/)
-await sam({ type: 'decision', id: first.id, decision: 'accepted' })
+await sam({
+  type: 'decision',
+  id: first.id,
+  planId: first.plan.id,
+  decision: 'accepted',
+})
 assert.equal((await sam()).standups[0].plan.decision, 'accepted')
 assert.equal((await maya()).standups[0].plan.decision, 'proposed')
 await maya({ type: 'withdraw', id: notes[0].id })

@@ -99,9 +99,9 @@ export function control(s: Space, v: Viewer, a: Action, at: number): Change {
     case 'decision': {
       requireAccess(v)
       const m = s.meetings.find((x) => x.id === a.id)
-      if (!m || readMeeting(m, s, v, at).status !== 'ready')
+      if (!m || readMeeting(m, s, v, at).plan?.id !== a.planId)
         throw new Refusal('This plan is out of date. Run another standup.')
-      m.decisions[v.role] = a.decision
+      m.decisions[v.role] = { planId: a.planId, value: a.decision }
       break
     }
     case 'schedule': {
