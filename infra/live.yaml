@@ -13,4 +13,4 @@ services:
       FORGE_APP_ID: ${FORGE_APP_ID:?Set the registered Forge app ARI}
       FORGE_ENVIRONMENT_ID: ${FORGE_ENVIRONMENT_ID:?Set the target environment ARI}
       FORGE_BRIDGE_SIGNING_KEY: ${FORGE_BRIDGE_SIGNING_KEY:?Set a per-environment signing key}
-      MESITEIA_JIRA_BINDING: ${MESITEIA_JIRA_BINDING:?Set the Jira site and user binding}
+      MESITEIA_JIRA_BINDING: ${MESITEIA_JIRA_BINDING:?Set discover for self-service Jira or supply a fixed binding}

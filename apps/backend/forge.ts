@@ -1,6 +1,11 @@
 import { timingSafeEqual } from 'node:crypto'
 import type { JWTVerifyGetKey } from 'jose'
 import { z } from 'zod'
+import {
+  handoffId,
+  participantId,
+  sameProject,
+} from '../../libs/common/jira-handoff'
 import type { Role } from '../../libs/common/contract'
 import {
   commandMac,
@@ -29,7 +34,17 @@ const command = z.strictObject({
   cloudId: id,
   actor: id,
   role,
-  bindingId: z.string().length(64),
+  bindingId: z.hash('sha256'),
+  handoff: z
+    .strictObject({
+      search: z.string().refine(isIssueKey),
+      adapter: z.string().refine(isIssueKey),
+      searchId: id,
+      adapterId: id,
+      maya: z.hash('sha256'),
+      sam: z.hash('sha256'),
+    })
+    .optional(),
   issuedAt: z.number().int(),
   nonce: z.uuid(),
   method: z.enum(['GET', 'POST']),
@@ -76,7 +91,44 @@ function checkSignature(raw: Buffer, signature: string, key: string) {
     throw new Error('Invalid signature')
 }
 
+// The resolver signs only the chosen pair, using pseudonyms for the two
+// participants. Require the actor in the authenticated role even when Jira
+// withheld the whole board. That path still supports private withdrawals.
+function checkHandoff(input: ForgeRequest) {
+  const { handoff, issues, role, names } = input
+  if (
+    !handoff ||
+    (role !== 'maya' && role !== 'sam') ||
+    handoff[role] !== participantId(input.actor) ||
+    input.bindingId !== handoffId(handoff) ||
+    !sameProject(handoff.search, handoff.adapter) ||
+    handoff.search === handoff.adapter ||
+    handoff.searchId === handoff.adapterId ||
+    !names.maya ||
+    !names.sam ||
+    Object.keys(names).length !== 2
+  )
+    throw Error('Unrecognized handoff')
+  if (!issues.length) return
+  const [api, adapter, alternative] = issues
+  if (
+    api.kind !== 'search' ||
+    api.key !== handoff.search ||
+    adapter?.kind !== 'adapter' ||
+    adapter.key !== handoff.adapter ||
+    issues.length > 3 ||
+    (alternative &&
+      (role !== 'sam' ||
+        alternative.kind !== 'shortcut' ||
+        !sameProject(api.key, alternative.key) ||
+        alternative.key === api.key ||
+        alternative.key === adapter.key))
+  )
+    throw Error('Invalid issue projection')
+}
+
 function checkBinding(input: ForgeRequest, config: JiraBinding) {
+  if (input.handoff) throw Error('Unexpected handoff')
   const roster = jiraRoster(config)
   if (
     config.cloudId !== input.cloudId ||
@@ -158,7 +210,8 @@ export async function authenticate(
         : input.path === '/api/state' || !input.body
     )
       throw new Error('Invalid operation')
-    checkBinding(input, readJiraBinding(env.MESITEIA_JIRA_BINDING ?? ''))
+    if (env.MESITEIA_JIRA_BINDING === 'discover') checkHandoff(input)
+    else checkBinding(input, readJiraBinding(env.MESITEIA_JIRA_BINDING ?? ''))
     await checkInvocation(input, token, appId, envId, keys)
     return input
   } catch {

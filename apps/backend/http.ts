@@ -25,7 +25,11 @@ import { verifyForge } from './forge'
 import { Commands } from './commands'
 import { parseCommand, parseControlRead } from './validation'
 
-export async function http(commands: Commands, m: Mode) {
+export async function http(
+  commands: Commands,
+  m: Mode,
+  authenticate = verifyForge,
+) {
   const sessions = m === 'LIVE' ? undefined : new DemoSessions(commands, m)
   function local(req: Request) {
     if (!sessions) throw new ForbiddenException()
@@ -90,7 +94,7 @@ export async function http(commands: Commands, m: Mode) {
     @HttpCode(200)
     async forge(@Req() req: RawBodyRequest<Request>) {
       if (m !== 'LIVE' || !req.rawBody) throw new ForbiddenException()
-      const input = await verifyForge(
+      const input = await authenticate(
         req.rawBody,
         req.get('authorization') ?? '',
         req.get('x-mesiteia-signature') ?? '',
