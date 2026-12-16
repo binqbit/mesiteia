@@ -7,7 +7,7 @@
   },
   "scripts": {
     "build": "tsc -p tsconfig.json",
-    "test": "node --no-wasm-tier-up --import tsx --test apps/backend/*.test.ts libs/*/*.test.ts",
+    "test": "node --no-wasm-tier-up --no-wasm-code-gc --import tsx --test --test-concurrency=3 apps/backend/*.test.ts libs/*/*.test.ts",
     "start": "node dist/apps/backend/main.js",
     "worker": "node dist/apps/worker/main.js",
     "demo": "node scripts/demo.mjs",
