@@ -150,6 +150,10 @@ const allowedActions: ReadonlySet<string> = new Set<Action['type']>([
   'cancelTask',
   'forgetTask',
   'readConversation',
+  'forgetChat',
+  'context',
+  'timeZone',
+  'colleague',
   'deleteConversation',
   'history',
 ])

@@ -1,8 +1,11 @@
+import type { PersonalContext } from './context'
+import type { ColleagueRequest, Exchange } from './colleagues'
+import type { MeetingSummary, MeetingTurn, Preparation } from './meeting'
 import type { Conversation, ConversationPreview } from './archive'
 import type { VoiceTask } from './tasks'
 
 // Shared wire types. Dates are UTC ISO strings. Identity is never an action parameter in LIVE.
-export type Role = 'maya' | 'sam'
+export type Role = 'maya' | 'sam' | `member-${number}`
 export interface Issue {
   key: string
   kind: 'search' | 'adapter' | 'filters' | 'shortcut'
@@ -18,6 +21,7 @@ export interface Note {
   // The only statements that can leave this owner's memory. No raw text is forwarded.
   preview: string[]
   sharedUntil?: string
+  automatic?: boolean
 }
 export type Standup = { id: string; createdAt: string } & (
   | {
@@ -25,13 +29,15 @@ export type Standup = { id: string; createdAt: string } & (
       validUntil?: never
       recap?: never
       discussion?: never
+      meeting?: never
       plan?: never
     }
   | {
       status: 'ready'
       validUntil: string
       recap: string
-      discussion: { role: Role; text: string }[]
+      discussion: MeetingTurn[]
+      meeting?: MeetingSummary
       plan: {
         id: string
         title: string
@@ -49,6 +55,8 @@ export interface State {
   notes: Note[]
   standups: Standup[] // newest first
   check: 'pending' | 'wrong-build' | 'passed' // simulated only
+  timeZone?: string
+  nextRun?: string
   scheduled: boolean // owner opts into daily standup
   partnerScheduled: boolean
   openai: boolean
@@ -58,6 +66,9 @@ export interface State {
   tasks?: VoiceTask[]
   history?: ConversationPreview[]
   notice?: string
+  context?: PersonalContext
+  exchanges?: Exchange[]
+  preparation?: Preparation
 }
 export type Action =
   | {
@@ -79,7 +90,8 @@ export type Action =
       planId: string
       decision: 'accepted' | 'declined'
     }
-  | { type: 'schedule'; enabled: boolean } // 09:00 UTC
+  | { type: 'schedule'; enabled: boolean }
+  | { type: 'timeZone'; timeZone: string }
   | { type: 'switch'; role: Role }
   | { type: 'reset' }
   | { type: 'check'; check: State['check'] }
@@ -90,10 +102,15 @@ export type Action =
   | { type: 'history'; before: string }
   | { type: 'readConversation'; id: string }
   | { type: 'deleteConversation'; id: string }
+  | { type: 'colleague'; request: ColleagueRequest }
+  | { type: 'forgetChat'; id: string }
+  | { type: 'context'; day: string }
 
 export interface Result {
   state: State
+  context?: PersonalContext
   reply?: string
+  exchangeId?: string
   continuation?: string
   noteId?: string
   history?: ConversationPreview[]

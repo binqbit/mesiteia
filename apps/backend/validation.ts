@@ -1,3 +1,4 @@
+import { colleagueRequest } from '../../libs/common/colleagues'
 import { z } from 'zod'
 import type { Action } from '../../libs/common/contract'
 import { Refusal } from '../../libs/assistant/workspace'
@@ -18,6 +19,35 @@ export function parseControlRead(input: unknown) {
   return result.data
 }
 const command = z.discriminatedUnion('type', [
+  z.strictObject({
+    requestId,
+    type: z.literal('context'),
+    day: z.iso
+      .date()
+      .refine((day) => day >= '1900-01-01' && day < '9999-01-01'),
+  }),
+  z.strictObject({
+    requestId,
+    type: z.literal('timeZone'),
+    timeZone: z
+      .string()
+      .min(1)
+      .max(80)
+      .refine((zone) => {
+        try {
+          new Intl.DateTimeFormat('en', { timeZone: zone })
+          return true
+        } catch {
+          return false
+        }
+      }),
+  }),
+  z.strictObject({ requestId, type: z.literal('forgetChat'), id }),
+  z.strictObject({
+    requestId,
+    type: z.literal('colleague'),
+    request: colleagueRequest,
+  }),
   z.strictObject({
     requestId,
     type: z.literal('message'),
@@ -74,7 +104,7 @@ const command = z.discriminatedUnion('type', [
   z.strictObject({
     requestId,
     type: z.literal('switch'),
-    role: z.enum(['maya', 'sam']),
+    role: z.union([z.enum(['maya', 'sam']), z.literal('member-1')]),
   }),
   z.strictObject({ requestId, type: z.literal('reset') }),
   z.strictObject({
