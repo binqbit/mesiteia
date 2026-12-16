@@ -31,7 +31,7 @@ async function read(key: string, user?: string) {
         displayName: api ? 'Jamie' : 'Alex',
       },
       summary: user ? 'Other viewer text' : key,
-      status: { name: 'In Progress' },
+      status: { name: 'In Progress', statusCategory: { key: 'indeterminate' } },
       description: 'confidential',
       issuelinks: [
         {
@@ -100,6 +100,32 @@ test('optional issues stay private and inaccessible alternatives are dropped', a
     ).issues.map((i: { key: string }) => i.key)
   assert.deepEqual(await run(config.maya), ['DEV-1', 'DEV-2'])
   assert.deepEqual(await run(config.sam), ['DEV-1', 'DEV-2', 'DEV-4'])
+})
+
+test('exclude completed alternatives by Jira category while keeping both linked issues', async () => {
+  for (const completed of [config.filters, config.shortcut]) {
+    const { json } = await signCommand(
+      state,
+      context,
+      JSON.stringify(config),
+      secret,
+      async (key, user) => {
+        const item = await read(key, user)
+        if (key === completed || key === config.search) {
+          item.fields.status = {
+            name: 'Shipped',
+            statusCategory: { key: 'done' },
+          }
+        }
+        return item
+      },
+    )
+    const open = completed === config.filters ? config.shortcut : config.filters
+    assert.deepEqual(
+      JSON.parse(json).issues.map((issue: { key: string }) => issue.key),
+      [config.search, config.adapter, open],
+    )
+  }
 })
 
 test('failed checks withhold the entire pair without blocking withdrawal', async () => {

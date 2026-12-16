@@ -4,7 +4,7 @@ The [local demo](../README.md) works without Atlassian accounts. This optional i
 
 ## Try an installed app
 
-Open **Apps → Mesiteia** in Jira. Both people should see the same linked work. Each person keeps separate notes. The integrator can also see their own available alternatives. Enter a short update, review which facts can leave the notebook and start a standup. Change the cursor answer without changing Jira and compare the proposed next steps. Team results stay in Mesiteia.
+Open **Apps → Mesiteia** in Jira. Both people should see the same linked work. Each person keeps separate notes. The integrator can also see their own available alternatives. Mesiteia drops an alternative when it reaches Jira’s Done category, even if the workflow calls that status “Shipped”. Enter a short update, review which facts can leave the notebook and start a standup. Change the cursor answer without changing Jira and compare the proposed next steps. Team results stay in Mesiteia.
 
 If the dependency disappears, check that both people can open both work items and that the assignment and link still match. Private withdrawal and deletion remain available when a Jira read fails. A setup or identity error blocks the connection. There is no automatic switch to fictional data.
 

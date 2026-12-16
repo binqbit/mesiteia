@@ -47,7 +47,9 @@ function parseIssue(
     ? assignee.displayName
     : undefined
   const links: unknown[] = Array.isArray(issuelinks) ? issuelinks : []
-  return { issue, name, links, id: raw.id }
+  const isDone =
+    isRecord(status.statusCategory) && status.statusCategory.key === 'done'
+  return { issue, name, links, id: raw.id, isDone }
 }
 
 async function readDependency(
@@ -121,7 +123,7 @@ async function readBoard(config: JiraBinding, role: Role, read: Reader) {
       }),
     )
     for (const alternative of alternatives)
-      if (alternative) issues.push(alternative.issue)
+      if (alternative && !alternative.isDone) issues.push(alternative.issue)
   }
   return {
     issues,
