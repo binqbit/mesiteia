@@ -1,0 +1,291 @@
+import { useState } from 'react'
+import {
+  ArrowRight,
+  AudioLines,
+  Check,
+  ChevronRight,
+  ChevronsUpDown,
+  CircleHelp,
+  LoaderCircle,
+  FolderKanban,
+  LockKeyhole,
+  Menu,
+  NotebookPen,
+  RotateCcw,
+  SquarePen,
+  UsersRound,
+} from 'lucide-react'
+import { type Page, type ScreenProps, Avatar, Dialog, firstName, partner } from './ui'
+import { Assistant } from './Assistant'
+import { Notes } from './Notes'
+import { Jira, Standups } from './Team'
+
+const pages = {
+  assistant: { label: 'Assistant', Icon: AudioLines },
+  notes: { label: 'My notes', Icon: NotebookPen },
+  standup: { label: 'Standup', Icon: UsersRound },
+  jira: { label: 'Jira work', Icon: FolderKanban },
+}
+
+type Popup = 'switch' | 'demo' | 'reset' | 'privacy'
+export function Workspace({
+  state,
+  page,
+  go,
+  busy,
+  run,
+  refresh,
+  checking,
+  blocked,
+}: ScreenProps & {
+  page: Page
+  refresh: () => Promise<void>
+  checking: boolean
+  blocked: boolean
+}) {
+  const [popup, setPopup] = useState<Popup>()
+  const [mobileNav, setMobileNav] = useState(false)
+  const [chatKey, setChatKey] = useState(0)
+  const demo = state.mode !== 'LIVE'
+  const name = state.names[state.role]
+  const peer = firstName(state.names[partner(state.role)])
+  const visible = page === 'assistant' && !blocked
+  const close = () => setPopup(undefined)
+  const navigate = (target: Page) => {
+    setMobileNav(false)
+    close()
+    go(target)
+  }
+  const screen = { state, go: navigate, run, busy }
+  const changeRole = async () => {
+    if (await run({ type: 'switch', role: partner(state.role) }, 'Switched to ' + peer)) close()
+  }
+
+  const nav = (
+    <>
+      <button className="brand" onClick={() => navigate('assistant')}>
+        <img src="./mark.svg" width="35" alt="" />
+        Mesiteia
+      </button>
+      <nav aria-label="Workspace">
+        {Object.entries(pages).map(([key, { label, Icon }]) => (
+          <button
+            key={key}
+            onClick={() => navigate(key as Page)}
+            aria-current={page === key ? 'page' : undefined}
+          >
+            <Icon />
+            {label}
+            {key === 'notes' && state.notes.length > 0 && (
+              <span className="count">{state.notes.length}</span>
+            )}
+            {key === 'standup' && state.standups[0]?.status === 'pending' && (
+              <LoaderCircle className="spin" />
+            )}
+          </button>
+        ))}
+      </nav>
+      <div className="side-footer">
+        {demo && (
+          <button
+            className="guide"
+            onClick={() => {
+              setMobileNav(false)
+              setPopup('demo')
+            }}
+          >
+            <span>
+              <CircleHelp /> Explore the demo <ChevronRight />
+            </span>
+            <small>Try both sides of a standup.</small>
+          </button>
+        )}
+        <button
+          className="profile"
+          onClick={() => {
+            setMobileNav(false)
+            setPopup(demo ? 'switch' : 'privacy')
+          }}
+        >
+          <Avatar role={state.role} name={name} />
+          <span>
+            <strong>{name}</strong>
+            <small>{state.project}</small>
+          </span>
+          {demo && <ChevronsUpDown />}
+        </button>
+      </div>
+    </>
+  )
+  return (
+    <div className="app">
+      <aside>{nav}</aside>
+      {mobileNav && (
+        <Dialog title="Workspace" close={() => setMobileNav(false)}>
+          <div className="mobile-nav">{nav}</div>
+        </Dialog>
+      )}
+      <main>
+        <header className="toolbar">
+          <button
+            className="icon mobile-only"
+            aria-label="Open navigation"
+            onClick={() => setMobileNav(true)}
+          >
+            <Menu />
+          </button>
+          <strong>{pages[page].label}</strong>
+          <div className="right">
+            {demo && (
+              <button className="demo-label" onClick={() => setPopup('demo')}>
+                <span />
+                {state.mode === 'DEMO' ? 'Demo' : 'Test'}
+                <span className="desktop"> mode</span>
+              </button>
+            )}
+            {visible && (
+              <button
+                className="plain"
+                onClick={() => setChatKey((key) => key + 1)}
+                disabled={busy}
+                aria-label="New chat"
+              >
+                <SquarePen />
+                <span className="desktop">New chat</span>
+              </button>
+            )}
+            {demo && (
+              <button
+                className="mobile-only"
+                aria-label="Switch person"
+                onClick={() => setPopup('switch')}
+              >
+                <Avatar name={name} role={state.role} />
+              </button>
+            )}
+          </div>
+        </header>
+        {state.notice && (
+          <div className="notice" role="status">
+            {state.notice}
+          </div>
+        )}
+        {state.allowance && <small className="allowance">{state.allowance}</small>}
+        <Assistant
+          {...screen}
+          key={JSON.stringify([chatKey, state.issues.map((issue) => issue.key).sort()])}
+          refresh={refresh}
+          visible={visible}
+          privacy={() => setPopup('privacy')}
+        />
+        {checking && (
+          <div className="loader" role="status">
+            <LoaderCircle className="spin" />
+            Checking access…
+          </div>
+        )}
+        {!checking && page === 'notes' && <Notes {...screen} />}
+        {!checking && page === 'standup' && (
+          <Standups {...screen} refresh={refresh} switchRole={demo ? changeRole : undefined} />
+        )}
+        {!checking && page === 'jira' && <Jira {...screen} refresh={refresh} />}
+      </main>
+      {popup === 'switch' && (
+        <Dialog title="Switch person" close={close}>
+          <p>
+            Each demo participant has separate notes and a personal plan. Switching ends your
+            current chat or call.
+          </p>
+          {([state.role, partner(state.role)] as const).map((role) => (
+            <button
+              className="person row"
+              key={role}
+              disabled={busy || role === state.role}
+              onClick={changeRole}
+            >
+              <Avatar name={state.names[role]} role={role} />
+              <span>
+                {state.names[role]}
+                <small>{role === 'maya' ? 'Search API' : 'Search adapter'}</small>
+              </span>
+              {role === state.role ? <Check /> : <ArrowRight />}
+            </button>
+          ))}
+        </Dialog>
+      )}
+      {popup === 'demo' && (
+        <Dialog title="Explore the demo" close={close}>
+          <p>
+            Maya owns the search API. Sam needs it to build the adapter. Jira still shows the
+            adapter as blocked. Can Sam start today?
+          </p>
+          <ol className="steps">
+            <li>Run standup. Read your plan and switch people to see the other side.</li>
+            <li>
+              As Maya, edit the search note to say “The format is stable, but the cursor will
+              change.” Review the preview and share it again.
+            </li>
+            <li>Run standup again as Sam. Compare the new plan with the same Jira tasks.</li>
+          </ol>
+          <p className="muted">
+            People and Jira data are simulated. This workspace saves your changes.{' '}
+            {state.openai ? 'Chat uses OpenAI.' : 'Chat uses local rules.'}{' '}
+            {state.realtime && 'Calls use OpenAI Realtime.'}
+          </p>
+          <footer>
+            <button className="plain" onClick={() => setPopup('reset')}>
+              <RotateCcw />
+              Reset demo
+            </button>
+            <button className="primary" onClick={() => navigate('standup')}>
+              Open standup <ArrowRight />
+            </button>
+          </footer>
+        </Dialog>
+      )}
+      {popup === 'reset' && (
+        <Dialog title="Reset the demo?" close={close}>
+          <p>
+            This clears both participants’ notes, approvals and plans in this demo and restores the
+            starting example.
+          </p>
+          <footer>
+            <button className="secondary" onClick={close}>
+              Cancel
+            </button>
+            <button
+              className="primary danger"
+              disabled={busy}
+              onClick={() => run({ type: 'reset' }, 'Demo reset')}
+            >
+              Reset demo
+            </button>
+          </footer>
+        </Dialog>
+      )}
+      {popup === 'privacy' && (
+        <Dialog title="Personal memory" close={close}>
+          <p>
+            <LockKeyhole /> Your agent keeps short notes you can inspect, edit and delete. A standup
+            can use only the approved work details you share.
+          </p>
+          {!state.openai && (
+            <p>
+              Rule-based chat understands a few work updates. For anything else, start with
+              “Remember” to save a private note. For example, “Remember I’m away on Friday.”
+            </p>
+          )}
+          <p>
+            Starting a new chat clears this conversation from the screen. Your saved notes remain
+            until you remove them.
+          </p>
+          <footer>
+            <button className="primary" onClick={() => navigate('notes')}>
+              Review my notes <ArrowRight />
+            </button>
+          </footer>
+        </Dialog>
+      )}
+    </div>
+  )
+}

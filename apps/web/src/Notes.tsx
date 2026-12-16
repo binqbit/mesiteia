@@ -1,0 +1,326 @@
+import { useState } from 'react'
+import {
+  Clock3,
+  LockKeyhole,
+  NotebookPen,
+  Pencil,
+  Plus,
+  Search,
+  Share2,
+  Trash2,
+} from 'lucide-react'
+import type { Note } from '../../../libs/common/contract'
+import { dateLabel, Dialog, firstName, partner, type ScreenProps } from './ui'
+
+type Edit =
+  { kind: 'create' } | { kind: 'edit' | 'share' | 'forget'; id: string; updatedAt: string }
+const hours = [1, 8, 24] as const
+const shared = (note: Note) => !!note.sharedUntil
+const sources = { chat: 'Chat', manual: 'Written note', voice: 'Call' }
+
+export function Notes({ state, run, busy }: ScreenProps) {
+  const [tab, setTab] = useState<'all' | 'shared'>('all')
+  const [query, setQuery] = useState('')
+  const [edit, setEdit] = useState<Edit>()
+  const [draft, setDraft] = useState('')
+  const [duration, setDuration] = useState<(typeof hours)[number]>(8)
+  const audience = firstName(state.names[partner(state.role)])
+  const found = state.notes.find((note) => edit && edit.kind !== 'create' && note.id === edit.id)
+  const filtered = state.notes.filter(
+    (note) =>
+      (tab === 'all' || shared(note)) &&
+      (tab === 'all' ? note.text : note.preview.join(' '))
+        .toLowerCase()
+        .includes(query.toLowerCase().trim()),
+  )
+  const start = (kind: 'edit' | 'share' | 'forget', note: Note) => {
+    setDraft(kind === 'edit' ? note.text : '')
+    setEdit({ kind, id: note.id, updatedAt: note.updatedAt })
+  }
+  const close = () => {
+    setEdit(undefined)
+    setDraft('')
+  }
+
+  async function save() {
+    if (!draft.trim()) return
+    const result = await run(
+      { type: 'save', text: draft.trim(), id: found?.id },
+      'Private note saved',
+    )
+    if (result) {
+      setTab('all')
+      setQuery('')
+      close()
+    }
+  }
+
+  return (
+    <div className="scroll">
+      <section className="content">
+        <header className="page-head">
+          <div>
+            <h1>My notes</h1>
+            <p>What your assistant remembers across conversations.</p>
+          </div>
+          <button className="primary" onClick={() => setEdit({ kind: 'create' })}>
+            <Plus />
+            New note
+          </button>
+        </header>
+        <div className="filters">
+          <div className="segmented">
+            <button aria-pressed={tab === 'all'} onClick={() => setTab('all')}>
+              All notes
+            </button>
+            <button aria-pressed={tab === 'shared'} onClick={() => setTab('shared')}>
+              Shared details
+            </button>
+          </div>
+          <label className="search">
+            <Search />
+            <input
+              type="search"
+              aria-label="Search notes"
+              placeholder="Search notes"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+            />
+          </label>
+        </div>
+        {tab === 'shared' && (
+          <p className="muted">
+            Only these details may reach {audience} in a standup. Original notes stay private.
+          </p>
+        )}
+        {filtered.map((note) => (
+          <article className="panel note" key={note.id}>
+            <div className="row meta">
+              <span>{sources[note.source]}</span> ·{' '}
+              <time dateTime={note.updatedAt}>{dateLabel(note.updatedAt)}</time>
+              {shared(note) ? (
+                <span className="tag green">
+                  <Share2 />
+                  Details shared
+                </span>
+              ) : (
+                <span className="tag">
+                  <LockKeyhole />
+                  Private
+                </span>
+              )}
+            </div>
+            {tab === 'all' ? (
+              <p className="note-text">{note.text}</p>
+            ) : (
+              <ul>
+                {note.preview.map((line, i) => (
+                  <li key={i}>{line}</li>
+                ))}
+              </ul>
+            )}
+            {shared(note) && note.sharedUntil && (
+              <small className="row muted">
+                <Clock3 />
+                For {audience} until {dateLabel(note.sharedUntil, true)}
+              </small>
+            )}
+            <footer>
+              {tab === 'all' && (
+                <>
+                  <button className="plain" onClick={() => start('edit', note)}>
+                    <Pencil />
+                    Edit
+                  </button>
+                  <button className="plain" onClick={() => start('forget', note)}>
+                    <Trash2 />
+                    Delete
+                  </button>
+                </>
+              )}
+              <button className="plain accent" onClick={() => start('share', note)}>
+                <Share2 />
+                {shared(note) ? 'Review sharing' : 'Preview & share'}
+              </button>
+            </footer>
+          </article>
+        ))}
+        {!filtered.length && (
+          <div className="blank">
+            <NotebookPen />
+            <h2>
+              {query
+                ? 'No matching notes'
+                : tab === 'shared'
+                  ? 'Nothing shared yet'
+                  : 'Your notebook is ready'}
+            </h2>
+            <p>
+              {query
+                ? 'Try a shorter search.'
+                : tab === 'shared'
+                  ? 'Open a note to review what you can share.'
+                  : 'Save your first note here or talk to your assistant.'}
+            </p>
+          </div>
+        )}
+      </section>
+      {edit && (
+        <Dialog
+          title={
+            {
+              create: 'New note',
+              edit: 'Edit note',
+              share: 'Sharing details',
+              forget: 'Delete this note?',
+            }[edit.kind]
+          }
+          close={close}
+        >
+          {edit.kind !== 'create' && (!found || found.updatedAt !== edit.updatedAt) ? (
+            <p>This note changed. Close and open the latest version before continuing.</p>
+          ) : edit.kind === 'create' || edit.kind === 'edit' ? (
+            <form
+              onSubmit={(e) => {
+                e.preventDefault()
+                void save()
+              }}
+            >
+              <p>
+                {found && shared(found)
+                  ? 'Editing withdraws shared details and invalidates affected plans. Review the updated note before sharing again.'
+                  : 'Only you can see the original note.'}
+              </p>
+              <textarea
+                aria-label="Note"
+                autoFocus
+                rows={6}
+                placeholder="What would you like to remember?"
+                maxLength={2000}
+                value={draft}
+                onChange={(e) => setDraft(e.target.value)}
+              />
+              <small className="muted">{draft.length} / 2,000</small>
+              <footer>
+                <button className="secondary" type="button" onClick={close}>
+                  Cancel
+                </button>
+                <button
+                  className="primary"
+                  disabled={busy || !draft.trim() || draft.trim() === found?.text}
+                >
+                  Save note
+                </button>
+              </footer>
+            </form>
+          ) : (
+            found &&
+            (edit.kind === 'forget' ? (
+              <>
+                <p>
+                  Remove this note from memory and withdraw its details. Affected plans will need
+                  review. Information someone already saw cannot be recalled.
+                </p>
+                <footer>
+                  <button className="secondary" onClick={close}>
+                    Cancel
+                  </button>
+                  <button
+                    className="primary danger"
+                    disabled={busy}
+                    onClick={async () => {
+                      if (await run({ type: 'forget', id: found.id }, 'Note deleted')) close()
+                    }}
+                  >
+                    Delete note
+                  </button>
+                </footer>
+              </>
+            ) : found.preview.length ? (
+              <>
+                <p>
+                  Only these details can go to <strong>{state.names[partner(state.role)]}</strong>{' '}
+                  for a standup in {state.project}.
+                </p>
+                <ul className="preview">
+                  {found.preview.map((line, i) => (
+                    <li key={i}>{line}</li>
+                  ))}
+                </ul>
+                {shared(found) && found.sharedUntil ? (
+                  <p>
+                    Shared until {dateLabel(found.sharedUntil, true)}. Withdrawal stops future use
+                    and invalidates affected plans.
+                  </p>
+                ) : (
+                  <div className="row">
+                    Share for
+                    <div className="segmented">
+                      {hours.map((n) => (
+                        <button
+                          key={n}
+                          aria-pressed={duration === n}
+                          onClick={() => setDuration(n)}
+                        >
+                          {n}h
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                )}
+                <footer>
+                  <button className="plain" onClick={close}>
+                    Close
+                  </button>
+                  {shared(found) ? (
+                    <button
+                      className="primary danger"
+                      disabled={busy}
+                      onClick={async () => {
+                        if (await run({ type: 'withdraw', id: found.id }, 'Sharing withdrawn'))
+                          close()
+                      }}
+                    >
+                      Withdraw sharing
+                    </button>
+                  ) : (
+                    <button
+                      className="primary"
+                      disabled={busy}
+                      onClick={async () => {
+                        if (
+                          await run(
+                            { type: 'share', id: found.id, hours: duration },
+                            'Details shared with ' + audience,
+                          )
+                        )
+                          close()
+                      }}
+                    >
+                      Share with {audience}
+                    </button>
+                  )}
+                </footer>
+              </>
+            ) : (
+              <>
+                <p>
+                  This note has no work details your agent can safely share. Keep it private, or
+                  clarify the relevant dependency.
+                </p>
+                <footer>
+                  <button className="secondary" onClick={close}>
+                    Close
+                  </button>
+                  <button className="primary" onClick={() => start('edit', found)}>
+                    Edit note
+                  </button>
+                </footer>
+              </>
+            ))
+          )}
+        </Dialog>
+      )}
+    </div>
+  )
+}

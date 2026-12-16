@@ -1,0 +1,341 @@
+import { useState } from 'react'
+import {
+  ArrowRight,
+  ArrowLeftRight,
+  CalendarClock,
+  Check,
+  ChevronDown,
+  ClipboardList,
+  ExternalLink,
+  Link2,
+  LoaderCircle,
+  LockKeyhole,
+  RefreshCw,
+  UsersRound,
+} from 'lucide-react'
+import { Avatar, dateLabel, firstName, partner, type ScreenProps } from './ui'
+import type { Issue, State } from '../../../libs/common/contract'
+
+function WorkItem({ issue }: { issue: Issue }) {
+  const { key, summary, status, url } = issue
+  return (
+    <div className="issue">
+      <span className="task-key">
+        {url?.startsWith('https://') ? (
+          <a href={url} target="_blank" rel="noreferrer">
+            {key}
+            <ExternalLink />
+          </a>
+        ) : (
+          key
+        )}
+      </span>
+      <strong>{summary}</strong>
+      <span className="tag">{status}</span>
+    </div>
+  )
+}
+
+const checks: Record<State['check'], string> = {
+  pending: 'Test pending',
+  'wrong-build': 'Build 183 passed',
+  passed: 'Build 184 passed',
+}
+
+export function Jira({
+  state,
+  busy,
+  run,
+  refresh,
+}: ScreenProps & { refresh: () => Promise<void> }) {
+  const [loading, setLoading] = useState(false)
+  const local = state.mode !== 'LIVE'
+  return (
+    <div className="scroll">
+      <section className="content">
+        <header className="page-head">
+          <div>
+            <h1>Jira work</h1>
+            <p>
+              {local
+                ? 'Example tasks for this demo.'
+                : 'Current tasks from your connected Jira project.'}{' '}
+              Read-only.
+            </p>
+          </div>
+          <button
+            className="secondary"
+            disabled={loading || busy}
+            onClick={async () => {
+              setLoading(true)
+              try {
+                await refresh()
+              } finally {
+                setLoading(false)
+              }
+            }}
+          >
+            <RefreshCw className={loading ? 'spin' : ''} />
+            Refresh
+          </button>
+        </header>
+        <div className="panel">
+          <div className="eyebrow">
+            <Link2 />
+            {state.project} · {local ? 'Simulated Jira' : 'Jira Cloud'}
+          </div>
+          {state.issues.length ? (
+            state.issues.map((issue) => <WorkItem key={issue.key} issue={issue} />)
+          ) : (
+            <p>Work unavailable. Check project access and Mesiteia settings.</p>
+          )}
+        </div>
+        {local && (
+          <div className="panel">
+            <h2>Contract check</h2>
+            <p>
+              Simulate a v2 check in staging. The adapter targets build 184. Run a new standup to
+              see how the result changes your plan.
+            </p>
+            <div className="segmented sim">
+              {(Object.keys(checks) as State['check'][]).map((check) => (
+                <button
+                  key={check}
+                  disabled={busy}
+                  aria-pressed={state.check === check}
+                  onClick={() => run({ type: 'check', check }, 'Simulation updated')}
+                >
+                  {checks[check]}
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+      </section>
+    </div>
+  )
+}
+
+export function Standups({
+  state,
+  go,
+  busy,
+  run,
+  switchRole,
+  refresh,
+}: ScreenProps & { switchRole?: () => Promise<void>; refresh: () => Promise<void> }) {
+  const [checking, setChecking] = useState(false)
+  const [selectedId, setSelectedId] = useState('')
+  const person = firstName(state.names[partner(state.role)])
+  const selected = state.standups.find((s) => s.id === selectedId) || state.standups[0]
+  const plan = selected?.plan
+  async function review(id: string) {
+    setChecking(true)
+    setSelectedId(id)
+    try {
+      await refresh()
+    } finally {
+      setChecking(false)
+    }
+  }
+  const pending = state.standups[0]?.status === 'pending'
+
+  return (
+    <div className="scroll">
+      <section className="content">
+        <header className="page-head">
+          <div>
+            <h1>Agent standup</h1>
+            <p>Your agent and {person}’s compare approved work details.</p>
+          </div>
+          <button
+            className="primary"
+            disabled={pending || checking || busy || !state.issues.length}
+            onClick={async () => {
+              if (await run({ type: 'standup' })) setSelectedId('')
+            }}
+          >
+            {pending ? (
+              <>
+                <LoaderCircle className="spin" />
+                Running…
+              </>
+            ) : (
+              <>
+                <UsersRound />
+                Run standup
+              </>
+            )}
+          </button>
+        </header>
+        <div className="row between team-strip">
+          <button className="plain" onClick={() => go('jira')}>
+            <Link2 />
+            {state.project} · {state.mode === 'LIVE' ? 'Jira' : checks[state.check]}
+            <ArrowRight />
+          </button>
+          {switchRole && (
+            <button className="plain accent" disabled={busy} onClick={switchRole}>
+              <ArrowLeftRight />
+              Switch to {person}
+            </button>
+          )}
+        </div>
+        {!state.issues.length ? (
+          <div className="panel">The linked work is unavailable. Check Jira access.</div>
+        ) : !selected ? (
+          <div className="panel introduction">
+            <div className="people">
+              {(['maya', 'sam'] as const).map((role) => (
+                <Avatar key={role} name={state.names[role]} role={role} />
+              ))}
+            </div>
+            <h2>Can the adapter start today?</h2>
+            <p>
+              The agents check whether the response format and cursor are stable enough for sample
+              tests. You each get a personal plan. Jira stays unchanged.
+            </p>
+            <button className="secondary" onClick={() => go('notes')}>
+              Review shared details <ArrowRight />
+            </button>
+          </div>
+        ) : (
+          <>
+            <div className="row between selection">
+              {state.standups.length > 1 ? (
+                <select
+                  aria-label="Standup history"
+                  disabled={checking || busy}
+                  value={selected.id}
+                  onChange={(e) => void review(e.target.value)}
+                >
+                  {state.standups.map((s, i) => (
+                    <option key={s.id} value={s.id}>
+                      {i === 0 ? 'Latest · ' : ''}
+                      {dateLabel(s.createdAt)} · {s.status}
+                    </option>
+                  ))}
+                </select>
+              ) : (
+                <small className="muted">{dateLabel(selected.createdAt, true)}</small>
+              )}
+            </div>
+            {checking ? (
+              <div className="loader" role="status">
+                <LoaderCircle className="spin" />
+                Checking access…
+              </div>
+            ) : selected.status === 'pending' ? (
+              <div className="panel row" role="status">
+                <LoaderCircle className="spin" />
+                Checking the dependency. You can leave this page while the agents work.
+              </div>
+            ) : selected.status === 'outdated' ? (
+              <div className="panel">
+                <h2>This plan needs a fresh check</h2>
+                <p>Review shared details and run standup again.</p>
+              </div>
+            ) : (
+              <>
+                {plan && (
+                  <article className="panel plan">
+                    <div className="row between">
+                      <div className="eyebrow">
+                        <LockKeyhole />
+                        {firstName(state.names[state.role])}’s personal plan
+                      </div>
+                      <span className={'tag ' + (plan.decision === 'accepted' ? 'green' : '')}>
+                        {plan.decision}
+                      </span>
+                    </div>
+                    <h2>{plan.title}</h2>
+                    <ul>
+                      {plan.steps.map((step, index) => (
+                        <li key={index}>{step}</li>
+                      ))}
+                    </ul>
+                    {plan.decision === 'proposed' && (
+                      <footer>
+                        <button
+                          className="plain"
+                          disabled={busy}
+                          onClick={() =>
+                            run(
+                              { type: 'decision', id: selected.id, decision: 'declined' },
+                              'Plan declined',
+                            )
+                          }
+                        >
+                          Decline
+                        </button>
+                        <button
+                          className="primary"
+                          disabled={busy}
+                          onClick={() =>
+                            run(
+                              { type: 'decision', id: selected.id, decision: 'accepted' },
+                              'Personal plan accepted',
+                            )
+                          }
+                        >
+                          <Check />
+                          Accept plan
+                        </button>
+                      </footer>
+                    )}
+                  </article>
+                )}
+                <article className="panel">
+                  <div className="eyebrow">
+                    <UsersRound />
+                    Shared recap
+                  </div>
+                  <p>{selected.recap || 'There is no shared update yet.'}</p>
+                  {!!selected.discussion?.length && (
+                    <details>
+                      <summary>
+                        <ClipboardList />
+                        Detailed report <ChevronDown />
+                      </summary>
+                      {selected.discussion.map(({ role, text }, index) => (
+                        <div className="exchange" key={index}>
+                          <Avatar role={role} name={state.names[role]} />
+                          <div>
+                            <strong>{state.names[role]}’s agent</strong>
+                            <p>{text}</p>
+                          </div>
+                        </div>
+                      ))}
+                    </details>
+                  )}
+                </article>
+              </>
+            )}
+          </>
+        )}
+        <div className="panel row schedule">
+          <CalendarClock />
+          <div>
+            <strong>Daily standup at 09:00 UTC</strong>
+            <small>
+              {state.partnerScheduled ? person + ' has opted in.' : 'Both people need to opt in.'}{' '}
+              Current sharing limits apply.
+            </small>
+          </div>
+          <button
+            className="toggle"
+            aria-label="Daily standup"
+            role="switch"
+            aria-checked={state.scheduled}
+            disabled={busy}
+            onClick={() =>
+              run({ type: 'schedule', enabled: !state.scheduled }, 'Schedule preference saved')
+            }
+          >
+            <span />
+          </button>
+        </div>
+      </section>
+    </div>
+  )
+}
