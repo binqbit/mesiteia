@@ -1,0 +1,107 @@
+import type { Role } from '../../../libs/common/contract'
+import type { Query } from '../../../libs/database/store'
+import { Refusal } from '../../../libs/assistant/workspace'
+
+function usd(value?: string) {
+  if (!value || !/^\d{1,6}(?:\.\d{1,6})?$/.test(value))
+    throw Error('Missing or invalid AI allowance')
+  return Math.round(Number(value) * 1000000)
+}
+export function funding(env: NodeJS.ProcessEnv) {
+  if (env.OPENAI_CHAT !== 'true' && env.OPENAI_VOICE !== 'true') return
+  if (!env.OPENAI_API_KEY?.trim()) throw Error('AI enabled without a key')
+  const daily = usd(env.OPENAI_DAILY_USD),
+    standup = usd(env.OPENAI_STANDUP_USD)
+  const fund = usd(env.OPENAI_FUND_USD),
+    person = usd(env.OPENAI_PERSON_USD)
+  if (!person || !standup || !fund || standup >= daily || standup >= fund)
+    throw Error('Invalid AI allowances')
+  return {
+    key: env.OPENAI_API_KEY,
+    chat: env.OPENAI_CHAT === 'true',
+    voice: env.OPENAI_VOICE === 'true',
+    daily,
+    standup,
+    fund,
+    person,
+  }
+}
+export type Funding = NonNullable<ReturnType<typeof funding>>
+export interface Allocation {
+  space: string
+  owner: Role
+  id: string
+}
+const day = (at: number) => Math.floor(at / 86400000)
+
+// Admission runs under the same workspace lock as the command receipt.
+// The standup reserve remains untouched by both private users.
+export async function balance(
+  q: Query,
+  config: Funding,
+  space: string,
+  owner: Role,
+  at: number,
+) {
+  const [row] = await q(
+    `SELECT SUM(GREATEST(reserved,cost)) AS total,
+    SUM(GREATEST(reserved,cost)) FILTER (WHERE day=$2) AS daily,
+    SUM(GREATEST(reserved,cost)) FILTER (WHERE day=$2 AND owner=$3) AS personal
+    FROM spending WHERE space=$1`,
+    [space, day(at), owner],
+  )
+  return Math.max(
+    0,
+    Math.min(
+      config.fund - config.standup - Number(row.total),
+      config.daily - config.standup - Number(row.daily),
+      config.person - Number(row.personal),
+    ),
+  )
+}
+export async function reserve(
+  q: Query,
+  a: Allocation,
+  at: number,
+  available: number,
+  amount: number,
+) {
+  if (available < amount)
+    throw new Refusal(
+      'There is too little allowance for this request. Manual notes and standup are still available.',
+    )
+  const created = await q(
+    'INSERT INTO spending(space,id,owner,day,reserved) VALUES($1,$2,$3,$4,$5) ON CONFLICT DO NOTHING RETURNING id',
+    [a.space, a.id, a.owner, day(at), amount],
+  )
+  if (!created.length) throw new Refusal('This request was already received.')
+}
+export async function meter(
+  q: Query,
+  a: Allocation,
+  responseId: string,
+  cost: number,
+) {
+  if (!Number.isSafeInteger(cost) || cost < 0) throw Error('Invalid usage')
+  const added = await q(
+    'INSERT INTO usage_events(space,id,response,cost) VALUES($1,$2,$3,$4) ON CONFLICT DO NOTHING RETURNING id',
+    [a.space, a.id, responseId, cost],
+  )
+  if (added.length)
+    await q('UPDATE spending SET cost=cost+$3 WHERE space=$1 AND id=$2', [
+      a.space,
+      a.id,
+      cost,
+    ])
+  const [row] = await q(
+    'SELECT cost,reserved FROM spending WHERE space=$1 AND id=$2',
+    [a.space, a.id],
+  )
+  return Number(row.reserved) - Number(row.cost)
+}
+export async function settle(q: Query, a: Allocation) {
+  await q('UPDATE spending SET reserved=0 WHERE space=$1 AND id=$2', [
+    a.space,
+    a.id,
+  ])
+}

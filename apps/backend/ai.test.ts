@@ -1,0 +1,94 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { migrate, openDatabase } from '../../libs/database/store'
+import { newSpace, sampleViewer } from '../../libs/assistant/standup'
+import { view, Refusal } from '../../libs/assistant/workspace'
+import { funding, balance, reserve, meter, settle } from './ai/budget'
+import { prepareText, textCost, requestText } from './ai/text'
+
+const config = funding({
+  OPENAI_API_KEY: 'test-only',
+  OPENAI_CHAT: 'true',
+  OPENAI_PERSON_USD: '1',
+  OPENAI_DAILY_USD: '1.50',
+  OPENAI_STANDUP_USD: '0.25',
+  OPENAI_FUND_USD: '2',
+})!
+test('only explicit, funded AI may run', () => {
+  assert.equal(funding({ OPENAI_API_KEY: 'ignored' }), undefined)
+  assert.throws(() => funding({ OPENAI_CHAT: 'true' }))
+  assert.equal(textCost(1000, 1000, 500), 4913)
+})
+test('the personal allowance, reserve, open holds and provider event deduplication are independent', async () => {
+  const db = await openDatabase('memory://')
+  try {
+    await migrate(db, 'TEST')
+    await db.tx(async (q) => {
+      const a = { space: 'test', owner: 'maya' as const, id: '1' }
+      const now = Date.now()
+      const available = () => balance(q, config, a.space, a.owner, now)
+      assert.equal(await available(), 1000000)
+      await reserve(q, a, now, await available(), 850000)
+      assert.equal(await available(), 150000)
+      await assert.rejects(
+        reserve(q, { ...a, id: '2' }, now, await available(), 150001),
+        Refusal,
+      )
+      await meter(q, a, 'resp1', 400000)
+      await meter(q, a, 'resp1', 400000)
+      assert.equal(await available(), 150000)
+      await settle(q, a)
+      assert.equal(await available(), 600000)
+      assert.equal(await balance(q, config, a.space, 'sam', now), 850000)
+      assert.equal(
+        await balance(q, config, a.space, a.owner, now + 86400000),
+        1000000,
+      )
+    })
+  } finally {
+    await db.close()
+  }
+})
+test('text adapter sends only the current owner view and validates a billable result', async () => {
+  const now = Date.now(),
+    state = view(newSpace(now, 'TEST'), sampleViewer('maya'), now)
+  const request = prepareText(
+    state,
+    { type: 'message', text: 'Please remember I am away on Friday.' },
+    false,
+  )
+  assert.doesNotMatch(request.body, /shortcut/)
+  assert.equal(JSON.parse(request.body).store, false)
+  const data = await requestText('test-only', request.body, async () =>
+    Response.json({
+      id: 'r1',
+      status: 'completed',
+      usage: { input_tokens: 1000, output_tokens: 100 },
+      output: [
+        {
+          type: 'message',
+          content: [
+            {
+              type: 'output_text',
+              text: JSON.stringify({
+                reply: 'Understood.',
+                note: 'Away Friday.',
+              }),
+            },
+          ],
+        },
+      ],
+    }),
+  )
+  assert.equal(data.cost, 1200)
+  assert.equal(data.turn?.note, 'Away Friday.')
+  assert.ok(request.reserve > data.cost)
+  await assert.rejects(
+    requestText(
+      'test-only',
+      request.body,
+      async () => new Response(null, { status: 429 }),
+    ),
+    /limit/,
+  )
+})
