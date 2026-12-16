@@ -2,7 +2,12 @@ import { createHash, randomUUID } from 'node:crypto'
 import type { Issue, Note, Role, Standup, State } from '../common/contract'
 import { demoWorkspaces } from '../common/workspaces'
 import { active, createNote, facts } from './memory'
+import { roles, type Activity } from './scheduling'
+import type { DiscussionGuide } from './meeting-model'
+import { agendaFor, discuss, type Outcome } from './meeting'
+import type { Preparation } from '../common/meeting'
 import { nextMorning, projectZone } from './calendar'
+import type { ExchangeRecord } from './colleagues'
 
 export type Pair<T> = Record<Role, T>
 export type Viewer = Pick<
@@ -14,18 +19,21 @@ export interface Meeting {
   createdAt: string
   // A new grant, expiry or edit makes a previous meeting unusable.
   revision: number
+  roster?: Role[]
   deadline: number
   decisions: Partial<Pair<{ planId: string; value: 'accepted' | 'declined' }>>
   record?: Pick<
     Extract<Standup, { status: 'ready' }>,
-    'recap' | 'discussion'
+    'recap' | 'discussion' | 'meeting'
   > & { outcome: Outcome }
 }
 export interface Space {
   notes: Pair<Note[]>
   scheduled: Pair<boolean>
+  activity?: Activity
   timeZone?: string
   nextRun?: number
+  exchanges?: ExchangeRecord[]
   revision: number
   meetings: Meeting[]
   check: State['check']
@@ -70,14 +78,18 @@ export function sampleViewer(
     role,
     project: workspace.label,
     issues,
-    names: { maya: 'Maya', sam: 'Sam' },
+    names: {
+      maya: 'Maya',
+      sam: 'Sam',
+      ...(workspace.id === 'birch' && { 'member-1': 'Jo' }),
+    },
   }
 }
 
 export function newSpace(at: number, mode: State['mode']): Space {
   const space: Space = {
     notes: { maya: [], sam: [] },
-    scheduled: { maya: false, sam: false },
+    scheduled: { maya: true, sam: true },
     timeZone: projectZone,
     revision: 0,
     meetings: [],
@@ -92,7 +104,8 @@ export function newSpace(at: number, mode: State['mode']): Space {
         role,
         at,
       )
-      note.sharedUntil = new Date(at + 86400000).toISOString()
+      // Cover the first automatic standup after a full local day.
+      note.sharedUntil = new Date(at + 48 * 3600000).toISOString()
       space.notes[role].push(note)
     }
   }
@@ -111,8 +124,23 @@ export function invalidate(space: Space) {
     m.decisions = {}
   }
 }
+function sameAudience(m: Meeting, roster: Role[]) {
+  const original = m.roster ?? ['maya', 'sam']
+  return (
+    roster.length === original.length &&
+    roster.every((role) => original.includes(role))
+  )
+}
+
 function current(m: Meeting, s: Space, at: number) {
-  return m.revision === s.revision && m.deadline > at
+  return (
+    m.revision === s.revision && m.deadline > at && sameAudience(m, roles(s))
+  )
+}
+
+export function pendingMeeting(s: Space, id: string, at: number) {
+  const m = s.meetings.find((item) => item.id === id)
+  return m && !m.record && current(m, s, at) ? m : undefined
 }
 
 export function nextStandup(at: number, zone = projectZone) {
@@ -133,6 +161,7 @@ export function begin(s: Space, at: number) {
     id: randomUUID(),
     createdAt: new Date(at).toISOString(),
     revision: s.revision,
+    roster: roles(s),
     deadline,
     decisions: {},
   }
@@ -140,78 +169,31 @@ export function begin(s: Space, at: number) {
   return meeting.id
 }
 
-type Outcome =
-  'conflict' | 'wait' | 'alternative' | 'samples' | 'review' | 'risk'
-export function finish(s: Space, id: string, at: number) {
-  const m = s.meetings.find((x) => x.id === id)
-  if (!m || m.record || !current(m, s, at)) return false
-  const allowed = (role: Role) =>
-    new Set(
-      s.notes[role].filter((n) => active(n, at)).flatMap((n) => n.preview),
-    )
-  const maya = allowed('maya'),
-    sam = allowed('sam')
-  const discussion: NonNullable<Standup['discussion']> = []
-  function say(role: Role, text: string) {
-    discussion.push({ role, text })
-  }
-  function ask(question: string, yes: string, no: string) {
-    say('sam', question)
-    const answer = [yes, no].filter((f) => maya.has(f))
-    say(
-      'maya',
-      answer.length === 2
-        ? 'These updates conflict. Please confirm the latest position.'
-        : (answer[0] ?? 'I don’t have a confirmed answer to share.'),
-    )
-    return answer.length === 2 ? 'conflict' : answer[0]
-  }
-  const format = ask(
-    'Is the search response format settled?',
-    facts.stable,
-    facts.changing,
-  )
-  const cursor =
-    format === facts.stable
-      ? ask(
-          'Can the adapter rely on the pagination cursor?',
-          facts.fixed,
-          facts.moving,
-        )
-      : undefined
-  const risk = maya.has(facts.risk) || sam.has(facts.risk)
-  if (maya.has(facts.pending)) say('maya', facts.pending)
-  if (sam.has(facts.mock)) say('sam', facts.mock)
-  for (const role of ['maya', 'sam'] as const)
-    for (const f of allowed(role))
-      if (f.startsWith('Unavailable') || f === facts.risk) say(role, f)
-  const outcome: Outcome = risk
-    ? 'risk'
-    : format === 'conflict' || cursor === 'conflict'
-      ? 'conflict'
-      : format === facts.changing || cursor === facts.moving
-        ? 'alternative'
-        : cursor !== facts.fixed || !sam.has(facts.mock)
-          ? 'wait'
-          : s.check === 'passed'
-            ? 'review'
-            : 'samples'
-  const recap = {
-    risk: 'Check the deployed version before any integration work.',
-    conflict:
-      'The updates disagree. Confirm the contract before starting the adapter.',
-    alternative:
-      'The contract is changing. Leave the adapter on hold and work independently.',
-    wait: 'One dependency is still unconfirmed. Keep the adapter on hold and ask for clarification.',
-    review:
-      'The simulated v2 check on staging build 184 passed. A person can now review the connection.',
-    samples:
-      'The format and cursor are stable. Work can start with sample data. ' +
-      (s.check === 'wrong-build'
-        ? 'Build 183 does not verify build 184.'
-        : 'The live connection still needs verification.'),
-  }[outcome]
-  m.record = { recap, discussion, outcome }
+function prepare(s: Space, role: Role, at: number) {
+  const approved = s.notes[role]
+    .filter((n) => active(n, at))
+    .flatMap((n) => n.preview)
+  return agendaFor(role, [...new Set(approved)], s.check, roles(s))
+}
+
+export function prepareMeeting(s: Space, v: Viewer, at: number): Preparation {
+  const { facts, questions } = prepare(s, v.role, at)
+  return { facts, questions }
+}
+
+export function prepareDiscussion(s: Space, at: number) {
+  return roles(s).map((role) => prepare(s, role, at))
+}
+
+export function finish(
+  s: Space,
+  id: string,
+  at: number,
+  guide?: DiscussionGuide,
+) {
+  const m = pendingMeeting(s, id, at)
+  if (!m) return false
+  m.record = discuss(prepareDiscussion(s, at), s.check, guide)
   return true
 }
 
@@ -222,10 +204,15 @@ export function readMeeting(
   at: number,
 ): Standup {
   const base = { id: m.id, createdAt: m.createdAt }
-  if (!current(m, s, at) || !authorized(v))
+  if (
+    !current(m, s, at) ||
+    !authorized(v) ||
+    !sameAudience(m, Object.keys(v.names) as Role[]) ||
+    !Object.hasOwn(v.names, v.role)
+  )
     return { ...base, status: 'outdated' }
   if (!m.record) return { ...base, status: 'pending' }
-  const { outcome, discussion, recap } = m.record
+  const { outcome, discussion, recap, meeting } = m.record
   const work = (kind: Issue['kind']) => v.issues.find((i) => i.kind === kind)
   const shortcut = work('shortcut'),
     filters = work('filters')
@@ -249,7 +236,7 @@ export function readMeeting(
           ? 'Review the simulated result with the adapter owner.'
           : 'Run the search v2 check on staging build 184.',
     )
-  } else {
+  } else if (v.role === 'sam') {
     if (filters)
       steps.push('Finish ' + filters.key + ' · ' + filters.summary + '.')
     if (safe) {
@@ -276,11 +263,33 @@ export function readMeeting(
           : 'Ask for the missing confirmation before starting integration.',
       )
     }
+  } else {
+    const own = new Set(meeting?.updates.find((u) => u.role === v.role)?.facts)
+    title =
+      own.has(facts.blocked) || own.has(facts.help)
+        ? 'Clarify what would unblock your work'
+        : own.has(facts.ready)
+          ? 'Arrange a review'
+          : own.has(facts.done)
+            ? 'Confirm your handoff'
+            : safe
+              ? 'Review the shared handoff'
+              : 'Check the project dependency'
+    steps.push(recap)
   }
-  for (const d of discussion ?? [])
-    if (d.text.startsWith('Unavailable'))
+  for (const item of meeting?.openQuestions ?? [])
+    if (item.role === v.role) steps.push(item.question)
+  const availability = meeting
+    ? meeting.updates.flatMap(({ role, facts }) =>
+        facts.map((text) => ({ role, text })),
+      )
+    : discussion
+  for (const { role, text } of availability)
+    if (text.startsWith('Unavailable'))
       steps.push(
-        'Plan around ' + v.names[d.role] + '’s availability. ' + d.text,
+        (role === v.role
+          ? 'Keep your time free. '
+          : 'Plan around ' + v.names[role] + '’s availability. ') + text,
       )
   steps.push(
     'Revisit by ' +
@@ -298,6 +307,7 @@ export function readMeeting(
     validUntil: new Date(m.deadline).toISOString(),
     recap,
     discussion,
+    meeting,
     plan: {
       id: planId,
       title,

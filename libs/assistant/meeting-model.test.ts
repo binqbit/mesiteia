@@ -2,16 +2,23 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { prepareDiscussionRequest, readDiscussionOrder } from './meeting-model'
 
-const agenda = [
+import type { AgendaEntry } from './meeting'
+
+const agenda: (AgendaEntry & { owner?: string; notes?: string[] })[] = [
   {
-    role: 'one',
+    role: 'maya',
+    prompts: [{ from: 'maya', to: 'sam', topic: 'adapter' }],
     facts: ['The staging check is still pending.'],
     questions: ['Can work start with sample data?'],
     owner: 'Private owner name',
     notes: ['Confidential meeting at home.'],
   },
   {
-    role: 'two',
+    role: 'sam',
+    prompts: [
+      { from: 'sam', to: 'maya', topic: 'staging' },
+      { from: 'sam', to: 'maya', topic: 'format' },
+    ],
     facts: [],
     questions: ['Are the tests done?', 'Is the format stable?'],
   },
@@ -24,8 +31,9 @@ test('the facilitator sees approved facts and numbered questions without owner m
   assert.equal(request.store, false)
   assert.equal(request.tools, undefined)
   assert.equal(input.questions[2].id, 2)
+  assert.equal(input.questions[2].addressedTo, 0)
   assert.equal(input.updates[0].facts[0], agenda[0].facts[0])
-  assert.doesNotMatch(request.input, /Private|Confidential|owner|one"|two"/)
+  assert.doesNotMatch(request.input, /Private|Confidential|owner|maya|sam"/)
   assert.ok(reserve > 0)
 })
 
@@ -45,7 +53,11 @@ test('only a complete permutation of question ids may affect the order', () => {
       },
       agenda,
     )
-  assert.deepEqual(read({ order: [1, 0, 2] }), [1, 0, 2])
+  const guide = { order: [1, 0, 2], clarify: [2], focus: 'blocking' }
+  assert.deepEqual(read(guide), guide)
+  for (const clarify of [[0, 0], [1, 2, 0], [-1], [4]])
+    assert.equal(read({ ...guide, clarify }), undefined)
+  assert.equal(read({ ...guide, focus: 'publish' }), undefined)
   for (const order of [
     [2, 1, 1],
     [0, 1],
@@ -54,8 +66,8 @@ test('only a complete permutation of question ids may affect the order', () => {
     [0, 1, '2'],
     [0, 1, 2.5],
   ]) {
-    assert.equal(read({ order }), undefined)
+    assert.equal(read({ ...guide, order }), undefined)
   }
-  assert.equal(read({ order: [0, 1, 2], extra: 'claim success' }), undefined)
-  assert.equal(read({ order: [0, 1, 2] }, false), undefined)
+  assert.equal(read({ ...guide, extra: 'claim success' }), undefined)
+  assert.equal(read(guide, false), undefined)
 })
