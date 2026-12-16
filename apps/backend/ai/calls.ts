@@ -34,6 +34,7 @@ interface Active {
   receipts: object[]
   timer?: NodeJS.Timeout
   snapshot?: string
+  requested: Map<string, number>
 }
 const identity = (space: string, v: Viewer) => space + '/' + v.role
 
@@ -118,6 +119,11 @@ export class Calls {
         }
         return { saved: true }
       })
+      if (name === 'task' && 'id' in outcome && 'version' in outcome) {
+        if (args.action === 'accept' || args.action === 'update')
+          context.requested.set(outcome.id, outcome.version)
+        else if (args.action === 'cancel') context.requested.delete(outcome.id)
+      }
       if ((name === 'task' && args.action !== 'status') || name === 'note')
         context.receipts.push({ name, action: args.action, outcome })
       return outcome
@@ -136,13 +142,30 @@ export class Calls {
         const tasks = await this.db.tx((q) =>
           listTasks(q, context.allocation.space, context.viewer.role),
         )
-        const snapshot = JSON.stringify({ tasks: taskSnapshot(tasks) })
+        const current = taskSnapshot(tasks)
+        const snapshot = JSON.stringify({ tasks: current })
         if (
           this.active.get(owner) === context &&
-          context.snapshot !== snapshot &&
-          this.client.update(owner, context.id, snapshot)
-        )
-          context.snapshot = snapshot
+          context.snapshot !== snapshot
+        ) {
+          const readyTaskIds = current
+            .filter(
+              (task) =>
+                context.requested.get(task.id) === task.version &&
+                ['completed', 'waiting', 'failed', 'unknown'].includes(
+                  task.status,
+                ),
+            )
+            .map((task) => task.id)
+          const notify = readyTaskIds.length > 0
+          const update = notify
+            ? JSON.stringify({ tasks: current, readyTaskIds })
+            : snapshot
+          if (this.client.update(owner, context.id, update, notify)) {
+            for (const id of readyTaskIds) context.requested.delete(id)
+            context.snapshot = snapshot
+          }
+        }
       } catch {
         // Retry a read only. A missed update cannot restart a task.
       }
@@ -169,6 +192,7 @@ export class Calls {
       day: Math.floor(Date.now() / 86400000),
       turns: [],
       receipts: [],
+      requested: new Map(),
     }
     this.active.set(owner, active)
     let opening = false

@@ -20,13 +20,13 @@ function compact(task: VoiceTask) {
     brief: task.brief.slice(0, 120),
     progress: task.progress?.slice(0, 120),
     result: task.result?.slice(0, 240),
-    error: task.error?.slice(0, 100),
+    ...(task.error && { error: task.error.slice(0, 100) }),
   }
 }
 
 export function taskSnapshot(tasks: VoiceTask[]) {
   const open = tasks.filter((t) =>
-    ['accepted', 'planning', 'running', 'waiting'].includes(t.status),
+    ['accepted', 'planning', 'running'].includes(t.status),
   )
   const recent = tasks.filter((t) => !open.includes(t))
   return [...open, ...recent].slice(0, 5).map(compact)
@@ -79,12 +79,10 @@ export async function recall(
     .filter((entry) => !words.length || entry.score)
     .sort((a, b) => b.score - a.score || a.index - b.index)
   return {
-    privateNotes: notes
-      .slice(0, 4)
-      .map(({ note }) => ({
-        at: note.updatedAt,
-        text: note.text.slice(0, 300),
-      })),
+    privateNotes: notes.slice(0, 4).map(({ note }) => ({
+      at: note.updatedAt,
+      text: note.text.slice(0, 300),
+    })),
     previousCalls: await recallSummaries(q, space, v.role, query),
   }
 }
