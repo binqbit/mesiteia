@@ -14,6 +14,18 @@ You need a Jira Cloud test site, an administrator who can install apps and a pro
 
 An optional third task lets Dana see a real alternative. Assign Dana an open, independent task in the same project, then select it as the backup. With a changing cursor, look for **Switch to independent work** and that task's key in Dana's steps. Alex should not see it in the shared report.
 
+### Go straight to a call
+
+Open your assigned task in the [new Jira issue view](https://developer.atlassian.com/platform/forge/manifest-reference/modules/jira-issue-action/). Choose **••• → Open Mesiteia assistant**. With one eligible two-person handoff, the assistant opens on that pair. Check the keys. Press **Start a call** if live voice is available, or send a message. Only pressing the call button can start microphone capture.
+
+If several links qualify, the list is incomplete or you own both tasks, select the handoff and role first. For a hidden or unavailable issue, use **Show my recent work**. To choose a backup, use **Change Jira work**. A fixed-team installation asks you to open the configured handoff.
+
+### Try the Rovo agent
+
+If [Rovo is activated](https://developer.atlassian.com/platform/forge/build-a-hello-world-rovo-agent/), select **Mesiteia Handoffs** in Rovo. From Dana’s account, ask “What is blocking APP-2?” Replace APP-2 with the adapter key. For an overview, ask “Which of my handoffs should I check?” Expect the direction of the blocking link and suggestions for what to verify. The agent cannot confirm a running API from a Jira link.
+
+The [read-only action](https://developer.atlassian.com/platform/forge/manifest-reference/modules/rovo-action/) checks one assigned key or up to 20 recent open assignments and up to 20 same-project blocking links. Both issues must be open, assigned and visible to the caller. A missing result can mean a check failed. Rovo sees your question, so ask only about Jira keys there. Use the issue action for your private assistant. The standard review path works without calling Rovo.
+
 ### If the pair is missing
 
 The picker looks at the 20 most recently updated open tasks assigned to you and up to 20 same-project blocking relationships. Jira search can lag a recent change. Check the actual assignees, issue security, link direction and exact outward label `blocks`. Refresh after Jira indexes the change. A generic link, an unassigned task or a task in the Done category does not qualify. The app never switches to demo data on a Jira error.
@@ -22,7 +34,7 @@ If the list works but the board is withheld, check both accounts' access to the 
 
 ## For the organizer
 
-The [global page](https://developer.atlassian.com/platform/forge/manifest-reference/modules/jira-global-page/) serves the same React UI as the demo. A Forge function identifies the viewer and reads Jira. [Forge Remote](https://developer.atlassian.com/platform/forge/remote/) connects that function to the existing API. This keeps Jira permissions in Forge and lets the existing database, worker and voice service run beyond the lifetime of a page request. [Architecture and trust boundaries](architecture.md) explain what crosses the boundary.
+The [global page](https://developer.atlassian.com/platform/forge/manifest-reference/modules/jira-global-page/) and the issue action serve the same React UI as the demo. A Forge function identifies the viewer and reads Jira. [Forge Remote](https://developer.atlassian.com/platform/forge/remote/) connects that function to the existing API. This keeps Jira permissions in Forge and lets the existing database, worker and voice service run beyond the lifetime of a page request. [Architecture and trust boundaries](architecture.md) explain what crosses the boundary.
 
 ### Build and check the source
 
@@ -39,9 +51,10 @@ npm run build --prefix apps/web
 npm run build --prefix apps/forge
 npm exec --prefix apps/web -- playwright install chromium
 npm run test:jira --prefix apps/web
+npm run test:handoff
 ```
 
-The last suite hosts built assets with a simulated Jira bridge. The regular Forge build can use example manifest values offline. The production build below rejects missing and placeholder settings. It cannot verify domain ownership or app registration.
+The browser suite hosts built assets with a simulated Jira bridge. The last command adds the Forge SDK, two browser profiles, the signed API request and the standup runner with simulated Jira and synthetic invocation tokens. The regular Forge build can use example manifest values offline. The production build below rejects missing and placeholder settings. It cannot verify domain ownership or app registration.
 
 ### Register and configure production
 
@@ -58,6 +71,8 @@ The last suite hosts built assets with a simulated Jira bridge. The regular Forg
 | `MESITEIA_JIRA_BINDING` | Forge runtime and API | `discover` for all review sites. No per-site IDs or code changes. |
 
 ### Bring up the LIVE backend
+
+The API checks the registered app and matching environment identifiers, HTTPS origin, signing key and binding before it reports readiness. The production build validates the manifest values separately. Both checks still require a real installation to verify credentials and reachability.
 
 Use the [LIVE Compose overlay](compose.md#connect-an-authorized-jira-site) on a dedicated host with protected TLS termination, backups and separate volumes. Use one API process for active calls and one-time grants. The worker and API must share the same migrated LIVE database. No public PostgreSQL, broker, admin or demo routes are required.
 
@@ -100,10 +115,12 @@ Use new test data and two profiles. Keep a redacted result for each row. Never c
 | --- | --- |
 | Install via the shared link on site B | Jira lists Mesiteia under Apps. It opens without a local server, site-specific setup, guest login or example tasks. |
 | Prepare the pair and open as both people | Each sees their own recent tasks and the same two linked keys. An unrelated third account cannot select their pair. |
+| Open **••• → Open Mesiteia assistant** on Dana’s task | The correct pair opens without typing keys or accessing the microphone. Compare it with the global page. Add a second eligible link, verify the choice appears, then remove the extra test link. |
 | Check the microphone first if funded | On a fresh browser profile, use **Start a call**, allow the microphone, ask a short fictional question and confirm an audible reply. End the call, check that capture stops and look for a private summary in **Activity**. Record the device, browser and whether the reply was audible. |
 | Exercise voice failure | Deny the permission in a fresh profile. Check that chat still works and no paid call starts. If the host itself disables the microphone, try **Call in a new tab**. Approve the external link, start within 45 seconds and return to Jira for notes and plans. Reloaded links must be unusable. Record this separately from embedded audio. |
 | Follow the [chat walkthrough](codegeist.md#reviewer-walkthrough) | Check the private sentence, safe preview, both plan titles and withdrawal. Refresh after saving. Expect one note per saved revision and one report per requested run. Check Jira history for zero app writes. |
 | Test access while a plan is visible | Restrict one participant's view of the adapter or remove the link. Refresh both profiles. The protected result and exchanges should disappear. Restore access and check the link again. Use a second installation with the same account and similar issue keys to confirm no notebook crosses sites. |
+| Test Rovo separately on an enabled site | Ask about the assigned adapter in **Mesiteia Handoffs**. Verify the link direction, then try a restricted pair. The action must return no restricted key or private text. Record activation, consent and the observed reply. Verify the main paths on a site without Rovo access too. |
 | Test a service interruption in a controlled test environment | Temporarily block the remote on a test deployment. A protected action should clear stale work and offer recovery. Restore access and retry the read before repeating any mutation. Check for duplicate notes and jobs. |
 
 A solo rehearsal covers the plan change only. A successful chat, local browser test or local audio loop cannot establish a live voice result. Mark untested steps explicitly.

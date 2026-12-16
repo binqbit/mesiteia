@@ -2,12 +2,14 @@
 
 Maya's assistant can remember why she is away on Friday. To plan a handoff, Sam's assistant needs just one fact. Maya is unavailable that day. Mesiteia builds each person's private memory and the team's discussion from different inputs.
 
-## Two ways into the same application
+## How people open Mesiteia
 
 ```mermaid
 flowchart TB
   Local["Local web app"] -->|Demo session| API["NestJS API"]
-  Hosted["Jira Custom UI"] --> Resolver["Forge resolver"]
+  Desktop["Electron"] -->|Local app session| API
+  Rovo["Mesiteia Handoffs in Rovo"] -->|Read as the caller| Jira
+  Hosted["Jira page or issue action"] --> Resolver["Forge resolver"]
   Resolver -->|Read as each participant| Jira["Jira Cloud"]
   Resolver -->|Signed commands via Forge Remote| API
   Hosted -->|When microphone policy blocks embedding| Tab["One-call tab"]
@@ -25,7 +27,11 @@ The [local demo](run.md) runs the API, job runner and an embedded PostgreSQL eng
 
 **In the demo**, the landing page opens without reading a notebook. **Log in** starts a guest session for Alder or Birch. Alder has Maya and Sam. Birch adds Jo. A server-side session and an HttpOnly cookie identify the current workspace and person. Switching ends the current call, invalidates the old session and keeps a stale tab from submitting a draft to another workspace. Sessions expire after 24 hours or a server restart. Anyone who can use the local demo can switch people and see their records.
 
-**In [Jira](jira.md)**, a single [global page](https://developer.atlassian.com/platform/forge/manifest-reference/modules/jira-global-page/) opens the React application. The resolver identifies the installation and signed-in account from Forge. It searches the viewer's recent open assignments and their blocking links. Only the selected pair, participants and an optional backup are needed for the assistant. An existing site can keep a [fixed roster](jira.md#existing-fixed-teams).
+**On [desktop](desktop.md)**, Electron opens the same React screen directly in Alder. A separate utility process runs the embedded service on a random loopback port. A per-launch credential travels over the parent channel and is added to same-origin requests by the main process. Ordinary tabs cannot use the desktop session. The renderer has no Node access. Only the main frame can request audio. External HTTPS links require confirmation. The profile has a separate database and budget.
+
+**In [Jira](jira.md)**, a [global page](https://developer.atlassian.com/platform/forge/manifest-reference/modules/jira-global-page/) and an [issue action](https://developer.atlassian.com/platform/forge/manifest-reference/modules/jira-issue-action/) open the same React application. The resolver identifies the installation and signed-in account from Forge. The global page searches the viewer's recent open assignments and blocking links. The issue action uses the issue key and immutable ID from the Forge context and re-reads that issue as the caller. A single verified two-person match can skip the picker. Only the selected pair, participants and an optional backup are needed for the assistant. An existing site can keep a [fixed roster](jira.md#existing-fixed-teams).
+
+**In Rovo**, [Mesiteia Handoffs](jira.md#try-the-rovo-agent) uses a separate [Forge action](https://developer.atlassian.com/platform/forge/manifest-reference/modules/rovo-action/). It checks open assignments, follows one hop and verifies the same link in both directions as the caller. Only the verified keys, direction, caller’s issue and an indication of partial results go to Rovo. No code path from this action opens an assistant session or reads memory. The [Rovo bridge](https://developer.atlassian.com/platform/forge/apis-reference/ui-api-bridge/rovo/) opens chat conversations. Mesiteia uses WebRTC for live audio and keeps its private call tools on the API.
 
 The browser receives an encrypted selection bound to that installation, site and account. The resolver checks the selection and reads both linked tasks as the viewer and as each other participant. It compares the issue IDs, assignees, statuses, link ID and direction. A completed task closes a discovered handoff. Only the integrator can choose a backup. The sole Jira scope is `read:jira-work` with delegated reads. The worker has no Jira access.
 
@@ -95,7 +101,8 @@ With paid chat enabled, calendar and standup work can use OpenAI in the backgrou
 | [apps/web](../apps/web) | React screens, sessions, memory, messages and media controls. |
 | [apps/backend](../apps/backend) | NestJS routes, identity checks, commands, Realtime tools, chat and call summaries. |
 | [apps/worker](../apps/worker) | Kafka delivery and startup of the calendar and private task workers. |
-| [apps/forge](../apps/forge) | Jira page, resolver, delegated read checks and application packaging. |
+| [apps/desktop](../apps/desktop) | Sandboxed window, local service lifecycle and packaging. |
+| [apps/forge](../apps/forge) | Jira page, issue action, resolver, delegated read checks and Rovo agent. |
 | [libs/common](../libs/common) | Shared TypeScript contracts, Jira roster and request signing rules. |
 | [libs/assistant](../libs/assistant) | Personal context, disclosure, agent messages, scheduling, discussion and plans. |
 | [libs/database](../libs/database) | Transactions, migrations, calendar sources, workspace persistence and receipts. |

@@ -32,6 +32,8 @@ Mesiteia uses your messages and recognized speech to follow your language. The c
 
 In [Jira](jira.md), Forge reads your recent assignments and their blocking links with your Atlassian permissions. Opening a pair sends the selected keys, issue IDs, summaries, statuses, display names, your account ID and participant identifiers to Mesiteia. Only the integrator sees their optional backup. Each site, installation and handoff has separate notebooks. In a solo rehearsal, both roles belong to you.
 
+If you ask [Mesiteia Handoffs in Rovo](jira.md#try-the-rovo-agent) about a dependency, Atlassian processes your prompt. The separate Forge action checks Jira as you and returns verified issue keys and direction, which issue is yours and whether results are partial. It has no connection to your Mesiteia notebook, calls or OpenAI account. Keep personal details out of Rovo prompts.
+
 Mesiteia checks that everyone on the handoff can read the linked work. A manager’s title grants no special access. When a project check fails, shared results are withheld. Voice tools use the access checked at call setup and current Mesiteia sharing rules. A change to Jira permissions during a call may take effect at the next check. When a page loses access, the current view closes and an unsent draft can be lost.
 
 If Jira blocks the microphone, the [separate call page](voice.md#calling-from-jira) uses a single-use link. Treat the link like a temporary credential. Anyone who gets it before you use it could start a call as you within 45 seconds. Never forward it. The page can start and control the call. Your notebook and task list stay in Jira's Mesiteia page.
