@@ -1,7 +1,12 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { randomBytes } from 'node:crypto'
-import { jiraBindingId, readBridgeKey, readJiraBinding } from './jira'
+import {
+  jiraBindingId,
+  jiraRoster,
+  readBridgeKey,
+  readJiraBinding,
+} from './jira'
 
 const binding = {
   cloudId: 'site',
@@ -58,4 +63,59 @@ test('bridge key must be exactly 32 bytes of canonical base64', () => {
     randomBytes(31).toString('base64'),
   ])
     assert.throws(() => readBridgeKey(invalid))
+})
+
+test('configured members get ordered roles and a change of account starts a new space', () => {
+  const first = { accountId: 'account-3', name: ' Jo ' },
+    second = { accountId: 'account-4', name: 'Ren' }
+  const roster = (members: unknown) =>
+    readJiraBinding(JSON.stringify({ ...binding, members }))
+  const extended = roster([first, second])
+  assert.deepEqual(
+    jiraRoster(extended).map((p) => [p.role, p.accountId, p.name]),
+    [
+      ['maya', binding.maya, undefined],
+      ['sam', binding.sam, undefined],
+      ['member-1', first.accountId, 'Jo'],
+      ['member-2', second.accountId, 'Ren'],
+    ],
+  )
+  const original = jiraBindingId(binding)
+  const id = jiraBindingId(extended)
+  assert.equal(jiraBindingId(roster([])), original)
+  assert.notEqual(id, original)
+  assert.notEqual(id, jiraBindingId(roster([first])))
+  assert.notEqual(id, jiraBindingId(roster([second, first])))
+  assert.notEqual(
+    id,
+    jiraBindingId(roster([first, { ...second, accountId: 'account-5' }])),
+  )
+  assert.equal(
+    id,
+    jiraBindingId(roster([{ ...first, name: 'Jordan' }, second])),
+  )
+})
+
+test('reject duplicate principals, forged member roles and malformed team lists', () => {
+  const first = { accountId: 'account-3', name: 'Jo' }
+  for (const members of [
+    null,
+    {},
+    [null],
+    [first, first],
+    [{ ...first, accountId: binding.maya }],
+    [{ ...first, accountId: binding.sam }],
+    [{ ...first, role: 'sam' }],
+    [{ ...first, accountId: 'x y' }],
+    [{ ...first, accountId: 'x\0' }],
+    [{ ...first, name: ' ' }],
+    [{ ...first, name: 'Jo\nRen' }],
+    [{ ...first, name: 'A'.repeat(257) }],
+    [{ name: 'Jo' }],
+    [{ accountId: 'unknown' }],
+    [first, 42],
+  ])
+    assert.throws(() =>
+      readJiraBinding(JSON.stringify({ ...binding, members })),
+    )
 })

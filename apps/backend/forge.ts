@@ -1,10 +1,12 @@
 import { timingSafeEqual } from 'node:crypto'
 import type { JWTVerifyGetKey } from 'jose'
 import { z } from 'zod'
+import type { Role } from '../../libs/common/contract'
 import {
   commandMac,
   isIssueKey,
   jiraBindingId,
+  jiraRoster,
   readBridgeKey,
   readJiraBinding,
   type JiraBinding,
@@ -17,13 +19,16 @@ const issue = z.strictObject({
   summary: z.string().min(1).max(512),
   status: z.string().min(1).max(128),
 })
+const role = z.custom<Role>(
+  (v) => typeof v === 'string' && /^(?:maya|sam|member-[1-9]\d*)$/.test(v),
+)
 const command = z.strictObject({
   installationId: z
     .string()
     .regex(/^ari:cloud:ecosystem::installation\/[\w-]+$/),
   cloudId: id,
   actor: id,
-  role: z.enum(['maya', 'sam']),
+  role,
   bindingId: z.string().length(64),
   issuedAt: z.number().int(),
   nonce: z.uuid(),
@@ -31,10 +36,7 @@ const command = z.strictObject({
   path: z.enum(['/api/state', '/api/action', '/api/call-controls']),
   body: z.unknown().optional(),
   issues: z.array(issue).max(4),
-  names: z.strictObject({
-    maya: z.string().min(1).max(256),
-    sam: z.string().min(1).max(256),
-  }),
+  names: z.record(role, z.string().min(1).max(256)),
 })
 const claims = z.object({
   context: z.object({ cloudId: id }),
@@ -75,10 +77,19 @@ function checkSignature(raw: Buffer, signature: string, key: string) {
 }
 
 function checkBinding(input: ForgeRequest, config: JiraBinding) {
+  const roster = jiraRoster(config)
   if (
     config.cloudId !== input.cloudId ||
-    config[input.role] !== input.actor ||
-    input.bindingId !== jiraBindingId(config)
+    roster.find((p) => p.role === input.role)?.accountId !== input.actor ||
+    input.bindingId !== jiraBindingId(config) ||
+    Object.keys(input.names).length !== roster.length ||
+    roster.some(
+      (p) =>
+        !Object.hasOwn(input.names, p.role) ||
+        (p.name &&
+          input.names[p.role] !==
+            (input.issues.length ? p.name : p.placeholder)),
+    )
   )
     throw new Error('Unrecognized Jira binding')
 
@@ -86,7 +97,7 @@ function checkBinding(input: ForgeRequest, config: JiraBinding) {
   if (
     kinds.size !== input.issues.length ||
     (kinds.size > 0 && (!kinds.has('search') || !kinds.has('adapter'))) ||
-    (input.role === 'maya' && kinds.size > 2) ||
+    (input.role !== 'sam' && kinds.size > 2) ||
     input.issues.some((i) => config[i.kind] !== i.key)
   )
     throw new Error('Unrecognized issue set')

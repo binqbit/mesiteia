@@ -4,9 +4,11 @@ import type { Action, Issue, Role } from '../../../libs/common/contract'
 import {
   commandMac,
   jiraBindingId,
+  jiraRoster,
   readBridgeKey,
   readJiraBinding,
   type JiraBinding,
+  type JiraParticipant,
 } from '../../../libs/common/jira'
 
 type Context = { installationId: string; cloudId: string; actor: string }
@@ -91,24 +93,54 @@ async function readDependency(
   return { api, adapter, linkId: link.id }
 }
 
-async function readBoard(config: JiraBinding, role: Role, read: Reader) {
-  const names = { maya: 'API owner', sam: 'Integrator' }
-  const empty = { issues: [] as Issue[], names }
-  const [own, peer] = await Promise.all([
-    readDependency(config, read),
-    readDependency(config, read, config[role === 'maya' ? 'sam' : 'maya']),
-  ]).catch(() => [])
-  if (
-    !own ||
-    !peer ||
-    own.linkId !== peer.linkId ||
-    own.api.id !== peer.api.id ||
-    own.adapter.id !== peer.adapter.id ||
-    own.api.issue.status !== peer.api.issue.status ||
-    own.adapter.issue.status !== peer.adapter.issue.status
-  )
-    return empty
-  // The peer's issue text never enters the viewer's projection.
+function emptyBoard(roster: JiraParticipant[]) {
+  const names = Object.fromEntries(
+    roster.map((p) => [p.role, p.placeholder]),
+  ) as Record<Role, string>
+  return { issues: [] as Issue[], names }
+}
+
+async function readBoard(
+  config: JiraBinding,
+  roster: JiraParticipant[],
+  role: Role,
+  read: Reader,
+) {
+  const empty = emptyBoard(roster)
+  const own = await readDependency(config, read).catch(() => undefined)
+  if (!own) return empty
+
+  // Check the same work and blocking relationship as each participant. Bound
+  // concurrent reads even when an organizer configures a large team.
+  const peers = roster.filter((participant) => participant.role !== role)
+  const batch = 4
+  for (let i = 0; i < peers.length; i += batch) {
+    const views = await Promise.all(
+      peers
+        .slice(i, i + batch)
+        .map((peer) =>
+          readDependency(config, read, peer.accountId).catch(() => undefined),
+        ),
+    )
+    if (
+      views.some(
+        (peer) =>
+          !peer ||
+          own.linkId !== peer.linkId ||
+          own.api.id !== peer.api.id ||
+          own.adapter.id !== peer.adapter.id ||
+          own.api.issue.status !== peer.api.issue.status ||
+          own.adapter.issue.status !== peer.adapter.issue.status,
+      )
+    )
+      return empty
+  }
+  // Only the viewer's issue fields are sent to Mesiteia. The organizer's
+  // labels for other teammates are available after all access checks pass.
+  const { names } = empty
+  names.maya = own.api.name ?? names.maya
+  names.sam = own.adapter.name ?? names.sam
+  for (const member of roster) if (member.name) names[member.role] = member.name
   const issues = [own.api.issue, own.adapter.issue]
   if (role === 'sam') {
     const alternatives = await Promise.all(
@@ -126,13 +158,7 @@ async function readBoard(config: JiraBinding, role: Role, read: Reader) {
     for (const alternative of alternatives)
       if (alternative && !alternative.isDone) issues.push(alternative.issue)
   }
-  return {
-    issues,
-    names: {
-      maya: own.api.name ?? names.maya,
-      sam: own.adapter.name ?? names.sam,
-    },
-  }
+  return { issues, names }
 }
 
 // Nest performs full action validation. Reject local-only actions before consulting Jira.
@@ -187,15 +213,15 @@ export async function signCommand(
   const config = readJiraBinding(binding)
   const key = readBridgeKey(secret)
   const { installationId, cloudId, actor } = context
-  const role =
-    actor === config.maya ? 'maya' : actor === config.sam ? 'sam' : undefined
+  const roster = jiraRoster(config)
+  const role = roster.find((p) => p.accountId === actor)?.role
   if (!role || !installationId || cloudId !== config.cloudId)
     throw new Error('Invalid installation')
   // Playback controls never need Jira data. Reuse the authenticated binding.
   const board =
     operation.path === '/api/call-controls'
-      ? { issues: [], names: { maya: 'API owner', sam: 'Integrator' } }
-      : await readBoard(config, role, read)
+      ? emptyBoard(roster)
+      : await readBoard(config, roster, role, read)
   const json = JSON.stringify({
     installationId,
     cloudId,

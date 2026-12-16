@@ -257,3 +257,93 @@ test('call controls are role-bound and never read the Jira board', async () => {
     ),
   )
 })
+
+test('a team member sees the dependency only after every participant can still read it', async () => {
+  const members = [
+    { accountId: 'account3', name: 'Jo' },
+    { accountId: 'account4', name: 'Ren' },
+  ]
+  const team = JSON.stringify({ ...config, members })
+  const viewer = { ...context, actor: 'account3' }
+  const reads: string[] = []
+  const body = {
+    type: 'colleague',
+    request: { recipient: 'Ren', intent: 'ask', topic: 'blockers' },
+  }
+  const { json } = await signCommand(
+    { method: 'POST', path: '/api/action', body },
+    viewer,
+    team,
+    secret,
+    async (key, user) => {
+      reads.push([key, user].join('/'))
+      return read(key, user)
+    },
+  )
+  const command = JSON.parse(json)
+  assert.deepEqual(reads.sort(), [
+    'DEV-1/',
+    'DEV-1/account1',
+    'DEV-1/account2',
+    'DEV-1/account4',
+    'DEV-2/',
+    'DEV-2/account1',
+    'DEV-2/account2',
+    'DEV-2/account4',
+  ])
+  assert.deepEqual(command.body, body)
+  assert.deepEqual(command.names, {
+    maya: 'Jamie',
+    sam: 'Alex',
+    'member-1': 'Jo',
+    'member-2': 'Ren',
+  })
+  assert.equal(command.role, 'member-1')
+  assert.equal(command.issues.length, 2)
+  assert.doesNotMatch(json, /Other viewer text|account[124]|DEV-3|DEV-4/)
+  for (const blocked of [viewer.actor, config.maya, config.sam, 'account4']) {
+    const denied = await signCommand(
+      state,
+      viewer,
+      team,
+      secret,
+      async (key, user) => {
+        if ((user ?? viewer.actor) === blocked && key === config.adapter)
+          throw Error('Denied')
+        return read(key, user)
+      },
+    )
+    const safe = JSON.parse(denied.json)
+    assert.deepEqual(safe.issues, [])
+    assert.deepEqual(safe.names, {
+      maya: 'API owner',
+      sam: 'Integrator',
+      'member-1': 'Member 1',
+      'member-2': 'Member 2',
+    })
+  }
+})
+
+test('a later batch with a changed dependency withholds the board for the whole team', async () => {
+  const members = Array.from({ length: 7 }, (_, n) => ({
+    accountId: 'extra' + n,
+    name: 'Colleague ' + n,
+  }))
+  let reads = 0
+  const result = await signCommand(
+    state,
+    context,
+    JSON.stringify({ ...config, members }),
+    secret,
+    async (key, user) => {
+      reads++
+      const item = await read(key, user)
+      if (user === 'extra6' && key === config.search)
+        item.fields.status.name = 'Shipped'
+      return item
+    },
+  )
+  assert.equal(reads, 18)
+  assert.deepEqual(JSON.parse(result.json).issues, [])
+  assert.doesNotMatch(result.json, /Colleague|Shipped|DEV-3|DEV-4/)
+})

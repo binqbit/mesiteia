@@ -4,6 +4,7 @@ import { generateKeyPair, SignJWT } from 'jose'
 import { createHash, createHmac, randomBytes, randomUUID } from 'node:crypto'
 import { authenticate } from './forge'
 import { signCommand } from '../forge/src/bridge'
+import { jiraBindingId } from '../../libs/common/jira'
 
 test('Forge accepts a signed site-bound request once identity and context agree', async () => {
   const pair = await generateKeyPair('RS256')
@@ -95,7 +96,12 @@ test('Forge accepts a signed site-bound request once identity and context agree'
       { kind: 'adapter', key: 'DEV-2', summary: 'Client', status: 'Open' },
     ],
   }
-  const verify = (edit = {}, auth = header, badSignature = false) => {
+  const verify = (
+    edit = {},
+    auth = header,
+    badSignature = false,
+    config = env,
+  ) => {
     const raw = Buffer.from(JSON.stringify({ ...body, ...edit }))
     const signature = createHmac('sha256', key)
       .update('POST\n/forge/commands\n')
@@ -105,7 +111,7 @@ test('Forge accepts a signed site-bound request once identity and context agree'
       raw,
       auth,
       badSignature ? 'invalid' : signature,
-      env,
+      config,
       async () => pair.publicKey,
     )
   }
@@ -145,4 +151,69 @@ test('Forge accepts a signed site-bound request once identity and context agree'
     await assert.rejects(verify({}, auth), /Invalid Forge request/)
   }
   await assert.rejects(verify({}, header, true), /Invalid Forge request/)
+
+  const team = {
+    ...binding,
+    filters: 'DEV-3',
+    members: [
+      { accountId: 'three', name: 'Jo' },
+      { accountId: 'four', name: 'Ren' },
+    ],
+  }
+  const teamEnv = { ...env, MESITEIA_JIRA_BINDING: JSON.stringify(team) }
+  const names = { ...body.names, 'member-1': 'Jo', 'member-2': 'Ren' }
+  const participant = {
+    actor: 'three',
+    role: 'member-1',
+    bindingId: jiraBindingId(team),
+    names,
+  }
+  const memberToken = await token({ principal: 'three' })
+  const verifyMember = (edit: object = {}, auth = memberToken) =>
+    verify({ ...participant, ...edit }, auth, false, teamEnv)
+  assert.deepEqual((await verifyMember()).names, names)
+  const signedControls = await signCommand(
+    {
+      method: 'POST',
+      path: '/api/call-controls',
+      body: { id: 'call', after: 0 },
+    },
+    { installationId, cloudId, actor: participant.actor },
+    teamEnv.MESITEIA_JIRA_BINDING,
+    teamEnv.FORGE_BRIDGE_SIGNING_KEY,
+    async () => assert.fail('Controls must not use Jira reads'),
+  )
+  const controls = await authenticate(
+    Buffer.from(signedControls.json),
+    memberToken,
+    signedControls.signature,
+    teamEnv,
+    async () => pair.publicKey,
+  )
+  assert.equal(controls.role, 'member-1')
+  assert.equal(controls.names['member-1'], 'Member 1')
+  await assert.rejects(
+    verifyMember({}, await token({ principal: 'one' })),
+    /Invalid Forge request/,
+  )
+  for (const edit of [
+    { actor: 'one' },
+    { role: 'sam' },
+    { role: 'member-2' },
+    { role: 'member-01' },
+    { role: 'member-3' },
+    { bindingId },
+    { names: body.names },
+    { names: { ...names, 'member-3': 'Visitor' } },
+    { names: { ...names, 'member-2': 'Jo' } },
+    { names: { ...names, admin: 'Admin' } },
+    { issues: [] },
+    {
+      issues: [
+        ...body.issues,
+        { kind: 'filters', key: 'DEV-3', summary: 'My task', status: 'Open' },
+      ],
+    },
+  ])
+    await assert.rejects(verifyMember(edit), /Invalid Forge request/)
 })
