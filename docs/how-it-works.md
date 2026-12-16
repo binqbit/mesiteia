@@ -8,6 +8,8 @@ Imagine a team building search. Maya owns the API, the service that sends search
 
 Maya chooses **Start a call** to ask what Sam is waiting for. When she sees **Mic on**, she asks her question. She can [mute her microphone](voice.md#during-a-call) and still hear the reply. If she’s in a shared room, she can use **Chat** instead. She can also attach a file to give the agent context.
 
+If Maya asks for a comparison that takes longer, her agent can [delegate it](voice.md#let-the-assistant-work-in-the-background). They can keep talking. After the call, Maya can open **Activity** for the private result and a summary of their conversation. Neither one goes to Sam automatically.
+
 > **Maya**  
 > The v2 response looks good. I still need to run the test on build 184 in staging.
 >

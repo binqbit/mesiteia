@@ -19,6 +19,16 @@ The badge tells you the current microphone state. The button tells you what clic
 
 In Realtime, **Your turn** means you can speak. **Mesiteia is speaking** appears when the browser detects reply audio, even if your microphone is muted.
 
+The orb follows your voice and the assistant’s reply. Its movement reflects sound level and changes in tone. It makes no judgment about your mood. Turn on reduced motion in your operating system to keep it still.
+
+### Change how the assistant responds
+
+Try “A little quieter, please” or “Set your reply volume to 40 percent.” In Realtime, the slider opens beside the timer. Drag it, use the keyboard or tap the speaker icon to hide it. This affects the current call. On devices that reserve volume control for hardware buttons, use those buttons.
+
+“Let me finish” gives you the floor. “Listen quietly” keeps the microphone on while the agent holds back its spoken replies. Say “Resume” to talk again. For privacy, choose **Mute mic** or **End call**. A spoken request depends on recognition.
+
+Mesiteia asks the browser for echo cancellation, noise suppression and automatic gain control. OpenAI also filters the input and listens for the end of a thought. A short acknowledgement can pass without cutting off the speaker. Long pauses, a noisy room and overlapping voices can still lead to mistakes.
+
 ### If you hear silence
 
 - **The bar stays empty or barely moves.** Check that the browser has the right microphone. Try moving closer, adjusting input volume or turning off the mute switch on your headset.
@@ -31,19 +41,31 @@ In Realtime, **Your turn** means you can speak. **Mesiteia is speaking** appears
 
 On-device speech with local chat uses rules to answer simple questions and keep private notes. Say “Remember” to dictate a note. The demo can also pick out a few facts about the sample project.
 
-If the screen says **Chat uses OpenAI**, the recognized text can go to OpenAI for a reply even though recognition happens on your device. The request can include your first name, work items, a recent plan and excerpts from up to six private notes.
+If the screen says **Chat uses OpenAI**, the recognized text can go to OpenAI for a reply even though recognition happens on your device. The request can include your first name, work items, a recent plan, reminders from past calls, task updates and excerpts from up to six private notes.
 
-**OpenAI Realtime** is an optional paid call with an AI voice. Your browser streams audio directly to OpenAI. Mesiteia provides your first name and a short view of your project work. The assistant can request excerpts from your four most recent private notes and ask Mesiteia to save a short note. It cannot use the call to publish, delete or edit Jira work. You can interrupt a reply by speaking.
+**OpenAI Realtime** is an optional paid call with an AI voice. Your browser streams audio directly to OpenAI. Mesiteia provides your first name and a short view of your project work. The assistant can look for matching notes and past call summaries, and save a short note on request. It cannot use the call to publish, delete or edit Jira work. You can interrupt a reply by speaking.
 
-Mesiteia keeps saved notes without recording the call. Realtime does not request a separate transcript of your speech. OpenAI has its own [API data controls and retention rules](https://developers.openai.com/api/docs/guides/your-data). Removing a note from Mesiteia does not erase information already sent to a provider.
+## Let the assistant work in the background
+
+If a public term is unfamiliar, the agent can check it on the web. Try “What is Readium, the open source ebook toolkit?” A separate worker looks up the public topic. For a longer private task, try “Compare my release options using my build notes. Give me a short checklist.” The agent can continue the conversation while the worker runs.
+
+The **Activity** icon appears in the workspace when there is a task or call summary. Under **Tasks**, check progress, open a cited source or cancel work. You can also ask for an update or correct the assignment by voice. A change creates a new version. Checking progress reads the existing one. Ending a call leaves accepted work running. Cancelling work cannot reverse a charge for a request already sent.
+
+## What the next call remembers
+
+OpenAI transcribes speech for the recap. Mesiteia keeps the turn text in memory briefly and sends it with confirmed task and note actions for summarization. It stores the resulting private summary and a shorter reminder. It does not keep the original transcript or audio. Look under **Activity → Call summaries** for the topics, agreements, corrections, open questions and communication preferences. The assistant can miss or misunderstand details, especially after an interruption. Check important decisions and delete any unwanted summary. Saved notes and tasks have separate delete controls.
+
+New calls use short reminders from up to two recent calls and recent task updates. If more detail is needed, the assistant can look up matching excerpts. A missing transcript, a service interruption or a depleted allowance can prevent a recap. The browser’s on-device mode does not generate these summaries.
+
+OpenAI has its own [API data controls and retention rules](https://developers.openai.com/api/docs/guides/your-data). Removing a note from Mesiteia does not erase information already sent to a provider.
 
 ## Ending a call
 
 **End call** stops the microphone and playback immediately. Leaving **Assistant** also ends the call. While **Ending call…** is visible, Mesiteia is finishing the request and refreshing the workspace. You can still use Chat. A new conversation can use saved notes, but it cannot replay unsaved speech.
 
-A Realtime call lasts up to one minute and allows up to eight model responses. Looking up a note can use a response. The eighth response is reserved for wrapping up. The timer shows the remaining time and a warning appears for the last ten seconds. If the connection fails or the allowance runs out, the call can end before you hear a closing sentence.
+A Realtime call lasts up to one minute and allows up to eight model responses. A tool call or a decision to stay silent can use a response. The eighth response is reserved for wrapping up. The timer shows the remaining time and a warning appears for the last ten seconds. If the connection fails or the allowance runs out, the call can end before you hear a closing sentence.
 
-Mesiteia sets aside $1.3312 before connecting. This can make your available allowance look low during a call. The unused portion returns when the server confirms usage and disconnection. If it cannot confirm both, the reservation stays in place. Actual charges depend on usage.
+Mesiteia sets aside $1.3312 before connecting. This can make your available allowance look low during a call. The unused portion returns when the server confirms usage and disconnection. If it cannot confirm both, the reservation stays in place. Actual charges depend on usage. Web searches, worker analysis and post-call summaries use the same organizer allowance and may incur costs after hangup.
 
 ## If you see Voice setup
 

@@ -83,9 +83,10 @@ export function useWorkspace(workspace: DemoWorkspace | null, onExpired: () => v
     }
   }, [block, workspace])
 
-  const pending = state?.standups.some((run) => run.status === 'pending') ||
-    state?.tasks?.some(task => ['accepted', 'planning', 'running'].includes(task.status)) ||
-    state?.history?.some(item => item.status === 'summarizing')
+  const pending =
+    state?.standups.some((run) => run.status === 'pending') ||
+    state?.tasks?.some((task) => ['accepted', 'planning', 'running'].includes(task.status)) ||
+    state?.history?.some((item) => item.status === 'summarizing')
   useEffect(() => {
     // Preserve drafts in memory behind the access check on each return.
     function check() {

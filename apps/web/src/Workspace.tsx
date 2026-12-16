@@ -201,7 +201,8 @@ export function Workspace({
         {state.allowance && (
           <small className="allowance">
             {state.allowance}
-            {callMode === 'realtime' && state.voiceBudgetLow &&
+            {callMode === 'realtime' &&
+              state.voiceBudgetLow &&
               ' · This call reserves funds until usage is confirmed.'}
           </small>
         )}

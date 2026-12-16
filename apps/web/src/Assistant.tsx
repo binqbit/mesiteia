@@ -248,7 +248,7 @@ export function Assistant({
           {available && (
             <small className="call-info">
               {state.realtime
-                ? 'Audio goes to OpenAI · Paid by your workspace'
+                ? 'Audio goes to OpenAI · Private call summary · Workspace pays'
                 : state.openai
                   ? 'On-device audio · Text goes to OpenAI'
                   : 'On-device speech'}
@@ -400,7 +400,11 @@ export function Assistant({
                 <button
                   type="button"
                   className="icon"
-                  title={state.realtime ? 'Audio goes to OpenAI · Paid by your workspace' : 'Voice'}
+                  title={
+                    state.realtime
+                      ? 'Audio goes to OpenAI · Private call summary · Workspace pays'
+                      : 'Voice'
+                  }
                   aria-label={callLabel}
                   onClick={start}
                   disabled={busy || ending}

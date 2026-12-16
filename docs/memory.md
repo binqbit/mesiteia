@@ -1,6 +1,6 @@
 # What does my agent know about me?
 
-The [current demo](run.md) supports private notes, time-limited sharing, correction, withdrawal and removal. Period queries read recent notes on demand. Persistent period summaries, a separate disclosure history and direct agent requests are design goals.
+The [current demo](run.md) supports private call summaries, background tasks, notes, time-limited sharing, correction, withdrawal and removal. Period queries read recent notes on demand. Persistent period summaries, a separate disclosure history and direct agent requests are design goals.
 
 Open **My Notes** or ask the agent directly. Two questions give you two different views.
 
@@ -8,9 +8,11 @@ Open **My Notes** or ask the agent directly. Two questions give you two differen
 
 Your private view includes what you’ve told the agent, what it thinks you might mean, and what other people have suggested. It shows the difference. You can see where a note came from, correct it, or ask the agent to forget it.
 
-After a call, the agent can show you a short recap. At the end of the day, it brings together the decisions you made and the things you left open. Weekly and monthly summaries help it find older context, such as why you usually leave an extra morning for review. These summaries draw on the same notes. Repeating a guess in three summaries never turns it into a fact.
+After a Realtime call, open **Activity → Call summaries** to review or delete the detailed recap. New conversations can use a short reminder, then look up a relevant passage when needed. See [what carries over](voice.md#what-the-next-call-remembers).
 
-If you say “Forget the trip,” the agent may ask which trip you mean. Once it removes the note, it also stops using conclusions that depended on it. If you still want to keep Friday free, you can give that instruction separately.
+In the longer-term design, a daily recap brings together the decisions you made and the things you left open. Weekly and monthly summaries help it find older context, such as why you usually leave an extra morning for review. These summaries draw on the same notes. Repeating a guess in three summaries never turns it into a fact.
+
+If you say “Forget the trip,” the agent may ask which trip you mean. Removing a note invalidates worker results that used it. Check **Activity** separately for any call summaries and task descriptions that mention the same subject. If you still want to keep Friday free, you can give that instruction separately.
 
 ## “What could you tell the people on this project?”
 

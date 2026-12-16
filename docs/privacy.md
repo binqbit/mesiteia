@@ -8,9 +8,13 @@ A useful assistant needs room to understand the whole story. A teammate often ne
 
 The landing page links to the privacy policy. Using the demo means you accept that policy. Guests can change roles, so use fictional data. The session cookie lets you reload your workspace. The browser stores your theme preference separately.
 
-The call label shows whether audio goes to OpenAI or stays on the device. **Start a call** begins the connection and the browser controls microphone access. An OpenAI call can use project context and excerpts from four private notes. On-device recognition sends text to the selected chat service. Paid text chat can use a file excerpt, relevant work, a plan, six recent notes and one previous exchange. [Voice controls](voice.md) and [provider settings](run.md#enable-openai) explain the choices.
+The call label shows whether audio goes to OpenAI or stays on the device. **Start a call** begins the connection and the browser controls microphone access. A live call can use project context, recent tasks, short reminders from up to two past calls, and on-demand excerpts from up to four notes and two summaries at a time. On-device recognition sends text to the selected chat service. Paid text chat can use a file excerpt, relevant work, a plan, six recent notes, recent task and call context and one previous exchange. [Voice controls](voice.md) and [provider settings](run.md#enable-openai) explain the choices.
 
-Mesiteia keeps saved notes, sharing choices, standups and usage records. It does not retain audio, complete chat logs or original files. A note can contain words you typed or spoke. Removing it cannot erase information already sent to a provider or seen by another person.
+OpenAI transcribes live speech. Mesiteia uses the turn text temporarily to write a detailed private call summary, including decisions, unresolved questions and communication preferences. The app stores the summary and a brief reminder. It does not save audio, raw transcripts, chat logs or original attachments. It keeps notes, task descriptions, results, sharing choices, standups and usage records. A summary or note may include details you spoke about.
+
+A worker can analyze a delegated task with excerpts from up to four matching private notes. The assistant can also check unfamiliar public terms through OpenAI web search without asking each time. Only the short search query accompanies the search instructions. Search providers may see that query. The app screens it for private details, but these checks can miss a sensitive term. Use fictional examples in the demo and keep secrets out of calls.
+
+To remove a summary or task, open **Activity**. Use **My notes** to remove notes. Delete each record that contains information you want to forget. Ending a call leaves accepted tasks running. Deleting a record does not erase information already sent to a provider or seen by another person. [OpenAI’s data controls](https://developers.openai.com/api/docs/guides/your-data) describe provider retention.
 
 ## A day away
 
