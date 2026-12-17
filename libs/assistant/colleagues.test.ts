@@ -4,7 +4,7 @@ import { z } from 'zod'
 import { colleagueRequest, questions } from '../common/colleagues'
 import { colleagueMessage, contact, inbox } from './colleagues'
 import { createNote, facts } from './memory'
-import { newSpace, sampleViewer } from './standup'
+import { invalidate, newSpace, sampleViewer } from './standup'
 
 const at = Date.parse('2026-12-16T09:00:00Z')
 const maya = sampleViewer('maya')
@@ -16,6 +16,7 @@ test('only the template and current approved evidence reach the two assistants',
   const secret = 'I am away Friday for a snowboard trip.'
   const note = createNote(secret, 'maya', at)
   s.notes.maya.unshift(note)
+  invalidate(s)
   const result = colleagueMessage(
     s,
     sam,
@@ -39,6 +40,7 @@ test('only the template and current approved evidence reach the two assistants',
   )
 
   note.sharedUntil = new Date(at + 2000).toISOString()
+  invalidate(s)
   const [updated] = inbox(s, sam, at + 1000)
   assert.equal(updated.answer, 'Unavailable on Friday.')
   assert.equal(updated.validUntil, note.sharedUntil)
@@ -46,6 +48,7 @@ test('only the template and current approved evidence reach the two assistants',
   assert.doesNotMatch(JSON.stringify(updated), /snowboard|trip/)
   assert.doesNotMatch(JSON.stringify(inbox(s, sam, at + 2000)), /Friday/)
   delete note.sharedUntil
+  invalidate(s)
   assert.doesNotMatch(JSON.stringify(inbox(s, sam, at + 1000)), /Friday/)
   assert.deepEqual(inbox(s, sam, at + 86400000), [])
 })
@@ -85,12 +88,14 @@ test('conflicting updates need clarification and neither answer is presented as 
   const note = createNote('The cursor will change.', 'maya', at)
   note.sharedUntil = new Date(at + 3000).toISOString()
   s.notes.maya.unshift(note)
+  invalidate(s)
   const result = contact(s, sam, ask, at)
   assert.match(result.exchange!.answer, /conflict/)
   assert.equal(result.exchange!.validUntil, note.sharedUntil)
   assert.equal(inbox(s, maya, at)[0].followUp, questions.cursor)
   assert.equal(inbox(s, sam, at + 3000)[0].answer, facts.fixed)
   s.notes.maya = []
+  invalidate(s)
   assert.doesNotMatch(JSON.stringify(inbox(s, sam, at)), /stable/)
 })
 
@@ -163,6 +168,7 @@ test('another teammate can answer a blocker question without sharing its private
   const approved = createNote('I am blocked by another client.', 'member-1', at)
   approved.sharedUntil = new Date(at + 3000).toISOString()
   s.notes['member-1'] = [note, approved]
+  invalidate(s)
   const result = colleagueMessage(s, viewer, 'Ask Jo about blockers', at)!
   assert.equal(result.exchange?.answer, facts.blocked)
   assert.doesNotMatch(JSON.stringify(result), /review|client/)
@@ -170,6 +176,7 @@ test('another teammate can answer a blocker question without sharing its private
   const second = createNote('The task is complete.', 'member-1', at)
   second.sharedUntil = approved.sharedUntil
   s.notes['member-1'].unshift(second)
+  invalidate(s)
   assert.match(inbox(s, viewer, at)[0].answer, /conflict/)
   assert.equal(
     inbox(s, { ...viewer, role: 'member-1' }, at)[0].followUp,

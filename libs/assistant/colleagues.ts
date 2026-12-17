@@ -8,13 +8,14 @@ import {
   type Exchange,
 } from '../common/colleagues'
 import type { Role } from '../common/contract'
-import { active } from './memory'
+import { approvedFor } from './project-facts'
 import { restricted } from './privacy'
 import { answerQuestion } from './answers'
 import { authorized, type Space, type Viewer } from './standup'
 
-// Store the question, never the answer. Each view rechecks the recipient's
-// current grants, so an owner can answer a pending request by sharing a note.
+// The only available evidence is the owner's pre-published project brief.
+// A later grant can answer a pending request. A withdrawal removes the answer.
+type Channel = Pick<Space, 'exchanges' | 'projectFacts'>
 export type ExchangeRecord = Pick<
   Exchange,
   'id' | 'from' | 'to' | 'createdAt' | 'intent' | 'topic'
@@ -66,7 +67,7 @@ function live(record: ExchangeRecord, v: Viewer, at: number) {
 
 function projectExchange(
   record: ExchangeRecord,
-  s: Space,
+  s: Channel,
   v: Viewer,
   at: number,
 ): Exchange {
@@ -80,12 +81,12 @@ function projectExchange(
       validUntil: new Date(deadline).toISOString(),
     }
 
-  const grants = (s.notes[to] ?? []).filter((n) => active(n, at))
-  const approved = new Set(grants.flatMap((n) => n.preview))
+  const grants = approvedFor(s.projectFacts, to, at)
+  const approved = new Set(grants.map((f) => f.text))
   const { answer, followUp, evidence } = answerQuestion(topic, approved)
   const expires = grants
-    .filter((n) => n.preview.some((f) => evidence.includes(f)))
-    .map((n) => Date.parse(n.sharedUntil!))
+    .filter((f) => evidence.includes(f.text))
+    .map((f) => f.until)
   return {
     ...record,
     question: questions[topic],
@@ -95,7 +96,7 @@ function projectExchange(
   }
 }
 
-export function inbox(s: Space, v: Viewer, at: number): Exchange[] {
+export function inbox(s: Channel, v: Viewer, at: number): Exchange[] {
   if (!authorized(v)) return []
   return (s.exchanges ?? [])
     .filter((x) => (v.role === x.from || v.role === x.to) && live(x, v, at))
@@ -108,7 +109,7 @@ interface Delivery {
 }
 
 export function contact(
-  s: Space,
+  s: Channel,
   v: Viewer,
   request: ColleagueRequest,
   at: number,
@@ -198,7 +199,7 @@ function questionTopic(
 }
 
 export function colleagueMessage(
-  s: Space,
+  s: Channel,
   v: Viewer,
   text: string,
   at: number,

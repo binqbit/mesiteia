@@ -5,7 +5,7 @@ import { DataSource } from 'typeorm'
 import { invalidateTaskSources, migrateTasks } from './tasks'
 import { PGlite } from '@electric-sql/pglite'
 import type { State } from '../common/contract'
-import { newSpace, type Space } from '../assistant/standup'
+import { invalidate, newSpace, type Space } from '../assistant/standup'
 
 export type Mode = State['mode']
 export function mode(): Mode {
@@ -86,7 +86,7 @@ export async function migrate(db: Database, m: Mode) {
     const [row] = await q<{ mode: Mode; version: number }>(
       'SELECT mode,version FROM installation',
     )
-    if (row.mode !== m || row.version > 5)
+    if (row.mode !== m || row.version > 6)
       throw Error('Incompatible database. Check MODE and storage volume.')
     if (row.version === 0) {
       await q(
@@ -131,12 +131,38 @@ export async function migrate(db: Database, m: Mode) {
       await migrateCalendar(q)
       await q('UPDATE installation SET version=5')
     }
+    if (row.version < 6) {
+      // Old automatic grants may predate recognition of an explicit veto.
+      // Retire them, preserve deliberate manual grants and all private notes.
+      let after = ''
+      for (;;) {
+        const rows = await q<{ id: string; data: Space }>(
+          'SELECT id,data FROM spaces WHERE id>$1 ORDER BY id LIMIT 20 FOR UPDATE',
+          [after],
+        )
+        if (!rows.length) break
+        for (const { id, data } of rows) {
+          for (const note of Object.values(data.notes).flat()) {
+            if (!note.automatic) continue
+            delete note.sharedUntil
+            delete note.automatic
+          }
+          invalidate(data)
+          await q('UPDATE spaces SET data=$2 WHERE id=$1', [
+            id,
+            JSON.stringify(data),
+          ])
+          after = id
+        }
+      }
+      await q('UPDATE installation SET version=6')
+    }
   })
 }
 export async function validate(db: Database, m: Mode) {
   await db.tx(async (q) => {
     const [row] = await q('SELECT mode,version FROM installation')
-    if (row?.mode !== m || row.version !== 5)
+    if (row?.mode !== m || row.version !== 6)
       throw Error('Run migrations using the configured MODE first.')
   })
 }

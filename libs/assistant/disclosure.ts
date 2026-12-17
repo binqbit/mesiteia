@@ -3,19 +3,9 @@ import { restricted } from './privacy'
 import type { Note, Role } from '../common/contract'
 import { invalidate, type Space } from './standup'
 
-const days = [
-  'Monday',
-  'Tuesday',
-  'Wednesday',
-  'Thursday',
-  'Friday',
-  'Saturday',
-  'Sunday',
-]
-export const wording = [
-  ...Object.values(facts),
-  ...days.map((day) => 'Unavailable on ' + day + '.'),
-]
+import { wording } from './project-facts'
+export { wording }
+
 export const disclosureInstructions = `Decide for the owner what teammates actually need. Return updates as a list of exact allowed sentences.
 Share confirmed current project progress, actionable blockers, unmet checks and affected weekday availability automatically.
 If the caller mentions leave, another assignment, or a mistake, disclose only the scheduling or work effect.

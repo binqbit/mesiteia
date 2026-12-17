@@ -25,7 +25,7 @@ import {
   Refusal,
   view,
 } from '../../libs/assistant/workspace'
-import { newSpace, type Viewer } from '../../libs/assistant/standup'
+import { invalidate, newSpace, type Viewer } from '../../libs/assistant/standup'
 import {
   claim,
   lockSpace,
@@ -186,7 +186,12 @@ export class Commands {
       const at = Date.now()
       if (roster(s, v.names)) {
         for (const list of Object.values(s.notes))
-          for (const note of list) if (!note.automatic) delete note.sharedUntil
+          for (const note of list) {
+            if (v.mode !== 'LIVE' && note.automatic) continue
+            delete note.sharedUntil
+            delete note.automatic
+          }
+        invalidate(s)
         await persist(q, space, s)
       }
       const state = view(s, v, at)

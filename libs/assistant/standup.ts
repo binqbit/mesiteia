@@ -1,10 +1,12 @@
 import { createHash, randomUUID } from 'node:crypto'
 import type { Issue, Note, Role, Standup, State } from '../common/contract'
 import { demoWorkspaces } from '../common/workspaces'
-import { active, createNote, facts } from './memory'
+import { createNote, facts } from './memory'
+import { approvedFor, publishFacts, type ProjectFacts } from './project-facts'
 import { roles, type Activity } from './scheduling'
 import type { DiscussionGuide } from './meeting-model'
-import { agendaFor, discuss, type Outcome } from './meeting'
+import { agendaFor, discuss, type AgendaEntry, type Outcome } from './meeting'
+import { dependencies, isDependency } from './dependency'
 import type { Preparation } from '../common/meeting'
 import { nextMorning, projectZone } from './calendar'
 import type { ExchangeRecord } from './colleagues'
@@ -20,6 +22,7 @@ export interface Meeting {
   // A new grant, expiry or edit makes a previous meeting unusable.
   revision: number
   roster?: Role[]
+  agenda?: AgendaEntry[]
   deadline: number
   decisions: Partial<
     ByMember<{ planId: string; value: 'accepted' | 'declined' }>
@@ -29,12 +32,19 @@ export interface Meeting {
     'recap' | 'discussion' | 'meeting'
   > & { outcome: Outcome }
 }
+// The worker never receives a Space. These are all the fields its query selects.
+export type DiscussionState = Pick<
+  Space,
+  'scheduled' | 'check' | 'revision' | 'meetings'
+>
 export interface Space {
+  projectFacts: ProjectFacts
   notes: ByMember<Note[]>
   scheduled: ByMember<boolean>
   activity?: Activity
   timeZone?: string
   nextRun?: number
+  withdrawals?: Partial<Record<Role, number>>
   exchanges?: ExchangeRecord[]
   revision: number
   meetings: Meeting[]
@@ -89,6 +99,7 @@ export function sampleViewer(
 
 export function newSpace(at: number, mode: State['mode']): Space {
   const space: Space = {
+    projectFacts: {},
     notes: { maya: [], sam: [] },
     scheduled: { maya: true, sam: true },
     timeZone: projectZone,
@@ -111,6 +122,7 @@ export function newSpace(at: number, mode: State['mode']): Space {
       space.notes[role].push(note)
     }
   }
+  space.projectFacts = publishFacts(space.notes)
   return space
 }
 export function authorized(v: Viewer) {
@@ -120,8 +132,10 @@ export function authorized(v: Viewer) {
   )
 }
 export function invalidate(space: Space) {
+  space.projectFacts = publishFacts(space.notes)
   space.revision++
   for (const m of space.meetings) {
+    delete m.agenda
     delete m.record
     m.decisions = {}
   }
@@ -134,15 +148,17 @@ function sameAudience(m: Meeting, roster: Role[]) {
   )
 }
 
-function current(m: Meeting, s: Space, at: number) {
+function current(m: Meeting, s: DiscussionState, at: number) {
   return (
-    m.revision === s.revision && m.deadline > at && sameAudience(m, roles(s))
+    m.revision === s.revision &&
+    m.deadline > at &&
+    sameAudience(m, Object.keys(s.scheduled) as Role[])
   )
 }
 
-export function pendingMeeting(s: Space, id: string, at: number) {
+export function pendingMeeting(s: DiscussionState, id: string, at: number) {
   const m = s.meetings.find((item) => item.id === id)
-  return m && !m.record && current(m, s, at) ? m : undefined
+  return m?.agenda && !m.record && current(m, s, at) ? m : undefined
 }
 
 export function nextStandup(at: number, zone = projectZone) {
@@ -151,19 +167,19 @@ export function nextStandup(at: number, zone = projectZone) {
 
 export function begin(s: Space, at: number) {
   const latest = s.meetings[0]
-  if (latest && !latest.record && current(latest, s, at)) return latest.id
+  if (latest && pendingMeeting(s, latest.id, at)) return latest.id
   const deadline = Math.min(
     at + 86400000,
-    ...Object.values(s.notes)
-      .flat()
-      .filter((n) => active(n, at))
-      .map((n) => Date.parse(n.sharedUntil!)),
+    ...roles(s).flatMap((role) =>
+      approvedFor(s.projectFacts, role, at).map((f) => f.until),
+    ),
   )
   const meeting: Meeting = {
     id: randomUUID(),
     createdAt: new Date(at).toISOString(),
     revision: s.revision,
     roster: roles(s),
+    agenda: prepareDiscussion(s, at),
     deadline,
     decisions: {},
   }
@@ -171,25 +187,28 @@ export function begin(s: Space, at: number) {
   return meeting.id
 }
 
-function sharedUpdates(s: Space, at: number) {
-  return roles(s).map((role) => ({
+type Project = Pick<Space, 'scheduled' | 'projectFacts' | 'check'>
+
+function sharedUpdates(s: Project, at: number) {
+  return (Object.keys(s.scheduled) as Role[]).map((role) => ({
     role,
-    facts: [
-      ...new Set(
-        s.notes[role].filter((n) => active(n, at)).flatMap((n) => n.preview),
-      ),
-    ],
+    facts: approvedFor(s.projectFacts, role, at).map((f) => f.text),
   }))
 }
 
-export function prepareMeeting(s: Space, v: Viewer, at: number): Preparation {
+export function prepareMeeting(s: Project, v: Viewer, at: number): Preparation {
   const updates = sharedUpdates(s, at)
   const own = updates.find((u) => u.role === v.role)!
-  const { facts, questions } = agendaFor(v.role, own.facts, s.check, updates)
-  return { facts, questions: [...new Set(questions)] }
+  const { facts, questions, kind } = agendaFor(
+    v.role,
+    own.facts,
+    s.check,
+    updates,
+  )
+  return { facts, questions: [...new Set(questions)], kind }
 }
 
-export function prepareDiscussion(s: Space, at: number) {
+export function prepareDiscussion(s: Project, at: number) {
   const updates = sharedUpdates(s, at)
   return updates.map(({ role, facts }) =>
     agendaFor(role, facts, s.check, updates),
@@ -197,14 +216,15 @@ export function prepareDiscussion(s: Space, at: number) {
 }
 
 export function finish(
-  s: Space,
+  s: DiscussionState,
   id: string,
   at: number,
   guide?: DiscussionGuide,
 ) {
   const m = pendingMeeting(s, id, at)
-  if (!m) return false
-  m.record = discuss(prepareDiscussion(s, at), s.check, guide)
+  if (!m?.agenda) return false
+  m.record = discuss(m.agenda, s.check, guide)
+  delete m.agenda
   return true
 }
 
@@ -235,7 +255,24 @@ export function readMeeting(
   const safe = outcome === 'samples' || review
   const steps: string[] = []
   let title: string
-  if (v.role === 'maya') {
+  if (isDependency(outcome) && (v.role === 'maya' || v.role === 'sam')) {
+    const decision = dependencies[outcome]
+    const backup = v.role === 'sam' && decision.backup && (shortcut ?? filters)
+    title = backup
+      ? 'Switch to independent work'
+      : v.role === 'maya'
+        ? decision.source
+        : decision.target
+    steps.push(
+      'Check whether ' +
+        work('search')!.key +
+        ' still blocks ' +
+        work('adapter')!.key +
+        '.',
+      decision.action,
+    )
+    if (backup) steps.push('Take ' + backup.key + ' · ' + backup.summary + '.')
+  } else if (v.role === 'maya') {
     title = safe
       ? 'Verify the search contract'
       : 'Clarify the search dependency'
@@ -311,9 +348,11 @@ export function readMeeting(
         : 'Check the project dependency'
     }
     steps.push(
-      safe
-        ? 'Check whether sample responses are enough for your next task.'
-        : 'Check which parts of your work can proceed independently of the adapter.',
+      isDependency(outcome)
+        ? dependencies[outcome].action
+        : safe
+          ? 'Check whether sample responses are enough for your next task.'
+          : 'Check which parts of your work can proceed independently of the adapter.',
     )
   }
   for (const item of meeting?.openQuestions ?? [])
