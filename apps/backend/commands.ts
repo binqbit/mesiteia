@@ -21,6 +21,7 @@ import type { Result } from '../../libs/common/contract'
 import {
   control,
   privacyCommand,
+  withdrawByRequest,
   Refusal,
   view,
 } from '../../libs/assistant/workspace'
@@ -276,6 +277,16 @@ export class Commands {
         await persist(q, space, s)
         return { kind: 'voice', allocation, sdp: a.sdp, language: a.language }
       }
+      if (a.type === 'message') {
+        const withdrawal = withdrawByRequest(s, v.role, a.text, at)
+        if (withdrawal) {
+          await persist(q, space, s)
+          return {
+            kind: 'local',
+            result: { state: view(s, v, at), ...withdrawal },
+          }
+        }
+      }
       const exchange =
         a.type === 'colleague'
           ? contact(s, v, a.request, at)
@@ -329,7 +340,12 @@ export class Commands {
         )
         if (available >= 5000) {
           const memory = await textMemory(q, space, state, s, at)
-          const context = contextVersion(space, state, memory)
+          const context = contextVersion(
+            space,
+            state,
+            memory,
+            s.withdrawals?.[v.role],
+          )
           const request = prepareText(
             state,
             a,

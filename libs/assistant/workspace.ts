@@ -2,8 +2,9 @@ import { inbox } from './colleagues'
 import { roles } from './scheduling'
 import { grantAutomatic, releaseCandidates } from './disclosure'
 import { interpretLocal } from './conversation'
-import type { Action, Note, Result, State } from '../common/contract'
+import type { Action, Note, Result, Role, State } from '../common/contract'
 import { active, createNote, ownNotes, recall } from './memory'
+import { withdrawalScope } from './privacy'
 import {
   authorized,
   begin,
@@ -72,8 +73,43 @@ export function save(
 }
 function remove(s: Space, v: Viewer, id: string, at: number) {
   const note = find(s, v, id)
-  if (active(note, at)) invalidate(s)
   s.notes[v.role] = s.notes[v.role].filter((n) => n.id !== id)
+  if (active(note, at)) invalidate(s)
+}
+
+function withdraw(s: Space, role: Role, notes: Note[], at: number) {
+  const changed = notes.some((n) => active(n, at))
+  for (const note of notes) {
+    delete note.automatic
+    delete note.sharedUntil
+  }
+  // A provider may still be working on the previous turn. Even a veto
+  // before the first grant must prevent that late answer from sharing it.
+  s.withdrawals ??= {}
+  s.withdrawals[role] = (s.withdrawals[role] ?? 0) + 1
+  if (changed) invalidate(s)
+  return changed
+}
+
+export function withdrawByRequest(
+  s: Space,
+  role: Role,
+  text: string,
+  at: number,
+) {
+  const scope = withdrawalScope(text)
+  if (!scope) return
+  const notes = s.notes[role]
+  const current = notes.filter((note) => active(note, at))
+  const targets = scope === 'all' ? current : current.slice(0, 1)
+  const changed = withdraw(s, role, targets, at)
+  return {
+    reply: !changed
+      ? 'There are no active updates to withdraw here.'
+      : scope === 'all'
+        ? 'I stopped sharing your updates here. Your private notes are unchanged.'
+        : 'I withdrew the shared update here. Your private notes are unchanged.',
+  }
 }
 
 export function control(s: Space, v: Viewer, a: Action, at: number): Change {
@@ -85,9 +121,7 @@ export function control(s: Space, v: Viewer, a: Action, at: number): Change {
       break
     case 'withdraw': {
       const n = find(s, v, a.id)
-      if (active(n, at)) invalidate(s)
-      delete n.automatic
-      delete n.sharedUntil
+      withdraw(s, v.role, [n], at)
       break
     }
     case 'share': {
@@ -95,9 +129,9 @@ export function control(s: Space, v: Viewer, a: Action, at: number): Change {
       const n = find(s, v, a.id)
       if (!n.preview.length)
         throw new Refusal('There is no approved project wording in this note.')
-      invalidate(s)
       delete n.automatic
       n.sharedUntil = new Date(at + a.hours * 3600000).toISOString()
+      invalidate(s)
       break
     }
     case 'standup':
@@ -188,6 +222,8 @@ export function localMessage(
   at: number,
 ): Change {
   const text = a.text
+  const withdrawal = withdrawByRequest(s, v.role, text, at)
+  if (withdrawal) return withdrawal
   const handled = privacyCommand(s, v, text, at, a.source)
   if (handled) return handled
   const result = interpretLocal(view(s, v, at), a, at)

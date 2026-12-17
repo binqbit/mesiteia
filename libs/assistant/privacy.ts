@@ -4,7 +4,7 @@ function words(text: string) {
   return text
     .normalize('NFKC')
     .toLowerCase()
-    .replace(/[’ʼ']/gu, '')
+    .replace(/[’ʼ'\p{Cf}]/gu, '')
     .replace(/[^\p{L}\p{N}]+/gu, ' ')
     .trim()
 }
@@ -45,17 +45,59 @@ export function declinesStorage(text: string) {
   return skipsStorage(words(text))
 }
 
-export function restricted(text: string) {
-  const value = words(text)
+// A disclosure veto can refer to a destination ("not for standup") or
+// to an action ("don't pass this on"). It needn't use the word "share".
+// Check the entire message before splitting it into facts.
+function vetoesSharing(value: string) {
   return (
-    skipsStorage(value) ||
-    /\b(?:private|secret|confidential|between us|keep (?:it|this) to yourself|just for me|not for (?:the )?(?:team|sharing|standup)|no sharing)\b|тільки (?:для мене|між нами)|особисте|приватн|конфіденц|між нами|между нами|конфиденц|только для меня/u.test(
+    /\b(?:private|secret|confidential|between (?:us|you and me)|keep (?:it|this|that) to yourself|just for me|for your ears only|not for (?:the )?(?:team|sharing|stand ?up|daily)|no sharing|leave (?:it|this|that) out|keep (?:it|this|that) (?:out|quiet)|off limits)\b|тільки (?:для мене|між нами)|особисте|приватн|конфіденц|між нами|між тобою і мною|между нами|конфиденц|только для меня|не для (?:команд|дейл|стендап)/u.test(
+      value,
+    ) ||
+    /\b(?:(?:withdraw|revoke|unshare) (?:(?:my|that|this|the|last|previous|all) ){0,3}(?:it|updates?|permission|consent|sharing|access)|stop sharing|stop sending)\b|відклич|скасуй пошир|припини (?:ділитися|пошир)|отзови|перестань делиться/u.test(
       value,
     ) ||
     declined(
       value,
-      /^(?:share[ds]?|tell|told|send|sent|ask|contact|message|notify|mention(?:ed)?|disclose[ds]?|forward(?:ed)?|report(?:ed)?|publish(?:ed)?|reveal(?:ed)?)\b/u,
-      /^(?:питай|запитуй|пиши|писати|надсила|відправ|спрашива|отправ|діли|розпові|розказ|кажи|казати|пошир|передава|розкри|повідом|рассказ|говори|раскры|дели|сообща)/u,
+      /^(?:shar(?:e[ds]?|ing)|tell|told|send|sent|ask|contact|message|notify|mention(?:ed)?|disclose[ds]?|forward(?:ed)?|report(?:ed)?|publish(?:ed)?|reveal(?:ed)?|pass(?:ed)?|bring up|bring (?:it|that|this) up|include[ds]?|repeat(?:ed)?|post(?:ed)?|announce[ds]?|say|discuss(?:ed)?)\b/u,
+      /^(?:питай|запитуй|пиши|писати|надсила|відправ|спрашива|отправ|діли|розпові|розказ|кажи|казати|пошир|передава|розкри|повідом|згад|говор|винос|озвуч|оголош|включа|додава|обговор|публіку|афіш|рассказ|раскры|дели|сообща|упомина|упомян|передай|поделись|скажи)/u,
+    ) ||
+    // Passive and indirect requests may put the subject between the
+    // negative and the verb, including mixed-language workplace speech.
+    /(?:^| )(?:no|not|dont|never|shouldnt|mustnt|avoid|without|не|нікому|никому) (?:[\p{L}\p{N}]+ ){0,8}(?:shar(?:ed?|ing)|pass(?:ed)? on|mention|disclos|report|tell|told|stand ?up|дейл|стендап|згад|розголош|розкри|розпові|повідом|переда|пошир|казати|упом|делит|рассказ)/u.test(
+      value,
     )
   )
+}
+
+export function restricted(text: string) {
+  const value = words(text)
+  return skipsStorage(value) || vetoesSharing(value)
+}
+
+// A standalone follow-up can retract an earlier grant. A veto accompanying
+// a fresh update suppresses only that update, leaving unrelated notes alone.
+export function withdrawalScope(text: string): 'last' | 'all' | undefined {
+  const request = text.trim().replace(/[.!?…]+$/u, '')
+  if (/["“”«».!?…]/u.test(request)) return
+  const value = words(request).replace(
+    /^(?:(?:please|actually|wait|будь ласка|стоп|пожалуйста) )+/u,
+    '',
+  )
+  if (!vetoesSharing(value)) return
+  if (
+    !/^(?:dont|do not|never|i dont want|i do not want|keep|leave|withdraw|revoke|unshare|stop sharing|just between|не |нікому|никому|я не хочу|відклич|отзови|скасуй|припини|залиш|оставь|тільки між|только между)/u.test(
+      value,
+    ) ||
+    /\b(?:i am|im|i have|task is|work is|cursor is|format is)\b|у мене|я заблокован|я застряг/u.test(
+      value,
+    )
+  )
+    return
+  if (
+    /\b(?:all|everything|anything|any updates)\b|^stop sharing$|(?:усі|всі|все|нічого|ничего)/u.test(
+      value,
+    )
+  )
+    return 'all'
+  return 'last'
 }

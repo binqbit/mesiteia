@@ -47,13 +47,19 @@ export async function textMemory(
   const tasks = taskSnapshot(await listTasks(q, space, role))
   return { calendar, previousCalls, tasks }
 }
-export function contextVersion(space: string, state: State, memory?: object) {
+export function contextVersion(
+  space: string,
+  state: State,
+  memory?: object,
+  withdrawals = 0,
+) {
   // Do not let a late answer repopulate a forgotten note or expired plan.
   return createHash('sha256')
     .update(
       JSON.stringify([
         space,
         memory,
+        withdrawals,
         state.role,
         state.issues.map((issue) => [issue.key, issue.summary, issue.status]),
         state.notes.map((n) => [n.id, n.sharedUntil]),
@@ -93,7 +99,15 @@ export async function completeText(
     const at = Date.now(),
       state = view(s, viewer, at)
     const memory = await textMemory(q, allocation.space, state, s, at)
-    if (context !== contextVersion(allocation.space, state, memory))
+    if (
+      context !==
+      contextVersion(
+        allocation.space,
+        state,
+        memory,
+        s.withdrawals?.[viewer.role],
+      )
+    )
       return {
         state,
         reply: localReply(
@@ -138,6 +152,7 @@ export async function completeText(
             allocation.space,
             updated,
             await textMemory(q, allocation.space, updated, s, at),
+            s.withdrawals?.[viewer.role],
           )
     return { state: updated, reply: answer.reply, noteId, continuation }
   })
