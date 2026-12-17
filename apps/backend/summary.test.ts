@@ -416,3 +416,33 @@ test('demo reset waits for calls in the same workspace, including the other part
   await reset('a')
   await commands.close()
 })
+
+test('a follow-up veto while a call summary is in flight prevents a first automatic grant', async (t) => {
+  const db = await openDatabase('memory://')
+  t.after(() => db.close())
+  await migrate(db, 'TEST')
+  const commands = new Commands(db)
+  const caller = { ...v, mode: 'LIVE' as const }
+  const initial = (await commands.execute('a', caller)).state.notes
+  assert.deepEqual(initial, [])
+  const writer = new CallSummaries(db, config, async () => {
+    await commands.execute('a', caller, {
+      type: 'message',
+      text: 'Do not share that last update.',
+      requestId: randomUUID(),
+    })
+    return response([facts.blocked])
+  })
+  await writer.begin(
+    allocation,
+    caller,
+    randomUUID(),
+    [{ ...turns[1], text: 'I am blocked.' }],
+    [],
+    notebookVersion(initial),
+  )
+  await writer.close()
+  const state = (await commands.execute('a', caller)).state
+  assert.ok(!state.notes.some((note) => note.preview.includes(facts.blocked)))
+  assert.equal(state.history?.[0].status, 'ready')
+})

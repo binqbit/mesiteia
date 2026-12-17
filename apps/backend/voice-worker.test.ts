@@ -405,3 +405,43 @@ test('a call inherits chat language and returns a deliberate switch to chat and 
   assert.match(instructions, /continuity in Ukrainian/)
   assert.equal((await commands.execute('demo', viewer)).language, undefined)
 })
+
+test('a spoken restriction keeps this call private and an explicit previous-update veto withdraws the earlier grant', async (t) => {
+  const { viewer, commands, open } = await mockCalls(t)
+  const sent = await commands.execute('demo', viewer, {
+    type: 'message',
+    text: 'I am blocked.',
+    requestId: randomUUID(),
+  })
+  assert.ok(sent.state.notes[0].sharedUntil)
+  const { call } = await commands.execute('demo', viewer, {
+    type: 'call',
+    requestId: randomUUID(),
+    sdp,
+  })
+  assert.ok(call)
+  const { onEvent } = open.mock.calls.at(-1)!.arguments[4]
+  const speak = (transcript: string) =>
+    onEvent({
+      type: 'conversation.item.input_audio_transcription.completed',
+      item_id: randomUUID(),
+      transcript,
+      usage: { type: 'tokens', ...usage },
+    })
+  await speak('I am blocked.')
+  await speak('Не згадуй про це на дейліку.')
+  assert.ok((await commands.execute('demo', viewer)).state.notes[0].sharedUntil)
+  await speak("Please don't share that last update with the team.")
+  await commands.endCall('demo', viewer, call.id)
+  await commands.close()
+  const current = await commands.execute('demo', viewer)
+  assert.equal(current.state.notes[0].id, sent.noteId)
+  assert.equal(current.state.notes[0].sharedUntil, undefined)
+  assert.ok(current.state.notes[1].sharedUntil)
+  const other = await commands.execute('demo', sampleViewer('sam', 'TEST'), {
+    type: 'message',
+    text: 'Ask Maya about blockers',
+    requestId: randomUUID(),
+  })
+  assert.doesNotMatch(JSON.stringify(other), /Work is blocked\./)
+})

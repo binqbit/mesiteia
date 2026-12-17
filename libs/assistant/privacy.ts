@@ -76,7 +76,10 @@ export function restricted(text: string) {
 
 // A standalone follow-up can retract an earlier grant. A veto accompanying
 // a fresh update suppresses only that update, leaving unrelated notes alone.
-export function withdrawalScope(text: string): 'last' | 'all' | undefined {
+export function withdrawalScope(
+  text: string,
+  duringCall = false,
+): 'last' | 'all' | undefined {
   const request = text.trim().replace(/[.!?…]+$/u, '')
   if (/["“”«».!?…]/u.test(request)) return
   const value = words(request).replace(
@@ -88,16 +91,30 @@ export function withdrawalScope(text: string): 'last' | 'all' | undefined {
     !/^(?:dont|do not|never|i dont want|i do not want|keep|leave|withdraw|revoke|unshare|stop sharing|just between|не |нікому|никому|я не хочу|відклич|отзови|скасуй|припини|залиш|оставь|тільки між|только между)/u.test(
       value,
     ) ||
-    /\b(?:i am|im|i have|task is|work is|cursor is|format is)\b|у мене|я заблокован|я застряг/u.test(
+    /\b(?:i am|im|i have|i accepted|task is|work is|cursor is|format is)\b|у мене|я заблокован|я застряг/u.test(
       value,
     )
   )
     return
   if (
-    /\b(?:all|everything|anything|any updates)\b|^stop sharing$|(?:усі|всі|все|нічого|ничего)/u.test(
+    /\b(?:all (?:my |the )?updates|everything|any updates)\b|^stop sharing$|(?:усі|всі|все) (?:мої |мои )?(?:оновлен|обновлен|звіти)/u.test(
       value,
     )
   )
     return 'all'
-  return 'last'
+  // In a call, "that" ordinarily refers to what the caller just said.
+  // Only an explicit reference to an earlier grant can retract prior work.
+  if (
+    /\b(?:last|previous|latest|earlier|withdraw|unshare|revoke)\b|останн|попередн|предыдущ|последн|відклич|отзови/u.test(
+      value,
+    )
+  )
+    return 'last'
+  if (
+    !duringCall &&
+    /\b(?:it|this|that|anyone|between us)\b|(?:^| )(?:це|про це|цього|нікому|это|этом|никому|між нами|между нами)(?: |$)/u.test(
+      value,
+    )
+  )
+    return 'last'
 }

@@ -1,9 +1,9 @@
 import { personalContext } from '../../../libs/assistant/context'
 import { allowsMemory } from '../../../libs/assistant/conversation'
-import { restricted } from '../../../libs/assistant/privacy'
+import { restricted, withdrawalScope } from '../../../libs/assistant/privacy'
 import { contact } from '../../../libs/assistant/colleagues'
 import { colleagueRequest } from '../../../libs/common/colleagues'
-import { view } from '../../../libs/assistant/workspace'
+import { view, withdrawByRequest } from '../../../libs/assistant/workspace'
 import { CallControls } from './controls'
 import {
   CallSummaries,
@@ -86,8 +86,42 @@ export class Calls {
           return false
         return left < (2 * callHold) / limits.maxResponses ? 'low' : true
       },
-      onTranscript: async (owner, _id, turn) => {
-        this.active.get(owner)?.turns.push(turn)
+      onTranscript: async (owner, id, turn) => {
+        const context = this.active.get(owner)
+        if (!context) return
+        context.turns.push(turn)
+        // Automatic grants are prepared only after hangup. A request about
+        // *previously* shared work takes effect now, without a model or credit.
+        if (
+          turn.role !== 'user' ||
+          turn.interrupted ||
+          !withdrawalScope(turn.text, true)
+        )
+          return
+        const { viewer, allocation } = context
+        const result = await this.db.tx(async (q) => {
+          const s = await lockSpace(
+            q,
+            allocation.space,
+            viewer.mode,
+            Date.now(),
+          )
+          if (this.active.get(owner) !== context) return
+          const receipt = withdrawByRequest(
+            s,
+            viewer.role,
+            turn.text,
+            Date.now(),
+          )
+          if (receipt) await persist(q, allocation.space, s)
+          return receipt
+        })
+        if (result)
+          this.client.update(
+            owner,
+            id,
+            JSON.stringify({ sharingReceipt: result.reply }),
+          )
       },
       onTool: (owner, name, args, id) => this.tool(owner, name, args, id),
       onEnd: async (owner, id, confirmed) => {
@@ -205,7 +239,8 @@ export class Calls {
             error: 'No confirmed permission to save this note.',
           }
         if (await claim(q, space, 'tool/' + operation, at + 86400000)) {
-          save(s, viewer, at, args.text.trim(), 'voice')
+          const note = save(s, viewer, at, args.text.trim(), 'voice')
+          if (restricted(text)) note.preview = []
           await persist(q, space, s)
         }
         return { saved: true }
@@ -297,7 +332,10 @@ export class Calls {
     try {
       const initial = await this.db.tx(async (q) => {
         const s = await lockSpace(q, allocation.space, v.mode, Date.now())
-        active.initialNotebook = notebookVersion(s.notes[v.role])
+        active.initialNotebook = notebookVersion(
+          s.notes[v.role],
+          s.withdrawals?.[v.role],
+        )
         return callContext(q, allocation.space, v, s)
       })
       active.teamContext = initial.teamContext

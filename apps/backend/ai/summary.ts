@@ -67,8 +67,10 @@ export type CallReceipt = {
   outcome: unknown
 }
 
-export function notebookVersion(notes: Note[]) {
-  return createHash('sha256').update(JSON.stringify(notes)).digest('hex')
+export function notebookVersion(notes: Note[], withdrawals = 0) {
+  return createHash('sha256')
+    .update(JSON.stringify([notes, withdrawals]))
+    .digest('hex')
 }
 
 // Transcripts arrive out of order. A veto can span two speech segments or
@@ -244,7 +246,8 @@ export class CallSummaries {
               saved &&
               updates.length &&
               notes.length < 500 &&
-              notebookVersion(notes) === initialNotebook
+              notebookVersion(notes, row.data.withdrawals?.[role]) ===
+                initialNotebook
             ) {
               const at = Number(saved.created)
               const note = createNote(updates.join(' '), role, at, 'voice')
