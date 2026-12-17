@@ -55,3 +55,21 @@ export function validateEnvironmentId(app: string, value?: string) {
       'FORGE_ENVIRONMENT_ID must be a full environment ARI for FORGE_APP_ID.',
     )
 }
+
+// Forge Remote's claim table uses environment/<env>. Its JWT example uses
+// environment/<app>/<env>. Keep configuration fully qualified and accept
+// only the two exact spellings of that environment for the verified app.
+export function matchesEnvironment(
+  app: string,
+  expected: string,
+  actual: string,
+) {
+  if (actual === expected) return true
+  const prefix = app.replace('::app/', '::environment/') + '/'
+  if (!appAri.test(app) || !expected.startsWith(prefix)) return false
+  const id = expected.slice(prefix.length)
+  return (
+    appAri.test('ari:cloud:ecosystem::app/' + id) &&
+    actual === 'ari:cloud:ecosystem::environment/' + id
+  )
+}

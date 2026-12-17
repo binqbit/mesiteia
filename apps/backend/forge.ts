@@ -1,3 +1,4 @@
+import { matchesEnvironment } from '../../libs/common/forge-environment.mjs'
 import { timingSafeEqual } from 'node:crypto'
 import type { JWTVerifyGetKey } from 'jose'
 import { z } from 'zod'
@@ -179,7 +180,7 @@ async function checkInvocation(
     payload.icLabel !== undefined ||
     (payload.principal !== undefined && payload.principal !== input.actor) ||
     app.id !== appId ||
-    app.environment.id !== envId ||
+    !matchesEnvironment(appId, envId, app.environment.id) ||
     context.cloudId !== input.cloudId ||
     app.installation.id !== input.installationId ||
     app.installationId !== input.installationId ||

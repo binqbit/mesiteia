@@ -11,8 +11,11 @@ test('Forge accepts a signed site-bound request once identity and context agree'
   const key = randomBytes(32)
   const cloudId = 'site'
   const installationId = 'ari:cloud:ecosystem::installation/abc'
-  const id = 'ari:cloud:ecosystem::app/app'
-  const environment = { id: 'ari:cloud:ecosystem::environment/app/prod' }
+  const appUuid = randomUUID()
+  const envUuid = randomUUID()
+  const id = 'ari:cloud:ecosystem::app/' + appUuid
+  const prefix = 'ari:cloud:ecosystem::environment/'
+  const environment = { id: prefix + appUuid + '/' + envUuid }
   const binding = {
     cloudId,
     maya: 'one',
@@ -116,6 +119,37 @@ test('Forge accepts a signed site-bound request once identity and context agree'
     )
   }
   assert.deepEqual(await verify(), body)
+  const environmentToken = (value: string) =>
+    token({ app: { ...app, environment: { id: value } } })
+  assert.deepEqual(
+    await verify({}, await environmentToken(prefix + envUuid)),
+    body,
+  )
+  for (const bad of [
+    envUuid,
+    prefix + randomUUID(),
+    prefix + randomUUID() + '/' + envUuid,
+    environment.id + '/',
+    prefix + appUuid,
+  ]) {
+    await assert.rejects(
+      verify({}, await environmentToken(bad)),
+      /Invalid Forge request/,
+    )
+  }
+  await assert.rejects(
+    verify(
+      {},
+      await token({
+        app: {
+          ...app,
+          id: 'ari:cloud:ecosystem::app/' + randomUUID(),
+          environment: { id: prefix + envUuid },
+        },
+      }),
+    ),
+    /Invalid Forge request/,
+  )
   assert.deepEqual((await verify({ issues: [] })).issues, [])
   for (const mutation of [
     { cloudId: 'another' },
