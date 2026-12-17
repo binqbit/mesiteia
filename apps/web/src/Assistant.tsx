@@ -331,6 +331,9 @@ export function Assistant({
     return () => window.clearInterval(timer)
   }, [voice.active, voice.realtime, refresh, state.mode])
 
+  // The allowance can temporarily show no voice balance while the server
+  // settles a call. Keep a single ending indicator in the original position.
+  const showCall = available || ending
   const callLabel = ending
     ? 'Ending call…'
     : separateTab
@@ -349,14 +352,14 @@ export function Assistant({
           <h1>{solo ? 'Hello.' : 'Hello, ' + name + '.'}</h1>
           <p>What’s on your mind?</p>
           <button
-            key={available ? 'voice' : 'text'}
+            key={showCall ? 'voice' : 'text'}
             className="primary call ready"
             aria-describedby={callDetails}
             onClick={available ? start : () => input.current?.focus()}
             disabled={busy || ending || openingTab}
           >
-            {separateTab ? <ArrowUpRight /> : available ? <Phone /> : <MessageCircle />}
-            {available || ending ? callLabel : 'Write an update'}
+            {separateTab ? <ArrowUpRight /> : showCall ? <Phone /> : <MessageCircle />}
+            {showCall ? callLabel : 'Write an update'}
           </button>
           <small className="call-info" id={callDetails}>
             {separateTab && (
@@ -550,7 +553,7 @@ export function Assistant({
             </button>
             {text.length >= 1800 && <small className="muted">{text.length}/2000</small>}
             <div className="right">
-              {(!empty || !available) && !voice.active && (
+              {(!empty || !showCall) && !voice.active && (
                 <button
                   type="button"
                   className="icon"
