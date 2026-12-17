@@ -3,6 +3,31 @@ import { isIssueKey } from '../../../libs/common/jira'
 import { blockingLinkId, isRecord, isText } from './issues'
 import { assignedQuery, blockingLinks, limit, openAssignments } from './links'
 
+type Handoff = { blocker: string; blocked: string; myIssue: string }
+
+// Rank only verified links. A task with work on both sides is a useful
+// conversation to have first. Otherwise show the widest downstream effect.
+function firstCheck(assigned: Iterable<string>, pairs: Handoff[]) {
+  const checks = [...assigned].map((issue) => {
+    const dependsOn = pairs
+      .filter((p) => p.blocked === issue)
+      .map((p) => p.blocker)
+    const neededBy = pairs
+      .filter((p) => p.blocker === issue)
+      .map((p) => p.blocked)
+    return { issue, dependsOn, neededBy }
+  })
+  const middle = (item: (typeof checks)[number]) =>
+    Number(item.dependsOn.length > 0 && item.neededBy.length > 0)
+  return checks.sort(
+    (a, b) =>
+      middle(b) - middle(a) ||
+      b.neededBy.length - a.neededBy.length ||
+      b.dependsOn.length - a.dependsOn.length ||
+      a.issue.localeCompare(b.issue),
+  )[0]
+}
+
 async function visibleIssues(
   jql: string,
   count: number,
@@ -80,7 +105,7 @@ export async function handoffs(payload: unknown, context: unknown) {
     }
     // Link previews can include arbitrary text. Only return verified keys
     // and direction. No issue text, actor IDs, selection ticket or credentials.
-    const pairs = []
+    const pairs: Handoff[] = []
     for (const [blocker, blocked] of links.values()) {
       const from = visible.get(blocker),
         to = visible.get(blocked)
@@ -89,7 +114,8 @@ export async function handoffs(payload: unknown, context: unknown) {
         pairs.push({ blocker, blocked, myIssue })
       }
     }
-    return { pairs, partial }
+    if (!pairs.length) return { pairs, partial }
+    return { pairs, partial, checkFirst: firstCheck(owned.items.keys(), pairs) }
   } catch {
     return unavailable
   }

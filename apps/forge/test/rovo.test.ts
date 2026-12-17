@@ -36,7 +36,11 @@ test('Rovo reads only caller-scoped keys and links in the correct direction with
     { ...target, context: { accountId: 'other', issueKey: 'ELSE-1' } },
     caller,
   )
-  assert.deepEqual(result, { pairs: [pair], partial: false })
+  assert.deepEqual(result, {
+    pairs: [pair],
+    partial: false,
+    checkFirst: { issue: 'APP-2', dependsOn: ['APP-1'], neededBy: [] },
+  })
   assert.deepEqual(
     requests.map(({ target, path, init }) => {
       assert.deepEqual(target, {
@@ -110,6 +114,7 @@ test('the overview bounds assignments and one-hop links and discards page tokens
   assert.deepEqual(await handoffs({ target: 'assigned' }, caller), {
     pairs: [{ ...pair, myIssue: 'APP-1' }],
     partial: true,
+    checkFirst: { issue: 'APP-1', dependsOn: [], neededBy: ['APP-2'] },
   })
   const queries = requests.map(
     (r) => new URL(r.path, 'https://jira.invalid').searchParams,
@@ -121,6 +126,45 @@ test('the overview bounds assignments and one-hop links and discards page tokens
     'assignee = currentUser() AND statusCategory != Done ORDER BY updated DESC',
   )
   assert.doesNotMatch(queries[1]!.get('jql')!, /OTHER|APP-22|private/)
+})
+
+test('Rovo checks a task with verified dependencies on both sides before a wider handoff', async (t) => {
+  const { requests, responses } = forgePlatform(t, 'check-my-handoffs')
+  responses.push(
+    Response.json({ issues: [issue(4, [5, 6]), issue(2, [1, 3])] }),
+    Response.json({
+      issues: [issue(5, [4]), issue(6, [4]), issue(1, [2]), issue(3, [2])],
+    }),
+  )
+  const result = await handoffs({ target: 'assigned' }, caller)
+  assert.ok('checkFirst' in result)
+  assert.deepEqual(result.checkFirst, {
+    issue: 'APP-2',
+    dependsOn: ['APP-1'],
+    neededBy: ['APP-3'],
+  })
+  assert.equal(requests.length, 2)
+  assert.doesNotMatch(JSON.stringify(result), /private|Dana|Ignore|Ready/)
+})
+
+test('Rovo ranks only confirmed links even when a caller owns both ends of one link', async (t) => {
+  const { requests, responses } = forgePlatform(t, 'check-my-handoffs')
+  responses.push(
+    Response.json({
+      issues: [issue(2, [1, 3, 7, 8]), issue(4, [5, 6]), issue(5, [4])],
+    }),
+    // The upstream task is hidden. The last link is not reciprocal.
+    Response.json({ issues: [issue(3, [2]), issue(6, [4]), issue(8, [])] }),
+  )
+  const result = await handoffs({ target: 'assigned' }, caller)
+  assert.ok('checkFirst' in result)
+  assert.deepEqual(result.checkFirst, {
+    issue: 'APP-4',
+    dependsOn: [],
+    neededBy: ['APP-5', 'APP-6'],
+  })
+  assert.equal(requests.length, 2)
+  assert.doesNotMatch(JSON.stringify(result), /APP-(1|7|8)/)
 })
 
 test('Rovo withholds a missing linked issue, an inconsistent reciprocal link and a changed ID', async (t) => {
