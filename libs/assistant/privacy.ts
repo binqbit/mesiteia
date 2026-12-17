@@ -121,10 +121,21 @@ export function withdrawalScope(
 
 // A restriction on the original turn also applies to a condensed model note.
 export function projectOnly(text: string) {
+  const value = words(text)
   return (
     restricted(text) ||
-    /(?:only (?:in |for )?(?:this |the )?(?:project|workspace|here)|this project only|(?:stay|keep (?:it|this)) (?:in this (?:project|workspace)|here)|(?:тільки|лише) (?:тут|[ву] цьому)|только (?:здесь|в этом))/iu.test(
-      text,
-    )
+    /\b(?:only (?:in |within |for )?(?:this |the )?(?:project|workspace|here)|(?:this|the) (?:project|workspace) only|(?:stay|keep (?:it|this|that)) (?:(?:in|within) this (?:project|workspace)|here|local))\b/u.test(
+      value,
+    ) ||
+    /(?:тільки|лише) (?:тут|[ву] цьому|для цього|в межах)|только (?:здесь|в этом|для этого)|(?:залиш|оставь) (?:це |это )?(?:тут|здесь|[ву] цьому|в этом)/u.test(
+      value,
+    ) ||
+    // A restriction can name the excluded destination instead of this one.
+    (/(?:^| )(?:dont|not|never|no|avoid|without|не|ніколи|никогда)(?: |$)/u.test(
+      value,
+    ) &&
+      /\b(?:elsewhere|outside|across|another|other|different|anywhere)\b|інш|других|другом|іншому|поза межами/u.test(
+        value,
+      ))
   )
 }

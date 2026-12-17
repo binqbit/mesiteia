@@ -32,6 +32,11 @@ export function personalDetail(note: Note) {
   if (
     preference &&
     preference.length <= 280 &&
+    // Only carry a single preference. A reason, second clause or embedded
+    // commitment may include details intended solely for this project.
+    !/[,():\p{Pd}]|\b(?:and|but|because|since|while|due to|except|when|until|unless|if|away|leave|unavailable|vacation|blocked|off)\b|(?:^| )(?:і|та|але|бо|через|коли|якщо|тому що|и|но|потому что|когда|если)(?: |$)/iu.test(
+      preference,
+    ) &&
     !/(?:https?:|@|\b[A-Z][A-Z0-9_]+-\d+\b|\b(?:project|jira|client|password|token|secret|key|contract|account|customer)\b|про[єе]кт|замовник|клієнт|клиент|парол|ключ|токен|sk-)/iu.test(
       preference,
     )

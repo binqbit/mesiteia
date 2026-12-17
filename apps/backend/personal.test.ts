@@ -23,6 +23,13 @@ test('personal continuity accepts only bounded preference clauses and temporary 
     'I prefer reviews. Do not save this.',
     'I prefer project names in comments.',
     'I prefer the new workflow for DOC-64',
+    'I prefer early calls, I am away Monday for surgery.',
+    'I usually work from home because of treatment.',
+    'Я зазвичай працюю вранці через лікування.',
+    'I prefer short calls. Keep this within this workspace.',
+    'I prefer mornings. Never use this in another project.',
+    'I prefer mornings. Do not bring this across workspaces.',
+    'Я зазвичай працюю вранці. Не використовуй це в інших проєктах.',
   ])
     assert.equal(pick(item), undefined, item)
   assert.deepEqual(pick('I am away on Monday for a personal trip.'), {
@@ -53,6 +60,12 @@ test('a change of project and role preserves private continuity without adding e
       'payer',
       'verified',
     )
+  const restricted = await write(
+    'I prefer evening calls. Keep this within this workspace.',
+  )
+  const edited = await write('I prefer evening calls.', restricted.noteId)
+  assert.equal(edited.state.notes[0].projectOnly, true)
+  assert.deepEqual(edited.state.context?.personal, [])
   const first = await write(
     'I prefer short answers. The wireframe for PRO-101 is still missing.',
   )

@@ -13,7 +13,7 @@ import {
   grantAutomatic,
 } from '../../../libs/assistant/disclosure'
 import { createNote } from '../../../libs/assistant/memory'
-import { restricted } from '../../../libs/assistant/privacy'
+import { projectOnly, restricted } from '../../../libs/assistant/privacy'
 import {
   authorized,
   type Space,
@@ -195,7 +195,15 @@ export class CallSummaries {
             spoken.sort((a, b) => a.seq - b.seq).map((turn) => turn.text),
           )
         : []
-    const work = this.finish(charge, id, body, role, allowed, initialNotebook)
+    const work = this.finish(
+      charge,
+      id,
+      body,
+      role,
+      allowed,
+      initialNotebook,
+      projectOnly(text),
+    )
       .catch(() => console.error('The call summary could not be saved.'))
       .finally(() => this.pending.delete(work))
     this.pending.add(work)
@@ -208,6 +216,7 @@ export class CallSummaries {
     role: Role,
     allowed: string[],
     initialNotebook: string | undefined,
+    scoped: boolean,
   ) {
     const result = await requestWorkerResponse(
       this.config.key,
@@ -251,6 +260,7 @@ export class CallSummaries {
             ) {
               const at = Number(saved.created)
               const note = createNote(updates.join(' '), role, at, 'voice')
+              if (scoped) note.projectOnly = true
               note.id = id
               notes.unshift(note)
               grantAutomatic(row.data, role, note, at, updates)

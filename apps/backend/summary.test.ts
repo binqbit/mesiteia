@@ -446,3 +446,36 @@ test('a follow-up veto while a call summary is in flight prevents a first automa
   assert.ok(!state.notes.some((note) => note.preview.includes(facts.blocked)))
   assert.equal(state.history?.[0].status, 'ready')
 })
+
+test('the post-call grant keeps the original project boundary after speech is condensed', async (t) => {
+  const db = await openDatabase('memory://')
+  t.after(() => db.close())
+  await migrate(db, 'LIVE')
+  const caller = { ...v, mode: 'LIVE' as const }
+  const commands = new Commands(db)
+  const read = async (space: string) =>
+    (await commands.execute(space, caller, undefined, 'maya', 'verified')).state
+  const initial = await read(allocation.space)
+  const availability = 'Unavailable on Friday.'
+  const writer = new CallSummaries(db, config, async () =>
+    response([availability]),
+  )
+  await writer.begin(
+    allocation,
+    caller,
+    randomUUID(),
+    [
+      { ...turns[1], seq: 1, text: 'I am away Friday.' },
+      { ...turns[1], seq: 2, text: 'Only in this project.' },
+    ],
+    [],
+    notebookVersion(initial.notes),
+  )
+  await writer.close()
+  const source = await read(allocation.space)
+  assert.deepEqual(source.preparation?.facts, [availability])
+  assert.equal(source.notes[0].projectOnly, true)
+  const other = await read('other')
+  assert.deepEqual(other.context?.personal, [])
+  assert.deepEqual(other.preparation?.facts, [])
+})
