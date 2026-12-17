@@ -7,6 +7,7 @@ import { roster } from './scheduling'
 import {
   begin,
   finish,
+  invalidate,
   newSpace,
   prepareDiscussion,
   prepareMeeting,
@@ -33,6 +34,7 @@ test('every participant has an opening, a shared conclusion and an individual fo
   note.sharedUntil = new Date(at + 3600000).toISOString()
   s.notes[jo.role].push(note)
   s.notes[jo.role].push(createNote('Secret from my past calls.', jo.role, at))
+  invalidate(s)
   const prep = prepareMeeting(s, jo, at)
   assert.deepEqual(prep.facts, [
     facts.blocked,
@@ -99,6 +101,7 @@ test('contradictory updates become one owner question and preserve independent a
     note.sharedUntil = new Date(at + 3600000).toISOString()
     s.notes[jo.role].push(note)
   }
+  invalidate(s)
   assert.ok(finish(s, begin(s, at), at))
   const report = readMeeting(s.meetings[0], s, jo, at)
   assert.equal(report.status, 'ready')
@@ -177,6 +180,7 @@ test('changing an unshared detail does not affect any approved question, answer 
   finish(s, begin(s, at), at)
   assert.deepEqual(s.meetings[0].record, before)
   note.sharedUntil = new Date(at + 10000).toISOString()
+  invalidate(s)
   finish(s, begin(s, at), at)
   const risk = s.meetings[0].record!
   assert.equal(risk.outcome, 'risk')
@@ -194,6 +198,7 @@ test('agents outside the original pair can propose a handoff and check availabil
     const n = createNote(text, role, at)
     n.sharedUntil = new Date(at + 3600000).toISOString()
     s.notes[role].push(n)
+    invalidate(s)
     return n
   }
   update('member-1', 'My task is blocked.')
@@ -228,4 +233,37 @@ test('agents outside the original pair can propose a handoff and check availabil
       questions.availability,
     ),
   )
+})
+
+test('a Jira link alone does not authorize API-specific planning', () => {
+  const s = newSpace(at, 'LIVE')
+  const noEvidence = begin(s, at)
+  finish(s, noEvidence, at)
+  assert.doesNotMatch(
+    JSON.stringify(s.meetings[0].record),
+    /adapter|cursor|search|staging/i,
+  )
+  assert.equal(s.meetings[0].record?.outcome, 'unknown')
+  const note = createNote('The cursor is fixed.', 'maya', at)
+  s.notes.maya.push(note)
+  const input = () =>
+    JSON.parse(
+      JSON.parse(prepareDiscussionRequest(prepareDiscussion(s, at)).body).input,
+    )
+  assert.doesNotMatch(JSON.stringify(input()), /adapter|cursor|search|staging/i)
+  note.sharedUntil = new Date(at + 3600000).toISOString()
+  invalidate(s)
+  assert.match(JSON.stringify(input()), /cursor/)
+  control(s, maya, { type: 'withdraw', id: note.id }, at)
+  assert.doesNotMatch(JSON.stringify(input()), /adapter|cursor|search|staging/i)
+})
+
+test('a direct blocker takes priority over previous sample readiness', () => {
+  const s = newSpace(at, 'TEST')
+  control(s, sam, { type: 'message', text: 'I am blocked.' }, at)
+  finish(s, begin(s, at), at)
+  const record = s.meetings[0].record!
+  assert.equal(record.outcome, 'blocked')
+  assert.match(record.recap, /blocker/)
+  assert.doesNotMatch(record.recap, /can start/)
 })

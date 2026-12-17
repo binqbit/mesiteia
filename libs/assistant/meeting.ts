@@ -7,6 +7,13 @@ import type {
 } from '../common/meeting'
 import { answerQuestion } from './answers'
 import { facts } from './memory'
+import {
+  dependencies,
+  dependencyOutcome,
+  handoffKind,
+  isDependency,
+  type DependencyOutcome,
+} from './dependency'
 import { validGuide, type DiscussionGuide } from './meeting-model'
 
 type Question = {
@@ -17,7 +24,13 @@ type Question = {
 }
 export type AgendaEntry = Preparation & { role: Role; prompts: Question[] }
 export type Outcome =
-  'conflict' | 'wait' | 'alternative' | 'samples' | 'review' | 'risk'
+  | DependencyOutcome
+  | 'conflict'
+  | 'wait'
+  | 'alternative'
+  | 'samples'
+  | 'review'
+  | 'risk'
 
 // Only projected statements can enter preparation. Never include a person's
 // private reasons, another assistant's inbox or the original note object.
@@ -30,7 +43,14 @@ export function agendaFor(
   const prompts: Question[] = []
   const ask = (to: Role, topic: ColleagueTopic) =>
     prompts.push({ from: role, to, topic })
-  if (role === 'maya') {
+  const kind = handoffKind(updates)
+  if (kind === 'general') {
+    if (role === 'maya') {
+      for (const member of updates)
+        if (member.role !== role) ask(member.role, 'status')
+    } else ask('maya', 'status')
+    if (approved.includes(facts.done) && role === 'maya') ask('sam', 'blockers')
+  } else if (role === 'maya') {
     ask('sam', 'adapter')
     for (const { role: member } of updates)
       if (member !== 'maya' && member !== 'sam') ask(member, 'status')
@@ -65,6 +85,7 @@ export function agendaFor(
   }
   return {
     role,
+    kind,
     facts: approved,
     questions: prompts.map((q) => questions[q.topic]),
     prompts,
@@ -75,6 +96,7 @@ function resolve(
   updates: MeetingSummary['updates'],
   check: State['check'],
 ): Outcome {
+  if (handoffKind(updates) === 'general') return dependencyOutcome(updates)
   const contract = new Set(updates.find((u) => u.role === 'maya')?.facts)
   const adapter = new Set(updates.find((u) => u.role === 'sam')?.facts)
   const cursorChange =
@@ -86,6 +108,14 @@ function resolve(
     (adapter.has(facts.mock) && adapter.has(facts.noMock))
   )
     return 'conflict'
+  // A direct blocker on either side of the pair can override even stable samples.
+  const progress = dependencyOutcome(updates)
+  if (
+    progress === 'blocked' ||
+    progress === 'stalled' ||
+    progress === 'discrepancy'
+  )
+    return progress
   if (contract.has(facts.changing) || cursorChange) return 'alternative'
   if (
     !contract.has(facts.stable) ||
@@ -101,6 +131,7 @@ function recapFor(
   check: State['check'],
   agenda: AgendaEntry[],
 ) {
+  if (isDependency(outcome)) return dependencies[outcome].recap
   const willChange = agenda.some(
     (entry) => entry.role === 'maya' && entry.facts.includes(facts.moving),
   )
@@ -127,7 +158,7 @@ function coordinate(
   check: State['check'],
   meeting: MeetingSummary,
 ) {
-  const steps: Record<Outcome, string[]> = {
+  const steps: Record<Exclude<Outcome, DependencyOutcome>, string[]> = {
     risk: [
       'Pause integration until the deployed version is identified.',
       'Check the deployment first, then repeat the staging test on the intended target.',
@@ -155,7 +186,9 @@ function coordinate(
       'Have a person review the simulated result before deciding whether to connect.',
     ],
   }
-  const actions = steps[outcome]
+  const actions = isDependency(outcome)
+    ? [dependencies[outcome].action]
+    : steps[outcome]
   if (
     meeting.updates.some((u) =>
       u.facts.some((f) => f.startsWith('Unavailable')),
@@ -212,11 +245,13 @@ function introduce(
   )
   const first = headline.join(' ') || update[0]
   const opening =
-    role === 'maya'
-      ? 'I have no confirmed search update.'
-      : role === 'sam'
-        ? 'I have no confirmed adapter update.'
-        : 'I have no confirmed work update.'
+    speaker.kind === 'general'
+      ? 'I have no confirmed work update.'
+      : role === 'maya'
+        ? 'I have no confirmed search update.'
+        : role === 'sam'
+          ? 'I have no confirmed adapter update.'
+          : 'I have no confirmed work update.'
   discussion.push({
     role,
     phase: 'update',
@@ -241,6 +276,31 @@ function introduce(
   }
   for (const question of pending) meeting.openQuestions.push({ role, question })
   meeting.updates.push({ role, facts: [...visible] })
+}
+
+function planReason(outcome: Outcome, updates: MeetingSummary['updates']) {
+  const contract = updates.find((u) => u.role === 'maya')?.facts ?? []
+  const adapter = updates.find((u) => u.role === 'sam')?.facts ?? []
+  switch (outcome) {
+    case 'samples':
+      return 'The format and cursor are stable, and the adapter owner can use samples.'
+    case 'alternative':
+      return contract
+        .filter(
+          (f) =>
+            f === facts.moving || f === facts.unsettled || f === facts.changing,
+        )
+        .join(' ')
+    case 'wait':
+      if (adapter.includes(facts.noMock)) return facts.noMock
+      if (!contract.includes(facts.stable))
+        return 'The response format still needs confirmation.'
+      if (!contract.includes(facts.fixed))
+        return 'The pagination cursor still needs confirmation.'
+      return 'The adapter owner has not confirmed access to usable samples.'
+    case 'risk':
+      return facts.risk
+  }
 }
 
 export function discuss(
@@ -275,6 +335,8 @@ export function discuss(
   const outcome = resolve(agenda, check)
   const recap = recapFor(outcome, check, agenda)
   meeting.coordination = coordinate(outcome, check, meeting)
+  const reason = planReason(outcome, meeting.updates)
+  if (reason) meeting.reason = reason
   const focus = directions?.focus
   const absence = meeting.updates.some((u) =>
     u.facts.some((f) => f.startsWith('Unavailable')),
@@ -297,7 +359,7 @@ export function discuss(
       text,
     })),
   )
-  if (outcome === 'risk') {
+  if (outcome === 'risk' || outcome === 'deployment') {
     meeting.openQuestions.unshift({
       role: 'maya',
       question: 'Which version is actually running on staging?',
@@ -357,7 +419,9 @@ export function discuss(
     discussion.push({
       role: 'sam',
       phase: 'handoff',
-      text: 'The next step is a personal decision. Keep the service disconnected until review.',
+      text: isDependency(outcome)
+        ? 'Each owner can review the proposed next step.'
+        : 'The next step is a personal decision. Keep the service disconnected until review.',
     })
   return { outcome, recap, meeting, discussion }
 }
