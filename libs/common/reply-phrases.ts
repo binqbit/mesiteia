@@ -37,10 +37,10 @@ export const messages: Record<string, Pair> = {
     'Нотатку збережено. Це залишиться між нами.',
     'Заметка сохранена. Это останется между нами.',
   ],
-  'I saved a note. Your assistant can share the work update. Review or withdraw it in My notes.':
+  'I saved a note. The team can now use this update. Review or withdraw it in My notes.':
     [
-      'Нотатку збережено. Робочим оновленням можу поділитися з командою. Переглянути або відкликати його можна в My notes.',
-      'Заметка сохранена. Рабочим обновлением могу поделиться с командой. Посмотреть или отозвать его можно в My notes.',
+      'Нотатку збережено. Оновлення вже доступне команді. Його можна переглянути або відкликати в My notes.',
+      'Заметка сохранена. Обновление уже доступно команде. Его можно посмотреть или отозвать в My notes.',
     ],
   'Ask the other owner what would let the linked work proceed.': [
     'Запитай колегу, що потрібно для продовження роботи над пов’язаним завданням.',

@@ -233,7 +233,7 @@ export function localMessage(
   const eligible = authorized(v) ? releaseCandidates(v.role, text) : []
   grantAutomatic(s, v.role, note, at, eligible)
   const follow = note.preview.length
-    ? 'Your assistant can share the work update. Review or withdraw it in My notes.'
+    ? 'The team can now use this update. Review or withdraw it in My notes.'
     : 'This stays between us.'
   return {
     noteId: note.id,

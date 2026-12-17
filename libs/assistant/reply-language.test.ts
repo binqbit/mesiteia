@@ -142,3 +142,33 @@ test('morning plans retain issue keys, original issue labels, names and the exac
   }
   assert.deepEqual(report, before)
 })
+
+test('the spoken and typed receipt distinguishes a live update from a private note in every local language', () => {
+  const space = newSpace(at, 'LIVE')
+  const say = (text: string) =>
+    control(space, maya, { type: 'message', text }, at).reply!
+  const update = say('The response format is stable.')
+  assert.ok(space.notes.maya[0].sharedUntil)
+  assert.match(
+    localReply(update, 'en'),
+    /team can now use this update.*withdraw.*pagination cursor/,
+  )
+  assert.match(
+    localReply(update, 'uk'),
+    /вже доступне команді.*відкликати.*курсор/,
+  )
+  assert.match(
+    localReply(update, 'ru'),
+    /уже доступно команде.*отозвать.*курсор/,
+  )
+  const withdrawal = say('Не згадуй про це на дейліку.')
+  assert.equal(space.notes.maya[0].sharedUntil, undefined)
+  assert.match(localReply(withdrawal, 'en'), /withdrew/)
+  assert.match(localReply(withdrawal, 'uk'), /відкликано/)
+  assert.match(localReply(withdrawal, 'ru'), /отозвано/)
+  const note = say("Remember I am blocked. Don't pass this on.")
+  assert.equal(space.notes.maya[0].sharedUntil, undefined)
+  assert.match(localReply(note, 'en'), /between us/)
+  assert.match(localReply(note, 'uk'), /між нами/)
+  assert.match(localReply(note, 'ru'), /между нами/)
+})
