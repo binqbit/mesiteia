@@ -9,7 +9,11 @@ import { Commands } from '../apps/backend/commands'
 import { authenticate } from '../apps/backend/forge'
 import { http } from '../apps/backend/http'
 import { handler } from '../apps/forge/src/index'
-import { rehearseHandoff, type Account } from '../apps/web/scripts/handoff-browser.js'
+import {
+  rehearseHandoff,
+  type Account,
+  type Scenario,
+} from '../apps/web/scripts/handoff-browser.js'
 import { forgePath } from '../libs/common/jira'
 import { migrate, openDatabase } from '../libs/database/store'
 import { Queue } from '../libs/jobs/queue'
@@ -17,31 +21,36 @@ import { Queue } from '../libs/jobs/queue'
 const cloudId = 'fixture-site'
 const assignedQuery = 'assignee = currentUser() AND statusCategory != Done ORDER BY updated DESC'
 const installationId = 'ari:cloud:ecosystem::installation/local'
-const api = { key: 'SW-1', id: '1' }
-const adapter = { key: 'SW-2', id: '2' }
-
-function issue(accountId: Account) {
-  const ownsApi = accountId === 'alex'
+function issue(accountId: Account, scenario: Scenario) {
+  const first = accountId === 'alex'
+  const migration = scenario === 'migration'
+  const blocker = migration ? { key: 'REL-41', id: '41' } : { key: 'SW-1', id: '1' }
+  const blocked = migration ? { key: 'REL-42', id: '42' } : { key: 'SW-2', id: '2' }
   return {
-    ...(ownsApi ? api : adapter),
+    ...(first ? blocker : blocked),
     fields: {
-      summary: ownsApi ? 'Search API' : 'Search adapter',
+      summary: migration
+        ? first
+          ? 'Prepare migration'
+          : 'Release dashboard'
+        : first
+          ? 'Search API'
+          : 'Search adapter',
       status: { name: 'In Progress', statusCategory: { key: 'indeterminate' } },
-      assignee: { accountId, displayName: ownsApi ? 'Alex' : 'Dana' },
+      assignee: { accountId, displayName: first ? 'Alex' : 'Dana' },
       description: 'Unrequested Jira details',
       issuelinks: [
         {
           id: 'edge',
           type: { outward: 'blocks' },
-          [ownsApi ? 'outwardIssue' : 'inwardIssue']: ownsApi ? adapter : api,
+          [first ? 'outwardIssue' : 'inwardIssue']: first ? blocked : blocker,
         },
       ],
     },
   }
 }
 
-const issues = [issue('alex'), issue('dana')]
-function readJira(actor: Account, path: string) {
+function readJira(issues: ReturnType<typeof issue>[], actor: Account, path: string) {
   const { pathname, searchParams } = new URL(path, 'https://jira.invalid')
   assert.equal(searchParams.get('fields'), 'summary,status,assignee,issuelinks')
   if (pathname === '/rest/api/3/search/jql') {
@@ -61,7 +70,11 @@ function readJira(actor: Account, path: string) {
 
 type Target = { remote: string; provider?: string; accountId?: string }
 
-test('two Jira users coordinate through Custom UI, Forge Remote and a local LIVE server', async () => {
+async function rehearse(scenario: Scenario) {
+  const issues = [issue('alex', scenario), issue('dana', scenario)]
+  const { key, id } = issues[1]!
+  // An operator's development key must never turn a rehearsal into a paid call.
+  delete process.env.OPENAI_API_KEY
   const env = {
     FORGE_APP_ID: 'ari:cloud:ecosystem::app/mesiteia',
     FORGE_ENVIRONMENT_ID: 'ari:cloud:ecosystem::environment/mesiteia/test',
@@ -97,7 +110,7 @@ test('two Jira users coordinate through Custom UI, Forge Remote and a local LIVE
             assert.equal(target.accountId, principal === 'alex' ? 'dana' : 'alex')
             delegated.add(principal)
           }
-          return readJira(principal, path)
+          return readJira(issues, principal, path)
         }
         assert.equal(target.remote, 'mesiteia-api')
         assert.equal(path, forgePath)
@@ -133,20 +146,29 @@ test('two Jira users coordinate through Custom UI, Forge Remote and a local LIVE
         return response
       },
     })
-    await rehearseHandoff((accountId, call) =>
-      identity.run(accountId, () => {
-        const extension =
-          accountId === 'alex'
-            ? { type: 'jira:globalPage' }
-            : { type: 'jira:issueAction', issue: adapter }
-        return handler({ call, context: { cloudId, extension } }, { principal: { accountId } })
-      }),
+    await rehearseHandoff(
+      (accountId, call) =>
+        identity.run(accountId, () => {
+          const extension =
+            accountId === 'alex'
+              ? { type: 'jira:globalPage' }
+              : { type: 'jira:issueAction', issue: { key, id } }
+          return handler({ call, context: { cloudId, extension } }, { principal: { accountId } })
+        }),
+      scenario,
     )
     assert.deepEqual(delegated, new Set(['alex', 'dana']))
-    assert.equal(meetings, 2)
+    assert.equal(meetings, scenario === 'automatic' ? 3 : 2)
   } finally {
     await server.close()
     await commands.close()
     await db.close()
   }
-})
+}
+
+test('two Jira users coordinate through Custom UI, Forge Remote and a local LIVE server', () =>
+  rehearse('manual'))
+test('automatic updates change the plan without a status change and can be withdrawn in chat', () =>
+  rehearse('automatic'))
+test('a migration handoff respects explicit privacy requests and never assumes an API', () =>
+  rehearse('migration'))

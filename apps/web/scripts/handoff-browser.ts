@@ -4,10 +4,11 @@ import { resolve } from 'node:path'
 import { chromium, expect, type Browser, type Page } from '@playwright/test'
 
 export type Account = 'alex' | 'dana'
+export type Scenario = 'manual' | 'automatic' | 'migration'
 type Invoke = (user: Account, call: { functionKey: string; payload?: unknown }) => Promise<unknown>
 const assets = resolve(process.env.FORGE_UI_DIRECTORY ?? 'apps/forge/dist')
 const origin = 'https://forge-ui.invalid'
-const privateDetails = /Draft seven|second look/i
+const privateDetails = /Draft seven|second look|pass this on|Не згадуй/i
 const button = (page: Page, name: string | RegExp) =>
   page.getByRole('button', { name, exact: true })
 
@@ -64,14 +65,82 @@ async function share(
   await expect(button(page, 'Review sharing')).toBeVisible()
 }
 
-async function standup(page: Page, title: string) {
+async function standup(page: Page, title: string, detail = 'Keep the service disconnected') {
   await button(page, 'Run standup').click()
   await expect(page.getByRole('heading', { name: title })).toBeVisible({ timeout: 15000 })
-  await expect(page.locator('.plan')).toContainText('Keep the service disconnected')
+  await expect(page.locator('.plan')).toContainText(detail)
   await expect(page.locator('body')).not.toContainText(privateDetails)
 }
 
-export async function rehearseHandoff(invoke: Invoke) {
+async function say(page: Page, text: string) {
+  const input = page.getByLabel('Message your assistant')
+  await input.fill(text)
+  await button(page, 'Send message').click()
+  await expect(input).toHaveValue('')
+  await expect(page.getByRole('log')).toContainText(text)
+}
+
+async function automatic(alex: Page, dana: Page) {
+  await say(
+    alex,
+    'Remember the response format is stable. The cursor is fixed. Draft seven was a mess.',
+  )
+  const updates = alex.getByRole('log').locator('.shared-wording')
+  await expect(updates).toContainText(
+    'The response format is stable. The pagination cursor is stable.',
+  )
+  await expect(updates).not.toContainText(privateDetails)
+  await button(dana, /^My notes/).click()
+  await expect(dana.getByText('Your notebook is ready')).toBeVisible()
+  await button(dana, 'Standup').click()
+  await standup(dana, 'Hold the adapter', 'has not confirmed access to usable samples')
+  await button(dana, 'Assistant').click()
+  await say(dana, 'I can use sample responses for the adapter.')
+  await button(dana, 'Standup').click()
+  await standup(dana, 'Build the adapter with sample data')
+  await expect(dana.locator('.plan p')).toContainText('the adapter owner can use samples')
+  await say(alex, 'The cursor will change.')
+  await expect(updates).toHaveCount(2)
+  await expect(updates.first()).not.toContainText('pagination cursor')
+  await expect(updates.last()).toContainText('The pagination cursor will change.')
+  await standup(dana, 'Prepare adapter error tests')
+  await expect(dana.locator('.plan p')).toContainText('The pagination cursor will change.')
+  await updates.last().getByRole('button', { name: 'Withdraw sharing' }).click()
+  await expect(updates).toHaveCount(1)
+  await checkWithdrawal(dana)
+}
+
+async function migration(alex: Page, dana: Page) {
+  await say(alex, "I am blocked. Don't pass this on.")
+  await expect(alex.locator('.shared-wording')).toHaveCount(0)
+  await say(alex, 'У мене є блокер. Не згадуй про це на дейліку.')
+  await expect(alex.locator('.shared-wording')).toHaveCount(0)
+  await button(dana, 'Standup').click()
+  await standup(dana, 'Check the project dependency', 'REL-41 still blocks REL-42.')
+  await dana.getByText('Team updates', { exact: true }).click()
+  await expect(dana.locator('.meeting details[open] .exchange p')).toHaveText([
+    'No confirmed update.',
+    'No confirmed update.',
+  ])
+  await expect(dana.locator('.meeting')).not.toContainText('Work is blocked.')
+  await say(alex, 'My task is complete.')
+  await button(dana, 'Assistant').click()
+  await say(dana, 'I am blocked.')
+  await button(dana, 'Standup').click()
+  await standup(dana, 'Identify what is still missing', 'REL-41 still blocks REL-42.')
+  await expect(dana.locator('body')).not.toContainText(/adapter|cursor|pagination/i)
+}
+
+async function checkWithdrawal(dana: Page) {
+  await button(dana, 'Jira work').click()
+  await button(dana, 'Refresh').click()
+  await expect(dana.getByText('In Progress', { exact: true })).toHaveCount(2)
+  await button(dana, 'Standup').click()
+  await expect(dana.getByText('This plan needs a fresh check')).toBeVisible()
+  await expect(button(dana, 'Accept plan')).toHaveCount(0)
+}
+
+export async function rehearseHandoff(invoke: Invoke, scenario: Scenario) {
   assert.ok(
     existsSync(resolve(assets, 'index.html')),
     'Build the Forge UI with npm --prefix apps/forge run build',
@@ -80,6 +149,8 @@ export async function rehearseHandoff(invoke: Invoke) {
   try {
     const alex = await open(browser, 'alex', invoke)
     const dana = await open(browser, 'dana', invoke)
+    if (scenario === 'automatic') return await automatic(alex, dana)
+    if (scenario === 'migration') return await migration(alex, dana)
     await alex.getByLabel('Message your assistant').fill('Remember the cursor needs a second look.')
     await button(alex, 'Send message').click()
     await button(alex, 'Saved to My notes').click()
@@ -109,12 +180,7 @@ export async function rehearseHandoff(invoke: Invoke) {
     await button(alex, 'Review sharing').click()
     await button(alex, 'Withdraw sharing').click()
     await expect(button(alex, 'Preview & share')).toBeVisible()
-    await button(dana, 'Jira work').click()
-    await button(dana, 'Refresh').click()
-    await expect(dana.getByText('In Progress', { exact: true })).toHaveCount(2)
-    await button(dana, 'Standup').click()
-    await expect(dana.getByText('This plan needs a fresh check')).toBeVisible()
-    await expect(button(dana, 'Accept plan')).toHaveCount(0)
+    await checkWithdrawal(dana)
   } finally {
     await browser.close()
   }
