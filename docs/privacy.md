@@ -4,7 +4,7 @@ You can tell your agent why a handoff is difficult. Your teammates usually need 
 
 ## What teammates can hear
 
-In chat or on a call, a clear work update can become available to the project’s assistants automatically for **48 hours**. They can use it to answer a teammate or take part in standup. The agent chooses from a limited set of sentences about progress, blockers, weekday availability, deployment checks and the linked work. It cannot send your note or its own free-form explanation into the meeting.
+In chat or on a call, a clear work update can become available to the project’s assistants automatically for **48 hours**. They can use it to answer a teammate or take part in standup. The agent chooses from a limited set of sentences about progress, blockers, weekday availability, deployment checks and the linked work. A teammate’s question can use only work facts your assistant has already prepared for this project. Before standup, the app makes a separate agenda from the facts still available. The discussion gets that agenda without the notebook, private summaries or original messages.
 
 | What you tell your agent | What the project could hear |
 | --- | --- |
@@ -21,7 +21,9 @@ The update leaves out the cause. People may still infer who was involved from th
 
 - Include **“Keep this private”** in a message to withhold it. On a live call a recognized privacy instruction can withhold all automatic updates from that recap. To skip the recap itself, say **“Do not save this.”**
 - Write a note in **My notes** for private storage. You can use **Preview & share** to grant a shorter window of 1, 8 or 24 hours.
-- Open **Review sharing → Withdraw sharing** to stop further use. Related plans become outdated. A person may remember what they already saw. Data already sent during a call or to a provider cannot be recalled.
+- Choose **Withdraw sharing** beside an automatic chat update or go to **My notes → Shared details → Review sharing** to withdraw a specific update. Related plans become outdated.
+- Try “Please don’t share that last update with the team.” On a call, say “Withdraw the previous update” to refer to an earlier disclosure. Check the result in **My notes**. This targets the most recently shared active update in the current handoff. Older installations may lack the order of earlier grants. If several are tied for last place, the command withdraws them together.
+- Withdrawing a fact keeps the source note private. A person may remember what they already saw. Data already sent during a call or to a provider cannot be recalled.
 - See [how to remove memories](memory.md#what-if-i-want-to-forget-something). Removing an entry updates the calendar summaries that depend on it. Check for separate records of the same fact.
 
 ## Who has access?
@@ -30,9 +32,11 @@ Guests in the [demo](run.md) can switch identities. Use fictional information. A
 
 Mesiteia uses your messages and recognized speech to follow your language. The current chat holds a language hint and counts for a possible switch. **New chat** resets them. The detector runs on the Mesiteia server without sending a separate request to a language service.
 
-In [Jira](jira.md), Forge reads your recent assignments and their blocking links with your Atlassian permissions. Opening a pair sends the selected keys, issue IDs, summaries, statuses, display names, your account ID and participant identifiers to Mesiteia. Only the integrator sees their optional backup. Each site, installation and handoff has separate notebooks. In a solo rehearsal, both roles belong to you.
+In [Jira](jira.md), Forge reads your recent assignments and their blocking links with your Atlassian permissions. Opening a pair sends the selected keys, issue IDs, summaries, statuses, display names, your account ID and participant identifiers to Mesiteia. Only the integrator sees their optional backup. Each site, installation and handoff has separate notebooks. In a solo rehearsal, both roles belong to you and their memories stay separate.
 
-If you ask [Mesiteia Handoffs in Rovo](jira.md#try-the-rovo-agent) about a dependency, Atlassian processes your prompt. The separate Forge action checks Jira as you and returns verified issue keys and direction, which issue is yours and whether results are partial. It has no connection to your Mesiteia notebook, calls or OpenAI account. Keep personal details out of Rovo prompts.
+On the same Jira site and installation, your private assistant can carry a preference or a weekday availability summary across projects you open with that account. See [Across my projects](memory.md#across-my-projects) for what qualifies and how to remove it. Team permissions stay with the original handoff. A teammate in another project receives no update just because your assistant remembers it.
+
+If you ask [Mesiteia Handoffs in Rovo](jira.md#try-the-rovo-agent) about a dependency, Atlassian processes your prompt. The separate Forge action checks Jira as you and returns verified issue keys and direction, which issue is yours, which link to check first and whether results are partial. It has no connection to your Mesiteia notebook, calls or OpenAI account. Keep personal details out of Rovo prompts.
 
 Mesiteia checks that everyone on the handoff can read the linked work. A manager’s title grants no special access. When a project check fails, shared results are withheld. Voice tools use the access checked at call setup and current Mesiteia sharing rules. A change to Jira permissions during a call may take effect at the next check. When a page loses access, the current view closes and an unsent draft can be lost.
 
@@ -48,7 +52,7 @@ With paid chat enabled, private notes, call summaries, task details and short ch
 
 ## What goes to OpenAI during a conversation?
 
-Paid chat can include your message, a selected file excerpt, teammate names, relevant work, recent notes and assignments, calendar highlights, team answers, a plan and one previous exchange. On-device speech recognition sends text to the selected chat service.
+Paid chat can include your message, a selected file excerpt, teammate names, relevant work, recent notes and assignments, calendar highlights, your private cross-project preferences and availability, team answers, a plan and one previous exchange. On-device speech recognition sends text to the selected chat service.
 
 A [Realtime call](voice.md) sends audio and a compact work and memory summary to OpenAI. The agent can look up more context as needed. Mesiteia holds turn text temporarily to prepare a private recap. It stores useful summaries, notes, tasks, team records and usage information. It does not archive audio, raw transcripts, original files or complete chats.
 

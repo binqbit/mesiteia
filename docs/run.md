@@ -12,11 +12,17 @@ Open [the app](http://127.0.0.1:3180). If that port is occupied, set the environ
 
 **If a server key is already configured**, the demo enables paid OpenAI chat and Realtime calls by default. Calendar summaries and standup planning can also use the allowance in the background. Previously accepted tasks may resume at startup. For a local rehearsal with all paid work paused, use `npm run demo:offline`. It uses the same saved workspace data. Both commands may download packages during setup.
 
+## Upgrading an existing notebook
+
+Back up important data before upgrading. The first start upgrades the database. Version 6 withdraws older automatic updates because earlier releases could miss a privacy instruction. This also retires the original automatic demo examples and invalidates earlier plans. Your notes and explicit sharing choices remain. Version 7 adds private memory across Jira projects for newly saved notes.
+
+To repeat the first comparison in an existing demo, have Maya send “The response format is stable. The cursor is fixed.” Then have Sam send “I can use sample responses for the adapter.” Check **Shared details** for any conflicting older manual statements and run a fresh standup.
+
 ## Sign in and choose a workspace
 
 Select **Alder** or **Birch** and choose **Log in** or **Try the demo**. Guest entry takes one click. The assistant opens as Maya on the first visit. Use the workspace name in the sidebar to switch projects or log out. On a phone, open the menu first. The profile lets you switch people. Switching ends the current chat or call and keeps saved notes in their original workspace. Reloading the workspace restores your session until it expires, you log out or the server restarts.
 
-The theme menu on either screen offers **System**, **Light** and **Dark**. The browser remembers this choice when local storage is available.
+When voice is available, **Start a call** connects from the welcome screen. Otherwise **Write an update** puts the cursor in chat. Open the phone icon for **Voice setup**. The theme menu on either screen offers **System**, **Light** and **Dark**. The browser remembers this choice when local storage is available.
 
 **Alder** has Maya and Sam. **Birch** adds Jo. The demo binds to this computer. Anyone with access can switch people and read their notes, messages, tasks and summaries. Use fictional examples. For authenticated accounts use the [Forge installation](jira.md).
 
@@ -54,7 +60,7 @@ Open **Standup → Agent messages** to choose a teammate and a topic, preview th
 
 Follow the [short walkthrough](../README.md#try-it-in-two-minutes). Two example notes have shared details for the first 48 hours of a new demo. As Maya, open **Standup → My talking points** to see possible updates and questions. Choose **Run standup** now to skip the wait. Read the personal plan and **Shared recap**, then expand **Team updates** and **Detailed report** to follow the questions, decisions and next steps.
 
-Return to **Assistant** and type “Good morning” while the meeting is current. Your agent brings back the recap, questions for you and your proposed next step. You can also find this briefing under **My notes → Memory**. Switch people to compare plans. To change the handoff, edit Maya’s search note, share the revised wording and run standup again.
+Return to **Assistant** and type “Good morning” while the meeting is current. Your agent brings back the recap, questions for you and your proposed next step. You can also find this briefing under **My notes → Memory**. Switch people to compare plans. To change the handoff, have Maya send “The cursor will change.” Check the new shared wording and run standup again.
 
 In **Jira work**, compare the simulated checks. Build 183 can pass while the target, build 184, remains unverified. Only a passing check for build 184 can prompt a human review of a live connection. No check connects a service. An accepted plan remains personal. It cannot update a Jira issue.
 

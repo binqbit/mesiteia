@@ -91,7 +91,7 @@ Mesiteia sets aside $1.3312 before connecting. This can make your available allo
 
 ## If you see Voice setup
 
-Use Chat to try the same note and question. For on-device speech, check that your browser supports on-device recognition, has a speech pack installed for your language and can access the microphone. A host such as Jira can restrict microphone access. For **Compose or Jira**, an operator must [enable voice and fund the workspace](compose.md#enable-metered-features).
+If the welcome screen says **Write an update**, use it to start in chat. The phone icon by the message box opens **Voice setup**. For on-device speech, check that your browser supports on-device recognition, has a speech pack installed for your language and can access the microphone. A host such as Jira can restrict microphone access. For **Compose or Jira**, an operator must [enable voice and fund the workspace](compose.md#enable-metered-features).
 
 If **Start a call** appears but connection fails, read the message above the composer. Check the browser’s microphone setting for this site, whether another app has exclusive microphone access, the server key, model access and account billing. A configured key alone cannot prove provider access. A confirmed refusal releases the unused hold. An uncertain request keeps its hold for review.
 

@@ -8,6 +8,8 @@ docker compose up --build --wait
 
 Open [Mesiteia on this computer](http://127.0.0.1:3180), choose a workspace and click **Log in**. The default Compose stack keeps AI services off even when a local key exists. If another service uses the port, choose a different one with `MESITEIA_PORT=3181 docker compose up --build --wait`. The gateway listens only on loopback. The app, database and broker use an internal network. The initial build needs network access to download images and npm dependencies.
 
+Before updating an existing deployment, take a database backup and stop the old API and worker before migration. Review [which sharing permissions change](run.md#upgrading-an-existing-notebook). Start all services from the same revision.
+
 ## What starts
 
 The credentials job generates separate administrator and application passwords in named volumes. The same job copies the initialization SQL into a separate volume readable by PostgreSQL even on a private checkout. PostgreSQL creates a non-superuser account for Mesiteia. A single migration job prepares the database. The API serves the web client. A small Caddy gateway connects the browser to that API without giving the default demo app an external network route.

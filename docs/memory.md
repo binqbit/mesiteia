@@ -27,6 +27,14 @@ A new conversation starts with highlights of today, a more detailed look at yest
 
 At the end of a period the worker closes it. With paid chat enabled and enough allowance, OpenAI can refine the private recap. The worker keeps a local version if it cannot use the model. A new day leaves a closed period alone. Correcting or deleting a source can change even an older summary.
 
+## Across my projects
+
+In an installed Jira workspace, try saving “I prefer written checklists.” Then open a different handoff on the same site, signed in as the same person. Open **My notes → Memory → Across my projects**. The section appears when there is something to show. Your assistant can now use that preference in a private conversation. The second team gets no new shared detail.
+
+Only new notes with a recognized preference or a weekday absence qualify. A preference can last across sessions. Availability such as “Unavailable on Friday” expires after seven days. The original reason stays in the source notebook. Include **“Only in this project”** to keep a note there even if you edit it later. Check the list after using natural language, especially if a preference contains sensitive information.
+
+Remove an item here to stop using it across projects. Its original note and any sharing in that handoff stay in place. To correct or delete the original, open the source notebook. Each edit replaces the old memory and the replacement must qualify again. Separate installations, guest spaces and solo rehearsal roles keep independent memory.
+
 ## What can leave my notebook?
 
 Choose **My notes → Shared details** to see the exact wording. An agent can recognize a work constraint in an ordinary conversation and use it for 48 hours. If another project keeps you busy on Friday, the team can hear “Unavailable on Friday.” The project name, the other assignment and your reasons stay out of the update.

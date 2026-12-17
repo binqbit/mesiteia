@@ -1,6 +1,6 @@
 # Jira review readiness
 
-**December 16, 2026** · Mesiteia has a locally validated Forge package. An external Jira administrator has yet to install it. The [installation guide](jira.md) describes the release and the [entry draft](codegeist.md) gives the walkthrough and recording script.
+**December 17, 2026** · Mesiteia has a locally validated Forge package. An external Jira administrator has yet to install it. The [installation guide](jira.md) describes the release and the [entry draft](codegeist.md) gives the walkthrough and recording script.
 
 ## What the integration reused
 
@@ -25,6 +25,20 @@ At `2af8dbb` the global page already supported discovering a handoff, issuing a 
 3. **Exercise the reviewer journey.** Run `npm run test:handoff` after the [Forge build](jira.md#build-and-check-the-source). In two Chrome profiles, Alex used the global picker and Dana opened the adapter from its issue action. Both plans, the staging question, private wording, unchanged statuses and withdrawal passed. The test uses the compiled UI, actual resolver, signed command, local Nest LIVE route, database and queue. Jira, its container and invocation issuer are simulated. The [browser suite](../apps/web/jira-tests/entry.spec.ts) also covers a cross-origin iframe with microphone access allowed and blocked, service loss and stale work.
 4. **Build and rehearse.** The [release checks](../.github/workflows/release-checks.yml) are defined in the repository. The results below come from local runs. Hosted GitHub Actions, authenticated Forge lint and Atlassian server checks remain pending.
 5. **Release and observe.** A registered app, an authorized Forge account, a reachable HTTPS deployment, matching secrets and a second Jira Cloud test site are required to [deploy and enable Sharing](jira.md#deploy-and-share-the-link). Run the [clean-site smoke test](jira.md#clean-site-smoke-test) before claiming installation, effective scopes, real account isolation or live audio. Keep the app release, observed results, external link and any remaining issues together. A video and a Devpost submission are separate steps.
+
+## What passed locally on December 17
+
+The [current walkthrough](codegeist.md#reviewer-walkthrough) begins with a private conversation in an empty Jira notebook. With the same two issue statuses, Dana first waits, then starts with samples, then changes course after Alex corrects one fact. A second pair tests a completed migration with a blocked dashboard. The plan asks what is missing. None of these recommendations updates Jira.
+
+| Check | Local result | Boundary |
+| --- | --- | --- |
+| Application | 170 tests passed at `b6f79b2`. The suite includes [privacy controls](../apps/backend/disclosure.test.ts), the [prepared agenda and upgrade](../libs/assistant/project-facts.test.ts), delayed responses, correction order, owner isolation and [cross-project memory](../apps/backend/personal.test.ts). | Test tokens and local data. No authenticated site or paid model traffic in this run. |
+| Forge package | 42 Forge tests and 22 Jira browser cases passed. The production build accepted synthetic settings. CLI packages checked the manifest, shared resources, separate Node bundles and client-side lint. | The platform and token issuer were simulated. Authenticated lint, deployment, Sharing and live Rovo behavior remain open. |
+| Two participants | Three [browser rehearsals](../scripts/test-handoff.ts) passed through the signed API route. They cover manual approval, automatic updates with withdrawal and the non-API handoff. Nine additional privacy and phrasing checks passed in local browser profiles. | No real Jira issues, signed-in Jira profiles or installed iframe. |
+| Local operation | Two independent guest launches changed plans after a correction. The Compose TEST stack built and passed its service and workflow checks. A clean native PostgreSQL and Kafka run at `b6f79b2` passed all 66 browser cases after a duplicate call-ending indicator was fixed. | Fictional work, local services and simulated media. The Compose check preceded the final privacy changes. |
+| Desktop | A local Linux x64 package opened directly in the assistant. The chat displayed just the weekday in its sharing notice. The owner withdrew it and reopened the app to find the note private and chat empty. | Unsigned local package. Synthetic microphone permission, no human listening test. |
+
+To reproduce the current checks, follow the [local commands](run.md), [Compose guide](compose.md), [desktop instructions](desktop.md) and [Forge build steps](jira.md#build-and-check-the-source). Before updating an existing installation, read [which updates are withdrawn](run.md#upgrading-an-existing-notebook). Earlier voice evidence below is specific to its original build.
 
 ## What passed locally on December 16
 

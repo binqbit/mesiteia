@@ -4,7 +4,7 @@
 
 Maya is working on search. Sam needs her API to build the app. Jira says *In Progress*, but it can’t tell Sam whether the response format is stable enough to start. A conversation with Maya can.
 
-Mesiteia gives each person a private notebook and an assistant. The agents turn conversations into private notes. At standup they compare the work updates the team needs and bring back a plan for each person. Maya sees the check she still needs to run. Sam learns whether to start with sample data or pick up another task.
+Mesiteia gives each person a private notebook and an assistant. The agents turn conversations into private notes. Before standup each agent prepares a short list of work facts its owner can share. The agents compare those lists and bring back a plan and a reason for each person. Maya sees the check she still needs to run. Sam learns whether to start with sample data or pick up another task.
 
 **For Codegeist reviewers** · [Install in Jira Cloud](docs/jira.md#for-judges) · [Try the two-issue walkthrough](docs/codegeist.md#reviewer-walkthrough) · [See verification status](docs/forge-readiness.md). The production installation link is pending.
 
@@ -27,9 +27,9 @@ Open [Mesiteia at 127.0.0.1:3180](http://127.0.0.1:3180). The first run installs
 3. In **Standup**, open **My talking points** and choose **Run standup**. Read the detailed report, then switch to **Sam** in the profile menu. Say “Good morning” to get his plan.
 4. Return to **Maya** and type “The pagination cursor will change.” Run another standup. Compare Sam’s new plan with his original one. The board stayed the same.
 
-Clear work updates from chat and calls can reach the team automatically for 48 hours. Include “Keep this private” in a message to withhold it. Review or withdraw an update in **My notes**. A note written directly there starts private.
+Clear work updates from chat and calls can reach the team automatically for 48 hours. Include “Keep this private” in a message to withhold it. The chat shows the exact wording, expiry and **Withdraw sharing**. Use **My notes** to check or correct older updates. A note written directly there starts private.
 
-The demo uses a simulated board, persistent storage and real background jobs. Local rules handle common work updates, questions and dictated notes. You can [chat in English, Ukrainian or Russian](docs/voice.md#which-language-will-i-hear) and mix in terms from another language. For open-ended conversation, see [OpenAI settings](docs/run.md#enable-openai). The [Jira integration](docs/jira.md) is read-only.
+The demo uses a simulated board, persistent storage and real background jobs. Local rules handle common work updates, questions and dictated notes. You can [chat in English, Ukrainian or Russian](docs/voice.md#which-language-will-i-hear) and mix in terms from another language. For open-ended conversation, see [OpenAI settings](docs/run.md#enable-openai). The [Jira integration](docs/jira.md) is read-only. On another pair of tasks, try reporting a completed migration while the dashboard owner is still blocked. The agents ask what the second person still needs.
 
 With Realtime enabled, try asking “Prepare a short test plan for staging build 184 while we talk.” Once the assistant accepts, end the call and open **Activity** to check the task and the private call summary. Mesiteia saves no audio or raw transcript.
 

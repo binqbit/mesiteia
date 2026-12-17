@@ -30,7 +30,7 @@ After a live call, **Activity** shows the private summary when processing succee
 
 ## 3. Sam asks a question before standup
 
-Switch to Sam and type “Ask Maya about the cursor.” Maya's assistant checks her current shared details and can answer immediately.
+Switch to Sam and type “Ask Maya about the cursor.” Maya’s assistant already has a list of the facts available to this team. It checks that the cursor update is still valid and can answer immediately.
 
 > The pagination cursor is stable.
 
@@ -42,7 +42,7 @@ Sam can also say “Tell Maya I accepted the task.” Her assistant receives an 
 
 In **Standup → My talking points**, Sam sees the updates his agent can share and questions it might ask. Choose **Run standup** to see the result now. For automatic meetings, the team first has a full day to work. Mesiteia looks for a quiet time across participants' local hours and recent activity. Anyone can pause the schedule with **Daily standup**.
 
-Open **Detailed report** to follow the conversation.
+When the meeting starts, each assistant takes a fresh copy of its permitted talking points. That is all it brings to the discussion. Open **Detailed report** to follow the conversation.
 
 1. Each agent gives an update. A teammate with no confirmed news can still take part.
 2. The agents ask about missing details. An answer can make a planned question unnecessary.
@@ -64,8 +64,12 @@ Sam can accept or decline his proposal inside Mesiteia. The report lasts up to a
 
 ## 6. Change one answer and keep Jira the same
 
-As Maya, go to **My notes → All notes**. Find the note whose **What teammates see** line says the cursor is stable. Edit it to say “The response format is stable. The cursor will change.” Choose **Preview & share**, select a time limit and run standup again. Sam can now work on the independent keyboard shortcut. That alternative appears only in Sam's plan.
+As Maya, type “The cursor will change.” Check the automatic update. It replaces the old cursor fact and leaves the format alone. Run standup again and read the reason beside the plan. Sam can now work on the independent keyboard shortcut. That alternative appears only in Sam's plan.
 
-If both versions remain shared, the agents ask for clarification. To test a different uncertainty, open **Jira work** in the demo. A simulated pass on build 183 leaves build 184 unverified. Even a matching pass leads to human review before anyone connects the service.
+If you separately share conflicting versions through **Preview & share**, the agents ask for clarification. To test a different uncertainty, open **Jira work** in the demo. A simulated pass on build 183 leaves build 184 unverified. Even a matching pass leads to human review before anyone connects the service.
+
+## 7. Try a different kind of work
+
+In Jira, link a migration to a dashboard release. The migration owner says “My task is complete.” The dashboard owner says “I am blocked.” The next standup asks what is still missing. The Jira link tells the agents who depends on whom. The owners’ updates determine which question to ask.
 
 [Read about sharing and privacy](privacy.md) · [See how the parts fit together](architecture.md) · [Back to the concept](README.md)

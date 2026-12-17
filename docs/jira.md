@@ -9,8 +9,8 @@ You need a Jira Cloud test site, an administrator who can install apps and a pro
 1. Open the organizer's link. Verify the app name, permission to read Jira work and external processing disclosure. Choose your test site and Jira, then install. Open **Apps → Mesiteia**. Sign in as yourself and allow the requested access. An empty project should show instructions for setting up a handoff.
 2. Create **Search API** and **Search adapter** in the same project. Put both **In Progress**. From **Search API**, add the default **blocks** link to **Search adapter**. The adapter should show the inverse relationship. Leave both statuses unchanged for the rest of the test.
 3. For a team test, assign the API to Alex and the adapter to Dana. Both people need app access, Browse Projects and permission to see both tasks. Use separate signed-in browser profiles. For a solo rehearsal, assign both tasks to yourself. The two role cards will be labeled **Solo rehearsal**. Both represent your account.
-4. In Mesiteia, refresh the list and select the pair under **Choose a Jira handoff**. Open the API role first. Leave **Backup task** empty for the first pass. Choose **Open assistant**. To change roles in a solo rehearsal, use **Change Jira work** and select the adapter role.
-5. Follow the [five-step walkthrough](codegeist.md#reviewer-walkthrough). Alex edits a private chat note and shares two work facts. Dana shares an ability to use samples. The expected plan changes from **Build the adapter with sample data** to **Prepare adapter error tests** when Alex says the cursor will change. Neither plan proves the service is ready. No Jira status, assignment, comment or issue link changes.
+4. In Mesiteia, refresh the list and select the pair under **Choose a Jira handoff**. Open the API role first. Leave **Backup task** empty for the first pass. Choose **Open assistant**. For a solo rehearsal, use **Change Jira work** and select **Open … assistant** with the other task’s key. Use **Choose another handoff** to return to the full list.
+5. Follow the [five-step walkthrough](codegeist.md#reviewer-walkthrough). Alex reports a stable response format and cursor. Dana starts with **Hold the adapter**. Once Dana confirms that samples will work, the plan changes to **Build the adapter with sample data**. When Alex reports a cursor change, Dana gets **Prepare adapter error tests**. Each plan explains its reason. The real service still needs verification. No Jira status, assignment, comment or issue link changes.
 
 An optional third task lets Dana see a real alternative. Assign Dana an open, independent task in the same project, then select it as the backup. With a changing cursor, look for **Switch to independent work** and that task's key in Dana's steps. Alex should not see it in the shared report.
 
@@ -22,7 +22,7 @@ If several links qualify, the list is incomplete or you own both tasks, select t
 
 ### Try the Rovo agent
 
-If [Rovo is activated](https://developer.atlassian.com/platform/forge/build-a-hello-world-rovo-agent/), select **Mesiteia Handoffs** in Rovo. From Dana’s account, ask “What is blocking APP-2?” Replace APP-2 with the adapter key. For an overview, ask “Which of my handoffs should I check?” Expect the direction of the blocking link and suggestions for what to verify. The agent cannot confirm a running API from a Jira link.
+If [Rovo is activated](https://developer.atlassian.com/platform/forge/build-a-hello-world-rovo-agent/), select **Mesiteia Handoffs** in Rovo. From Dana’s account, ask “What is blocking APP-2?” Replace APP-2 with the adapter key. For an overview, ask “Which of my handoffs should I check?” Look for the blocking direction and a suggested first check. An assigned task that both waits on a dependency and blocks another task comes first. The number of direct downstream tasks breaks ties. This suggestion does not change Jira priorities. The agent cannot confirm a running API from a Jira link.
 
 The [read-only action](https://developer.atlassian.com/platform/forge/manifest-reference/modules/rovo-action/) checks one assigned key or up to 20 recent open assignments and up to 20 same-project blocking links. Both issues must be open, assigned and visible to the caller. A missing result can mean a check failed. Rovo sees your question, so ask only about Jira keys there. Use the issue action for your private assistant. The standard review path works without calling Rovo.
 
@@ -54,7 +54,7 @@ npm run test:jira --prefix apps/web
 npm run test:handoff
 ```
 
-The browser suite hosts built assets with a simulated Jira bridge. The last command adds the Forge SDK, two browser profiles, the signed API request and the standup runner with simulated Jira and synthetic invocation tokens. The regular Forge build can use example manifest values offline. The production build below rejects missing and placeholder settings. It cannot verify domain ownership or app registration.
+The browser suite hosts built assets with a simulated Jira bridge. The last command adds the Forge SDK, two browser profiles, the signed API request and the standup runner with simulated Jira and synthetic invocation tokens. It exercises three separate paths. One uses deliberate note sharing, one uses automatic updates and withdrawal, and one covers a migration with a privacy request. The regular Forge build can use example manifest values offline. The production build below rejects missing and placeholder settings. It cannot verify domain ownership or app registration.
 
 ### Register and configure production
 
@@ -69,6 +69,8 @@ The browser suite hosts built assets with a simulated Jira bridge. The last comm
 | `MESITEIA_API_ORIGIN` | CLI and API | Public HTTPS origin of the API, with no path, credentials or trailing slash |
 | `FORGE_BRIDGE_SIGNING_KEY` | Encrypted Forge runtime variable and API secret | Same base64 value on both sides |
 | `MESITEIA_JIRA_BINDING` | Forge runtime and API | `discover` for all review sites. No per-site IDs or code changes. |
+
+Keep the full environment ARI in the API settings. The [Forge Remote claim reference and JWT example](https://developer.atlassian.com/platform/forge/remote/essentials/#verifying-remote-requests) show two representations. The server accepts the configured ARI or the same environment UUID after `ari:cloud:ecosystem::environment/` in a verified token for this app. A bare UUID, different app or different environment fails.
 
 ### Bring up the LIVE backend
 
@@ -85,7 +87,7 @@ curl -fsS "http://127.0.0.1:${MESITEIA_PORT:-3180}/api/health"
 
 Expect `{"ready":true}`. Point the HTTPS ingress at that loopback gateway. Forward `POST /forge/commands` with the original body, `Authorization`, `Content-Type` and `X-Mesiteia-Signature`. Disable body and credential logging. A POST with an empty JSON object and no credentials should return 403. Allow the API to retrieve [Atlassian's public signing keys](https://developer.atlassian.com/platform/forge/remote/essentials/#verifying-remote-requests). There is no Jira API token on the server.
 
-For funded voice, also enable [the OpenAI overlay and allowances](compose.md#enable-metered-features). Allow `GET /voice/`, its assets under `/voice/` and only `POST /voice/start`, `POST /voice/controls` and `POST /voice/end` at this same origin. Preserve the browser's `Origin` and bearer header. Keep these routes free of analytics and third-party scripts. The organization pays for all review sites on this deployment from one capped fund. The manual text walkthrough needs none of these paid features.
+For funded voice, also enable [the OpenAI overlay and allowances](compose.md#enable-metered-features). Allow `GET /voice/`, its assets under `/voice/` and only `POST /voice/start`, `POST /voice/controls` and `POST /voice/end` at this same origin. Preserve the browser's `Origin` and bearer header. Keep these routes free of analytics and third-party scripts. The organization pays for all review sites on this deployment from one capped fund. The text walkthrough needs none of these paid features.
 
 ### Deploy and share the link
 
@@ -118,7 +120,9 @@ Use new test data and two profiles. Keep a redacted result for each row. Never c
 | Open **••• → Open Mesiteia assistant** on Dana’s task | The correct pair opens without typing keys or accessing the microphone. Compare it with the global page. Add a second eligible link, verify the choice appears, then remove the extra test link. |
 | Check the microphone first if funded | On a fresh browser profile, use **Start a call**, allow the microphone, ask a short fictional question and confirm an audible reply. End the call, check that capture stops and look for a private summary in **Activity**. Record the device, browser and whether the reply was audible. |
 | Exercise voice failure | Deny the permission in a fresh profile. Check that chat still works and no paid call starts. If the host itself disables the microphone, try **Call in a new tab**. Approve the external link, start within 45 seconds and return to Jira for notes and plans. Reloaded links must be unusable. Record this separately from embedded audio. |
-| Follow the [chat walkthrough](codegeist.md#reviewer-walkthrough) | Check the private sentence, safe preview, both plan titles and withdrawal. Refresh after saving. Expect one note per saved revision and one report per requested run. Check Jira history for zero app writes. |
+| Follow the [chat walkthrough](codegeist.md#reviewer-walkthrough) | Check the private aside, approved wording, three plan titles with reasons, correction and withdrawal. Refresh after saving. Expect one note per saved revision and one report per requested run. Check Jira history for zero app writes. |
+| Check an unrelated dependency | Follow the migration example in the walkthrough with fresh tasks. A completed upstream task and a blocked downstream owner should lead to **Identify what is still missing**. |
+| Try [personal memory](memory.md#across-my-projects) in two projects | Use the same account with a separate teammate on two pairs. Save a short preference in one project. Check it in the other as that account, then as the teammate. Only the owner should see it. Remove the item, reload both projects and check the original note remains. |
 | Test access while a plan is visible | Restrict one participant's view of the adapter or remove the link. Refresh both profiles. The protected result and exchanges should disappear. Restore access and check the link again. Use a second installation with the same account and similar issue keys to confirm no notebook crosses sites. |
 | Test Rovo separately on an enabled site | Ask about the assigned adapter in **Mesiteia Handoffs**. Verify the link direction, then try a restricted pair. The action must return no restricted key or private text. Record activation, consent and the observed reply. Verify the main paths on a site without Rovo access too. |
 | Test a service interruption in a controlled test environment | Temporarily block the remote on a test deployment. A protected action should clear stale work and offer recovery. Restore access and retry the read before repeating any mutation. Check for duplicate notes and jobs. |
