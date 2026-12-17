@@ -34,6 +34,7 @@ const allowedActions: ReadonlySet<string> = new Set<Action['type']>([
   'forgetTask',
   'readConversation',
   'forgetChat',
+  'forgetPersonal',
   'context',
   'timeZone',
   'colleague',

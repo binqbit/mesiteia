@@ -192,6 +192,23 @@ test('reject unsupported calls before Jira contact', async () => {
   assert.equal(reads, 0)
 })
 
+test('personal memory removal uses the authenticated actor even after issue access is lost', async () => {
+  const body = { type: 'forgetPersonal', id: 'record-1' }
+  const { json, accessLost } = await signCommand(
+    { method: 'POST', path: '/api/action', body, actor: 'forged' },
+    context,
+    JSON.stringify(config),
+    secret,
+    async () => undefined,
+  )
+  const command = JSON.parse(json)
+  assert.equal(accessLost, true)
+  assert.equal(command.actor, context.actor)
+  assert.equal(command.role, 'sam')
+  assert.deepEqual(command.issues, [])
+  assert.deepEqual(command.body, body)
+})
+
 test('forward voice actions through the same signed channel as text commands', async () => {
   for (const body of [
     { type: 'call', sdp: 'session offer' },
