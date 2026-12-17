@@ -71,9 +71,11 @@ function answerQuestion(state: State, query: string, at: number) {
   )
   if (task && taskQuestion) {
     const followUp =
-      state.role === 'maya'
-        ? 'The adapter needs a stable response format and pagination cursor. Has either changed?'
-        : 'Run a standup to check the response format and cursor before starting the adapter.'
+      state.mode === 'LIVE' && state.preparation?.kind !== 'api'
+        ? 'Ask the other owner what would let the linked work proceed.'
+        : state.role === 'maya'
+          ? 'The adapter needs a stable response format and pagination cursor. Has either changed?'
+          : 'Run a standup to check the response format and cursor before starting the adapter.'
     return issue(task) + '\n' + followUp
   }
   return 'I can help with your notes and linked work. Try “What do you remember?” or “What should I work on next?”'

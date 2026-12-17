@@ -93,6 +93,14 @@ function step(line: string, locale: Locale): string {
       (work[1] === 'Finish' ? 'Заверши ' : ['Візьми ', 'Возьми '][locale]) +
       work[2]
     )
+  const dependency =
+    /^Check whether ([A-Z][A-Z0-9_]*-\d+) still blocks ([A-Z][A-Z0-9_]*-\d+)\.$/u.exec(
+      line,
+    )
+  if (dependency)
+    return locale === 0
+      ? `Перевір, чи ${dependency[1]} досі блокує ${dependency[2]}.`
+      : `Проверь, блокирует ли ${dependency[1]} всё ещё ${dependency[2]}.`
   const sample = /^Use sample responses for ([A-Z][A-Z0-9_]*-\d+)\.$/u.exec(
     line,
   )
