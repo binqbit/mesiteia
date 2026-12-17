@@ -185,10 +185,11 @@ export async function readBoard(
   // Only the viewer's issue fields are sent to Mesiteia. The organizer's
   // labels for other teammates are available after all access checks pass.
   const { names } = empty
-  if (config.maya !== config.sam) {
-    names.maya = own.api.name ?? names.maya
-    names.sam = own.adapter.name ?? names.sam
-  }
+  // In solo mode the same display name would make both assistants look
+  // identical. Only label them with keys after confirming the whole link.
+  const solo = config.maya === config.sam
+  names.maya = (!solo && own.api.name) || own.api.issue.key
+  names.sam = (!solo && own.adapter.name) || own.adapter.issue.key
   for (const member of roster) if (member.name) names[member.role] = member.name
   const issues = [own.api.issue, own.adapter.issue]
   if (role === 'sam') {

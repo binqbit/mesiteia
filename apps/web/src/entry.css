@@ -46,7 +46,7 @@
 .policy-link { font-size: 12px; margin-top: 4px; text-wrap: pretty }
 .policy-link button { display: inline; font-size: inherit; font-weight: 600; text-decoration: underline; text-underline-offset: 2px }
 aside .brand:has(+ .space-picker) { margin-bottom: 22px }
-.space-picker { color: var(--secondary); border: 1px solid var(--field-line); padding: 10px 14px; border-radius: 12px; margin-bottom: 20px; gap: 12px }
+.space-picker { color: var(--secondary); border: 1px solid var(--field-line); padding: 10px 11px; border-radius: 12px; margin-bottom: 20px; gap: 8px; font-size: 14px }
 .space-picker svg:last-child { margin-left: auto; width: 16px }
 .space-picker:hover { background: var(--surface) }
 .call-info { margin-top: 10px; font-size: 12px; text-wrap: balance; line-height: 1.45 }

@@ -45,11 +45,11 @@ function Endpoint({ issue, label }: { issue: Work; label: string }) {
 export function JiraLink({ search, adapter, role }: { search: Work; adapter: Work; role: Role }) {
   return (
     <div className="jira-link">
-      <Endpoint issue={search} label={role === 'maya' ? 'Your API task' : 'API'} />
+      <Endpoint issue={search} label={role === 'maya' ? 'Your task' : 'Blocking task'} />
       <span className="jira-direction">
         blocks <ArrowRight />
       </span>
-      <Endpoint issue={adapter} label={role === 'sam' ? 'Your adapter task' : 'Adapter'} />
+      <Endpoint issue={adapter} label={role === 'sam' ? 'Your task' : 'Waiting task'} />
     </div>
   )
 }

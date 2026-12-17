@@ -51,11 +51,16 @@ function MessageDialog({ state, busy, run, go, close }: ScreenProps & { close: (
   const peers = teammates(state)
   const [to, setTo] = useState(peers[0])
   const [intent, setIntent] = useState<ColleagueRequest['intent']>('ask')
-  const [topic, setTopic] = useState<ColleagueTopic>('status')
+  const [selection, setTopic] = useState<ColleagueTopic>('status')
   const [status, setStatus] = useState('')
   const target = peers.find((role) => role === to)
   const recipient = target && state.names[target]
   const options = intent === 'ask' ? questions : acknowledgements
+  const api = state.mode !== 'LIVE' || state.preparation?.kind === 'api'
+  const available = (Object.keys(options) as ColleagueTopic[]).filter(
+    (key) => api || key === 'status' || key === 'availability' || key === 'blockers',
+  )
+  const topic = available.includes(selection) ? selection : 'status'
   const message = options[topic]
   const exchanges = state.exchanges ?? []
 
@@ -127,7 +132,7 @@ function MessageDialog({ state, busy, run, go, close }: ScreenProps & { close: (
               disabled={busy}
               onChange={(event) => setTopic(event.target.value as ColleagueTopic)}
             >
-              {(Object.keys(options) as ColleagueTopic[]).map((key) => (
+              {available.map((key) => (
                 <option key={key} value={key}>
                   {topics[key]}
                 </option>

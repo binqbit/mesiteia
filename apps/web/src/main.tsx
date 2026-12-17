@@ -108,17 +108,23 @@ function Application() {
   if (hosted && !entry) return <JiraStart open={setEntry} showAssigned={entry === null} />
   if (page.kind === 'loading') return <Blocker problem={error} refresh={restore} />
   if (page.kind === 'home') return <Landing enter={change} error={error} />
+  const chosen = entry && entry !== 'fixed' ? entry : undefined
+  const other = chosen?.other
   return (
     <PersonalWorkspace
-      key={page.workspace ?? 'forge'}
+      key={page.workspace ?? chosen?.selection.ticket ?? 'forge'}
       access={{
         workspace: page.workspace,
         change,
-        ...(entry &&
-          entry !== 'fixed' && {
-            ...entry,
-            chooseJira: () => setEntry(null),
-          }),
+        ...(chosen && {
+          selection: chosen.selection,
+          solo: chosen.solo,
+          chooseJira: () => setEntry(null),
+          ...(chosen.solo &&
+            other && {
+              switchSolo: () => setEntry({ solo: true, selection: other, other: chosen.selection }),
+            }),
+        }),
       }}
       onExpired={leave}
     />

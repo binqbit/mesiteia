@@ -11,14 +11,21 @@ import { Privacy } from './Privacy'
 import { ThemeToggle } from './Theme'
 import { JiraLink, WorkItem } from './JiraWork'
 
-export type JiraEntry = { selection: JiraSelection; solo?: boolean } | 'fixed'
+export type JiraEntry =
+  { selection: JiraSelection; solo?: boolean; other?: JiraSelection } | 'fixed'
 type Open = (entry: JiraEntry) => void
 
-function Handoff({ pair, issues, open }: { pair: JiraPair; issues: JiraChoice[]; open: Open }) {
+function Handoff({
+  pair,
+  issues,
+  open,
+}: {
+  pair: JiraPair
+  issues: JiraChoice[]
+  open: (selection: JiraSelection) => void
+}) {
   const { search, adapter, role, ticket, solo } = pair
-  const rehearsal = solo
-    ? 'Solo rehearsal · ' + (role === 'maya' ? 'API owner' : 'Adapter owner')
-    : ''
+  const rehearsal = solo ? 'Solo rehearsal · ' + (role === 'maya' ? search.key : adapter.key) : ''
   const [shortcut, select] = useState('')
   const project = adapter.key.split('-')[0]
   const alternatives =
@@ -54,7 +61,7 @@ function Handoff({ pair, issues, open }: { pair: JiraPair; issues: JiraChoice[];
         )}
         <button
           className="primary"
-          onClick={() => open({ selection: shortcut ? { ticket, shortcut } : { ticket }, solo })}
+          onClick={() => open(shortcut ? { ticket, shortcut } : { ticket })}
         >
           Open assistant <ArrowRight />
         </button>
@@ -66,24 +73,45 @@ function Handoff({ pair, issues, open }: { pair: JiraPair; issues: JiraChoice[];
 type Choices = Extract<JiraPicker, { mode: 'select' }>
 function ChooseWork({ work, open }: { work: Choices; open: Open }) {
   const { issues, pairs, more, focused } = work
+  const solo = pairs.some((pair) => pair.solo)
+  const team = pairs.some((pair) => !pair.solo)
+
+  // Reuse the second signed choice for this exact pair only. Forge still
+  // checks the assignment, viewer and link on every request.
+  function choose(pair: JiraPair, selection: JiraSelection) {
+    if (!pair.solo) return open({ selection })
+    const other = pairs.find(
+      (candidate) =>
+        candidate.solo &&
+        candidate.role !== pair.role &&
+        candidate.search.key === pair.search.key &&
+        candidate.adapter.key === pair.adapter.key,
+    )
+    open({ selection, solo: true, other: other && { ticket: other.ticket } })
+  }
   return (
     <>
       {pairs.length > 0 ? (
         <>
           <h1>{focused ? 'Choose a handoff for this task' : 'Choose a Jira handoff'}</h1>
-          <p>Pick the API and adapter you want your agents to coordinate.</p>
-          {pairs.some((pair) => pair.solo) && (
-            <p className="jira-disclosure">
-              In a solo rehearsal, both tasks are yours. Open the API role first, then use
-              <strong> Change Jira work </strong>to see the adapter plan under your own account.
+          {solo ? (
+            <p>
+              For a solo rehearsal, you play both sides. Start with the task that blocks the other,
+              then use <strong>Change Jira work</strong> to switch roles.
             </p>
+          ) : (
+            <p>Choose the linked tasks you want to discuss with your assistant.</p>
           )}
           {pairs.map((pair) => (
-            <Handoff key={pair.ticket} pair={pair} issues={issues} open={open} />
+            <Handoff
+              key={pair.ticket}
+              pair={pair}
+              issues={issues}
+              open={(entry) => choose(pair, entry)}
+            />
           ))}
           <p className="jira-disclosure">
-            {pairs.some((pair) => !pair.solo) &&
-              'For team handoffs, check that both assignees agree and can read both tasks. '}
+            {team && 'For team handoffs, check that both assignees agree and can read both tasks. '}
             Opening a handoff sends selected task details and assignee identities to Mesiteia. Jira
             stays read-only.
           </p>
@@ -100,7 +128,7 @@ function ChooseWork({ work, open }: { work: Choices; open: Open }) {
           <p>
             {focused
               ? 'Check that this task is open, assigned to you and linked to work both people can access.'
-              : 'Mesiteia looks for an API task that blocks an adapter in the same Jira project.'}
+              : 'Mesiteia looks for two open tasks linked by “blocks” in the same Jira project.'}
           </p>
           <section className="panel">
             <h2>Set up a handoff in Jira</h2>
@@ -110,7 +138,8 @@ function ChooseWork({ work, open }: { work: Choices; open: Open }) {
                 both to yourself for a solo rehearsal.
               </li>
               <li>
-                From the API task, add a <strong>blocks</strong> link to the adapter.
+                From the task that needs to happen first, add a <strong>blocks</strong> link to the
+                task waiting on it.
               </li>
               <li>Check that each assignee can read both tasks. Then refresh here.</li>
             </ol>

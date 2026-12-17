@@ -305,6 +305,7 @@ test('solo rehearsal has two signed role choices only on work owned by that acco
     )
     const command = JSON.parse(json)
     assert.equal(command.role, pair.role)
+    assert.deepEqual(command.names, { maya: 'DEV-1', sam: 'DEV-2' })
     assert.equal(command.issues.length, 2)
     ids.add(command.bindingId)
   }

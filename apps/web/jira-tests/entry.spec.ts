@@ -126,7 +126,7 @@ test('only the chosen ticket and optional same-project task reach the workspace'
     () => ({ state, reply: 'I saved a note.' }),
   )
   const card = page.getByRole('article', { name: 'APP-1 blocks APP-2' })
-  await expect(card).toContainText('Your adapter task')
+  await expect(card.getByText('Your task').locator('..')).toContainText('APP-2')
   await expect(card).toContainText('Search API')
   await expect(card.getByText('In Progress')).toHaveCount(2)
   await expect(page.getByText(/Open tasks assigned to you/)).toBeVisible()
@@ -200,21 +200,85 @@ test('a narrow dark picker keeps solo roles separate for the signed-in assignee'
   )
   const cards = page.getByRole('article')
   await expect(cards).toHaveCount(2)
-  await expect(cards.first()).toContainText('Solo rehearsal · API owner')
-  await expect(cards.last()).toContainText('Solo rehearsal · Adapter owner')
+  await expect(cards.first()).toContainText('Solo rehearsal · APP-1')
+  await expect(cards.last()).toContainText('Solo rehearsal · APP-2')
   await expect(cards.first().getByRole('combobox')).toHaveCount(0)
   expect(await page.evaluate(() => document.body.scrollWidth <= innerWidth)).toBe(true)
   await page.screenshot({ path: info.outputPath('jira-solo-mobile.png'), fullPage: true })
   await cards.first().getByRole('button', { name: 'Open assistant' }).click()
-  await expect(page.getByText('Jira Cloud · Solo rehearsal · API owner')).toBeVisible()
+  await expect(page.getByText('Jira Cloud · Solo rehearsal · APP-1')).toBeVisible()
   await button(page, 'Open navigation').click()
   await button(page, 'Change Jira work').click()
   await button(page, 'Choose another handoff').click()
   await cards.last().getByRole('button', { name: 'Open assistant' }).click()
-  await expect(page.getByText('Jira Cloud · Solo rehearsal · Adapter owner')).toBeVisible()
+  await expect(page.getByText('Jira Cloud · Solo rehearsal · APP-2')).toBeVisible()
   expect(commands.map((c) => c.selection)).toEqual([
     { ticket: 'own-api' },
     { ticket: 'own-adapter' },
+  ])
+  expect(unexpected).toEqual([])
+})
+
+test('a solo switch clears the previous draft and reopens only the signed opposite side of this link', async ({
+  page,
+}, info) => {
+  const release = {
+    ...pair,
+    search: { ...search, summary: 'Review migration' },
+    adapter: { ...adapter, summary: 'Release service' },
+  }
+  const { commands, unexpected } = await frame(
+    page,
+    () => ({
+      ...choices,
+      issues: [release.search, release.adapter, backup],
+      pairs: [
+        { ...release, role: 'maya', ticket: 'first', solo: true },
+        {
+          ...release,
+          search: { ...release.search, key: 'APP-5' },
+          ticket: 'unrelated',
+          solo: true,
+        },
+        { ...release, ticket: 'second', solo: true },
+      ],
+    }),
+    (c) => ({
+      state: {
+        ...state,
+        issues: [
+          { ...release.search, kind: 'search' },
+          { ...release.adapter, kind: 'adapter' },
+        ],
+        role: c.selection?.ticket === 'first' ? 'maya' : 'sam',
+      },
+    }),
+  )
+  await expect(page.getByRole('article')).toHaveCount(3)
+  await expect(page.getByRole('main')).not.toContainText(/API|adapter|cursor/i)
+  await page.getByRole('article').first().getByRole('button', { name: 'Open assistant' }).click()
+  const composer = page.getByLabel('Message your assistant')
+  await composer.fill('private unsent draft')
+  await button(page, 'Change Jira work').click()
+  await expect(page.getByRole('dialog')).toContainText('unsent draft')
+  await page.screenshot({ path: info.outputPath('solo-switch.png') })
+  await button(page, 'Open APP-2 assistant').click()
+  await expect(page.getByText('Jira Cloud · Solo rehearsal · APP-2')).toBeVisible()
+  await expect(composer).toHaveValue('')
+  await button(page, 'Change Jira work').click()
+  await button(page, 'Open APP-1 assistant').click()
+  await expect(page.getByText('Jira Cloud · Solo rehearsal · APP-1')).toBeVisible()
+  await button(page, 'Standup').click()
+  await button(page, 'Agent messages').click()
+  const topics = page.getByRole('combobox', { name: 'Topic' })
+  await expect(topics.getByRole('option')).toHaveText(['Task status', 'Availability', 'Blockers'])
+  await page.getByRole('combobox', { name: 'Message' }).selectOption('accepted')
+  await expect(topics.getByRole('option')).toHaveText(['Task status'])
+  expect(commands.map((c) => c.selection)).toEqual([
+    { ticket: 'first' },
+    { ticket: 'second' },
+    { ticket: 'first' },
+    { ticket: 'first' }, // Fresh read on opening Standup
   ])
   expect(unexpected).toEqual([])
 })

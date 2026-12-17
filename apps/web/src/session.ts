@@ -4,6 +4,7 @@ import { describeError, hosted, session, type RequestScope } from './api'
 
 export type WorkspaceAccess = Pick<RequestScope, 'workspace' | 'selection'> & {
   chooseJira?: () => void
+  switchSolo?: () => void
   solo?: boolean
   change: (workspace: DemoWorkspace | null) => Promise<void>
 }

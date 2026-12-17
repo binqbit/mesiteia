@@ -61,6 +61,8 @@ export function Workspace({
   const demo = state.mode !== 'LIVE'
   const api = state.issues.find((task) => task.kind === 'search')
   const adapter = state.issues.find((task) => task.kind === 'adapter')
+  const soloTask = state.role === 'maya' ? api : adapter
+  const otherTask = state.role === 'maya' ? adapter : api
   const name = state.names[state.role]
   const peers = teammates(state)
   const visible = page === 'assistant' && !blocked
@@ -230,8 +232,8 @@ export function Workspace({
           </small>
         )}
         {access.solo && (
-          <small className="allowance">
-            Jira Cloud · Solo rehearsal · {state.role === 'maya' ? 'API owner' : 'Adapter owner'}
+          <small className="allowance jira-current">
+            Jira Cloud · Solo rehearsal{soloTask && ' · ' + soloTask.key}
           </small>
         )}
         {notice && (
@@ -272,14 +274,22 @@ export function Workspace({
       {popup === 'handoff' && access.chooseJira && (
         <Dialog title="Change Jira work?" close={close}>
           <p>
-            Changing work clears this chat and any unsent draft. Saved notes and plans stay with
-            this handoff.
+            Changing work clears this chat and any unsent draft. Your saved notes and plans stay
+            available when you return.
           </p>
+          {access.switchSolo && otherTask && (
+            <button className="primary" onClick={access.switchSolo} disabled={busy || !!callMode}>
+              Open {otherTask.key} assistant <ArrowRight />
+            </button>
+          )}
           <footer>
             <button className="plain" onClick={close}>
               Cancel
             </button>
-            <button className="primary" onClick={access.chooseJira}>
+            <button
+              className={access.switchSolo && otherTask ? 'secondary' : 'primary'}
+              onClick={access.chooseJira}
+            >
               Choose another handoff
             </button>
           </footer>
