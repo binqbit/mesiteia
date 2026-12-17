@@ -48,11 +48,17 @@ function Call({ actions }: { actions: LiveActions }) {
               {voice.message}
             </p>
           )}
-          <button className="primary call" onClick={voice.start}>
+          <button
+            className="primary call ready"
+            onClick={voice.start}
+            aria-describedby="call-details"
+          >
             <Phone /> Start a call
           </button>
-          <small className="call-info">
+          <small className="call-info" id="call-details">
             Audio goes to OpenAI · Private call summary · Workspace pays
+            <br />
+            Your team may see work updates for 48 hours.
           </small>
         </>
       ) : (

@@ -82,7 +82,8 @@ export function Workspace({
   const screen = { state, go: navigate, run, busy }
   const updateNotes: ScreenProps['run'] = async (action, success) => {
     const result = await run(action, success)
-    if (action.type === 'forgetChat' && result) markCleared((n) => n + 1)
+    if (result && (action.type === 'forgetChat' || action.type === 'forgetPersonal'))
+      markCleared((n) => n + 1)
     return result
   }
   const changeRole = async (role: typeof state.role) => {
@@ -251,6 +252,7 @@ export function Workspace({
         )}
         <Assistant
           scope={{ workspace: access.workspace, selection: access.selection, role: state.role }}
+          solo={access.solo}
           cleared={cleared}
           onCallChange={setCallMode}
           {...screen}

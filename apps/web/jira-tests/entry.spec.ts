@@ -181,6 +181,57 @@ test('only the chosen ticket and optional same-project task reach the workspace'
   expect(unexpected).toEqual([])
 })
 
+test('keyless chat opens without setup and can withdraw a specific automatic update in place', async ({
+  page,
+}, info) => {
+  await page.emulateMedia({ colorScheme: 'dark' })
+  await page.setViewportSize({ width: 375, height: 667 })
+  const note = {
+    id: 'note-1',
+    text: 'I am blocked. Private reason goes here.',
+    preview: ['Work is blocked.'],
+    sharedUntil: new Date(Date.now() + 3600000).toISOString(),
+    updatedAt: new Date().toISOString(),
+    automatic: true,
+    source: 'chat',
+  }
+  const { commands, unexpected } = await frame(
+    page,
+    () => ({ mode: 'direct', ticket: pair.ticket }),
+    (command) => {
+      if (command.body?.type === 'message')
+        return { state: { ...state, notes: [note] }, noteId: note.id, reply: 'I saved a note.' }
+      if (command.body?.type === 'withdraw')
+        return { state: { ...state, notes: [{ ...note, sharedUntil: undefined }] } }
+      return { state }
+    },
+  )
+  const write = button(page, 'Write an update')
+  await expect(write).toHaveAccessibleDescription(/team may see work updates for 48 hours/)
+  await expect(button(page, 'Voice setup')).toBeInViewport()
+  await page.screenshot({ path: info.outputPath('chat-ready.png') })
+  await write.click()
+  const composer = page.getByLabel('Message your assistant')
+  await expect(composer).toBeFocused()
+  expect(commands).toHaveLength(1)
+  await composer.fill(note.text)
+  await button(page, 'Send message').click()
+  const shared = page.locator('.shared-wording')
+  await expect(shared).toContainText('Work is blocked.')
+  await expect(shared).not.toContainText('Private reason')
+  await expect(shared).toContainText('Until')
+  await expect(button(page, 'Withdraw sharing')).toBeInViewport()
+  await page.screenshot({ path: info.outputPath('automatic-update.png') })
+  await button(page, 'Withdraw sharing').click()
+  await expect(shared).toHaveCount(0)
+  await expect(button(page, 'Saved to My notes')).toBeVisible()
+  expect(commands.at(-1)).toMatchObject({
+    selection: { ticket: pair.ticket },
+    body: { type: 'withdraw', id: note.id, requestId: expect.any(String) },
+  })
+  expect(unexpected).toEqual([])
+})
+
 test('a narrow dark picker keeps solo roles separate for the signed-in assignee', async ({
   page,
 }, info) => {
@@ -792,6 +843,8 @@ for (const microphone of ['*', "'none'"]) {
       const modal = page.frameLocator('iframe')
       const button = modal.getByRole('button', { name: action, exact: true })
       await expect(button).toBeInViewport()
+      await expect(button).toHaveAccessibleDescription(/team may see work updates for 48 hours/)
+      await expect(modal.getByLabel('Message your assistant')).toBeInViewport({ ratio: 1 })
       expect(
         await button.evaluate(async () => {
           await document.fonts.ready

@@ -7,6 +7,7 @@ import {
   FileText,
   LoaderCircle,
   LockKeyhole,
+  MessageCircle,
   Paperclip,
   Phone,
   Route,
@@ -25,7 +26,7 @@ import {
 import { localReply } from '../../../libs/common/reply-language'
 import type { LanguageState } from '../../../libs/common/language'
 import type { Action } from '../../../libs/common/contract'
-import { Dialog, firstName, type ScreenProps } from './ui'
+import { dateLabel, Dialog, firstName, type ScreenProps } from './ui'
 import { CallPanel } from './CallPanel'
 import { Orb } from './Orb'
 import { useVoice } from './voice'
@@ -45,6 +46,7 @@ type Turn = {
 export type CallMode = 'realtime' | 'device' | null
 type AssistantProps = ScreenProps & {
   scope: RequestScope
+  solo?: boolean
   cleared: number
   visible: boolean
   onCallChange: (mode: CallMode) => void
@@ -110,6 +112,7 @@ function AttachmentDialog({
 
 export function Assistant({
   scope,
+  solo,
   cleared,
   visible,
   onCallChange,
@@ -343,32 +346,37 @@ export function Assistant({
       {welcome ? (
         <div className="welcome">
           {visible && <Orb active={false} />}
-          <h1>Hello, {name}.</h1>
+          <h1>{solo ? 'Hello.' : 'Hello, ' + name + '.'}</h1>
           <p>What’s on your mind?</p>
           <button
-            className={available ? 'primary call ready' : 'primary call'}
-            aria-describedby={available ? callDetails : undefined}
-            onClick={start}
+            key={available ? 'voice' : 'text'}
+            className="primary call ready"
+            aria-describedby={callDetails}
+            onClick={available ? start : () => input.current?.focus()}
             disabled={busy || ending || openingTab}
           >
-            {separateTab ? <ArrowUpRight /> : <Phone />}
-            {callLabel}
+            {separateTab ? <ArrowUpRight /> : available ? <Phone /> : <MessageCircle />}
+            {available || ending ? callLabel : 'Write an update'}
           </button>
-          {available && (
-            <small className="call-info" id={callDetails}>
-              {separateTab && (
-                <>
-                  This Jira page blocks the microphone. Chat stays here.
-                  <br />
-                </>
-              )}
-              {state.realtime
-                ? 'Audio goes to OpenAI · Private call summary · Workspace pays'
-                : state.openai
-                  ? 'On-device audio · Text goes to OpenAI'
-                  : 'On-device speech'}
-            </small>
-          )}
+          <small className="call-info" id={callDetails}>
+            {separateTab && (
+              <>
+                This Jira page blocks the microphone. Chat stays here.
+                <br />
+              </>
+            )}
+            {available && (
+              <>
+                {state.realtime
+                  ? 'Audio goes to OpenAI · Private call summary · Workspace pays'
+                  : state.openai
+                    ? 'On-device audio · Text goes to OpenAI'
+                    : 'On-device speech'}
+                <br />
+              </>
+            )}
+            Your team may see work updates for 48 hours.
+          </small>
         </div>
       ) : (
         <>
@@ -408,6 +416,18 @@ export function Assistant({
                     {saved && saved.automatic && saved.sharedUntil && (
                       <small className="shared-wording">
                         <strong>Shared automatically</strong> {saved.preview.join(' ')}
+                        <span className="sharing-controls">
+                          Until {dateLabel(saved.sharedUntil, true, state.timeZone)}
+                          <button
+                            className="plain"
+                            disabled={busy}
+                            onClick={() =>
+                              run({ type: 'withdraw', id: saved.id }, 'Sharing withdrawn')
+                            }
+                          >
+                            Withdraw sharing
+                          </button>
+                        </span>
                       </small>
                     )}
                     {saved && (
@@ -530,12 +550,12 @@ export function Assistant({
             </button>
             {text.length >= 1800 && <small className="muted">{text.length}/2000</small>}
             <div className="right">
-              {!empty && !voice.active && (
+              {(!empty || !available) && !voice.active && (
                 <button
                   type="button"
                   className="icon"
                   title={
-                    separateTab
+                    separateTab || !available
                       ? callLabel
                       : state.realtime
                         ? 'Audio goes to OpenAI · Private call summary · Workspace pays'

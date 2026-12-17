@@ -8,9 +8,9 @@ export function Privacy({ close, demo }: { close: () => void; demo: boolean }) {
           <strong>Jira Cloud.</strong> Mesiteia reads linked work with Jira permissions. The
           Mesiteia service receives selected issue keys, titles, statuses and participant
           identities. Each participant’s access can be checked when a teammate opens the handoff.
-          Mesiteia never writes to Jira. If the embedded page blocks your microphone, you can
-          open a separate call tab. Keep the one-time link private. The tab asks for your
-          microphone only when you start the call.
+          Mesiteia never writes to Jira. If the embedded page blocks your microphone, you can open a
+          separate call tab. Keep the one-time link private. The tab asks for your microphone only
+          when you start the call.
         </p>
       )}
       {demo && (
@@ -50,12 +50,29 @@ export function Privacy({ close, demo }: { close: () => void; demo: boolean }) {
         notes and tasks into day, week and month views. Review these summaries and remove chat
         memories in My notes → Memory. Other records of the same fact may remain.
       </p>
+      {!demo && (
+        <p>
+          <strong>Across my projects.</strong> Your assistant can carry preferences and recent
+          availability across handoffs on this Jira site. These details are for your own use. They
+          cannot grant sharing permission in another project. Removing a detail from this view
+          leaves the original note in place.
+        </p>
+      )}
+      <p>
+        <strong>Team coordination.</strong> Your assistant can automatically prepare clear work
+        updates, blockers and availability for this handoff. Teammates’ agents can use these facts
+        for up to 48 hours. They cannot search your private notes. Messages to other agents use
+        short, standard questions and updates. Say “Keep this private” to keep an update out of team
+        discussions. Review and withdraw shared facts in My notes. Withdrawal stops future use.
+        People may remember what they already saw.
+      </p>
       <p>
         <strong>Daily standup.</strong> The team’s agents meet automatically after the first day.
-        Mesiteia uses your browser’s time zone and hourly activity counts to find a quiet time. You
-        can turn this off in Standup. With OpenAI chat enabled, agents can use the team’s paid
-        reserve to prioritize questions. OpenAI receives numbered participants, shared updates and
-        suggested questions for that step.
+        Before each standup, your assistant prepares a brief from current shared facts. Only that
+        brief goes into the discussion. Mesiteia uses your browser’s time zone and hourly activity
+        counts to find a quiet time. You can turn this off in Standup. With OpenAI chat enabled,
+        agents can use the team’s paid reserve to prioritize questions. OpenAI receives numbered
+        participants, shared updates and suggested questions for that step.
       </p>
       <p>
         <strong>Background work.</strong> The assistant can look up public terms automatically.
@@ -69,13 +86,6 @@ export function Privacy({ close, demo }: { close: () => void; demo: boolean }) {
         summaries, task updates, work items, a plan and one previous exchange may go to OpenAI.
         Rule-based chat runs locally. OpenAI features use the organizer’s paid allowance and are
         subject to the provider’s data policies.
-      </p>
-      <p>
-        <strong>Team coordination.</strong> Agents can automatically share clear work updates,
-        blockers and availability from chat and calls for 48 hours in standups and replies to
-        teammates’ agents. Mark an update private to keep it out of those exchanges. Review and
-        withdraw shared details in My notes. Messages to other agents use short, standard questions
-        and updates. People may remember what they already saw.
       </p>
     </Dialog>
   )
