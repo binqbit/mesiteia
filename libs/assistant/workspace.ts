@@ -61,13 +61,19 @@ export function save(
   source: Note['source'],
   id?: string,
 ) {
-  if (id) remove(s, v, id, at)
+  const prior = id ? remove(s, v, id, at) : undefined
   const notes = s.notes[v.role]
   if (notes.length >= 500)
     throw new Refusal(
       'Your notebook has reached 500 notes. Remove a note before adding another.',
     )
   const note = createNote(text, v.role, at, source)
+  if (
+    projectOnly(text) ||
+    prior?.projectOnly ||
+    (prior && projectOnly(prior.text))
+  )
+    note.projectOnly = true
   notes.unshift(note)
   return note
 }
@@ -75,6 +81,7 @@ function remove(s: Space, v: Viewer, id: string, at: number) {
   const note = find(s, v, id)
   s.notes[v.role] = s.notes[v.role].filter((n) => n.id !== id)
   if (active(note, at)) invalidate(s)
+  return note
 }
 
 function withdraw(s: Space, role: Role, notes: Note[], at: number) {
@@ -82,6 +89,7 @@ function withdraw(s: Space, role: Role, notes: Note[], at: number) {
   for (const note of notes) {
     delete note.automatic
     delete note.sharedUntil
+    delete note.sharedRevision
   }
   // A provider may still be working on the previous turn. Even a veto
   // before the first grant must prevent that late answer from sharing it.
@@ -101,12 +109,19 @@ export function withdrawByRequest(
   if (!scope) return
   const notes = s.notes[role]
   const current = notes.filter((note) => active(note, at))
-  const targets = scope === 'all' ? current : current.slice(0, 1)
+  // A user can share an old note today. Neither its edit time nor its
+  // expiry tells us which update was shared last. Pre-upgrade grants
+  // without an ordering are withdrawn together if we cannot tell.
+  const latest = Math.max(0, ...current.map((n) => n.sharedRevision ?? 0))
+  const targets =
+    scope === 'all'
+      ? current
+      : current.filter((n) => (n.sharedRevision ?? 0) === latest)
   const changed = withdraw(s, role, targets, at)
   return {
     reply: !changed
       ? 'There are no active updates to withdraw here.'
-      : scope === 'all'
+      : scope === 'all' || targets.length > 1
         ? 'I stopped sharing your updates here. Your private notes are unchanged.'
         : 'I withdrew the shared update here. Your private notes are unchanged.',
   }
@@ -131,6 +146,7 @@ export function control(s: Space, v: Viewer, a: Action, at: number): Change {
         throw new Refusal('There is no approved project wording in this note.')
       delete n.automatic
       n.sharedUntil = new Date(at + a.hours * 3600000).toISOString()
+      n.sharedRevision = s.revision + 1
       invalidate(s)
       break
     }

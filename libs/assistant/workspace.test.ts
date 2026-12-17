@@ -8,6 +8,66 @@ const at = Date.parse('2026-12-16T10:00:00Z')
 const maya = sampleViewer('maya'),
   sam = sampleViewer('sam')
 const start = () => newSpace(at, 'TEST')
+test('withdraw the last grant even when an older note was shared last', () => {
+  const s = newSpace(at, 'LIVE')
+  const save = (text: string) =>
+    control(s, maya, { type: 'save', text }, at).noteId!
+  const blocked = save('I am blocked.')
+  const fixed = save('The cursor is fixed.')
+  control(s, maya, { type: 'share', id: fixed, hours: 24 }, at)
+  control(s, maya, { type: 'share', id: blocked, hours: 1 }, at)
+  const retract = () =>
+    control(
+      s,
+      maya,
+      {
+        type: 'message',
+        text: 'Please do not share the last update.',
+      },
+      at,
+    )
+  assert.match(retract().reply!, /withdrew/)
+  assert.deepEqual(
+    view(s, maya, at).preparation?.facts,
+    preview('The cursor is fixed.', 'maya'),
+  )
+  control(s, maya, { type: 'message', text: 'I am blocked.' }, at)
+  assert.match(retract().reply!, /withdrew/)
+  assert.deepEqual(
+    view(s, maya, at).preparation?.facts,
+    preview('The cursor is fixed.', 'maya'),
+  )
+  control(s, maya, { type: 'share', id: blocked, hours: 1 }, at)
+  for (const note of s.notes.maya) delete note.sharedRevision
+  assert.match(retract().reply!, /stopped sharing/)
+  assert.deepEqual(view(s, maya, at).preparation?.facts, [])
+})
+test('editing a project-only note preserves its scope after removing the instruction', () => {
+  const s = start()
+  const first = control(
+    s,
+    maya,
+    {
+      type: 'save',
+      text: 'I prefer mornings. Only in this project.',
+    },
+    at,
+  )
+  const edited = control(
+    s,
+    maya,
+    {
+      type: 'save',
+      id: first.noteId!,
+      text: 'I prefer afternoons.',
+    },
+    at,
+  )
+  assert.equal(
+    s.notes.maya.find((n) => n.id === edited.noteId)?.projectOnly,
+    true,
+  )
+})
 function meet(s = start()) {
   const id = control(s, sam, { type: 'standup' }, at).job!
   assert.equal(finish(s, id, at), true)

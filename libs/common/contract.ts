@@ -22,6 +22,7 @@ export interface Note {
   // The only statements that can leave this owner's memory. No raw text is forwarded.
   preview: string[]
   sharedUntil?: string
+  sharedRevision?: number
   automatic?: boolean
   projectOnly?: true
 }

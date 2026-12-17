@@ -78,9 +78,13 @@ export function grantAutomatic(
   for (const old of s.notes[role]) {
     if (old === note || !old.automatic || !active(old, at)) continue
     old.preview = old.preview.filter((text) => !keys.has(factCategory(text)))
-    if (!old.preview.length) delete old.sharedUntil
+    if (!old.preview.length) {
+      delete old.sharedUntil
+      delete old.sharedRevision
+    }
   }
   note.sharedUntil = new Date(at + 48 * 3600000).toISOString()
+  note.sharedRevision = s.revision + 1
   note.automatic = true
   invalidate(s)
 }
