@@ -112,6 +112,71 @@ function ChatEntries({
   )
 }
 
+function AcrossProjects({
+  entries,
+  timeZone,
+  run,
+  busy,
+}: Pick<ScreenProps, 'run' | 'busy'> & {
+  entries: NonNullable<PersonalContext['personal']>
+  timeZone: string
+}) {
+  const [selected, select] = useState<string>()
+  const target = entries.find((item) => item.id === selected)
+  async function forget(id: string) {
+    if (await run({ type: 'forgetPersonal', id }, 'Removed from cross-project memory'))
+      select(undefined)
+  }
+  return (
+    <details className="panel memory-long">
+      <summary>
+        Across my projects · {entries.length}
+        <ChevronDown aria-hidden="true" />
+      </summary>
+      <p className="muted">
+        Only you and your assistant can use these preferences and availability on this Jira site.
+        Team updates have separate controls in Shared details.
+      </p>
+      {entries.map(({ id, detail, until }, i) => (
+        <div key={id} className="memory-entry">
+          <div>
+            <small>
+              {until ? 'Until ' + dateLabel(until, true, timeZone) : 'Personal preference'}
+            </small>
+            <p className="memory-text">{detail}</p>
+          </div>
+          <button
+            className="icon"
+            disabled={busy}
+            title="Remove from cross-project memory"
+            aria-label={'Remove personal memory ' + (i + 1)}
+            onClick={() => select(id)}
+          >
+            <Trash2 />
+          </button>
+        </div>
+      ))}
+      {target && (
+        <Dialog close={() => select(undefined)} title="Stop using this across projects?">
+          <blockquote className="delete-target">{target.detail}</blockquote>
+          <p>
+            Your assistant will forget this across projects. The original note stays in its project.
+            You can remove it or withdraw a team update there.
+          </p>
+          <footer>
+            <button className="secondary" disabled={busy} onClick={() => select(undefined)}>
+              Keep memory
+            </button>
+            <button className="primary danger" disabled={busy} onClick={() => forget(target.id)}>
+              Remove memory
+            </button>
+          </footer>
+        </Dialog>
+      )}
+    </details>
+  )
+}
+
 export function Memory({
   current,
   run,
@@ -200,6 +265,14 @@ export function Memory({
           </div>
         )}
       </article>
+      {!past && !!current.personal?.length && (
+        <AcrossProjects
+          entries={current.personal}
+          timeZone={current.timeZone}
+          busy={busy}
+          run={run}
+        />
+      )}
       <article className="panel memory-periods" key={'past/' + yesterday.start}>
         <h2>Looking back</h2>
         <Previous label={past ? 'Previous day' : 'Yesterday'} period={yesterday} />

@@ -19,10 +19,13 @@ function currentSnapshot(state: State, now: number): State {
   const briefingActive = linked && context?.briefingUntil && Date.parse(context.briefingUntil) > now
   return {
     ...state,
-    context:
-      context && !briefingActive
-        ? { ...context, briefing: undefined, briefingUntil: undefined }
-        : context,
+    context: context && {
+      ...context,
+      ...(!briefingActive && { briefing: undefined, briefingUntil: undefined }),
+      personal: linked
+        ? context.personal?.filter((item) => !item.until || Date.parse(item.until) > now)
+        : undefined,
+    },
     preparation: linked && !expired ? state.preparation : undefined,
     exchanges: linked
       ? state.exchanges?.filter((exchange) => Date.parse(exchange.validUntil) > now)
@@ -45,6 +48,7 @@ function nextExpiry(state: State) {
     ...state.notes.map((n) => n.sharedUntil),
     ...state.standups.map((s) => s.validUntil),
     state.context?.briefingUntil,
+    ...(state.context?.personal ?? []).map((item) => item.until),
     ...(state.exchanges ?? []).map((exchange) => exchange.validUntil),
   ]
   return Math.min(...deadlines.flatMap((deadline) => (deadline ? [Date.parse(deadline)] : [])))

@@ -368,3 +368,41 @@ test('general work uses the verified keys and explains a decision without API as
   await expect(page.getByText(recap)).toHaveCount(0)
   await expect(button(page, 'Accept plan')).toHaveCount(0)
 })
+
+test('the owner can review, expire and remove cross-project context on a narrow screen', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 360, height: 740 })
+  const state = fixture()
+  state.context!.personal = [
+    { id: 'expire', detail: 'Unavailable on Wednesday.', until: expires },
+    { id: 'durable', detail: 'I prefer short calls.' },
+  ]
+  const actions: Action[] = []
+  await show(page, state, (action) => {
+    actions.push(action)
+    if (action.type === 'forgetPersonal') state.context!.personal = []
+    return {}
+  })
+  await button(page, 'Open navigation').click()
+  await page
+    .getByRole('dialog')
+    .getByRole('button', { name: /^My notes/ })
+    .click()
+  await button(page, 'Memory').click()
+  const memory = page.getByRole('region', { name: 'Private memory' })
+  await memory.getByText(/Across my projects · 2/).click()
+  await expect(memory.getByText('Unavailable on Wednesday.')).toBeVisible()
+  await page.clock.fastForward(21_000)
+  await expect(memory.getByText('Unavailable on Wednesday.')).toHaveCount(0)
+  await expect(memory.getByText('I prefer short calls.')).toBeVisible()
+  await button(page, 'Remove personal memory 1').click()
+  await expect(page.getByRole('dialog')).toContainText('original note stays')
+  await button(page, 'Keep memory').click()
+  expect(actions.filter((a) => a.type === 'forgetPersonal')).toHaveLength(0)
+  await button(page, 'Remove personal memory 1').click()
+  await button(page, 'Remove memory').click()
+  await expect(memory.getByText('I prefer short calls.')).toHaveCount(0)
+  expect(actions.filter((a) => a.type === 'forgetPersonal')).toMatchObject([{ id: 'durable' }])
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+})
