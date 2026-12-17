@@ -169,6 +169,9 @@ export function Standups({
         : checks[state.check]
   const selected = state.standups.find((s) => s.id === selectedId) || state.standups[0]
   const plan = selected?.plan
+  const isApi = state.preparation?.kind ? state.preparation.kind === 'api' : state.mode !== 'LIVE'
+  const blocker = state.issues.find((issue) => issue.kind === 'search')
+  const dependent = state.issues.find((issue) => issue.kind === 'adapter')
   useEffect(() => {
     if (!selected || requestedRun.current !== selected.id || selected.status === 'pending') return
     requestedRun.current = undefined
@@ -256,10 +259,14 @@ export function Standups({
                 <Avatar key={role} name={state.names[role]} role={role} />
               ))}
             </div>
-            <h2>Can the adapter start today?</h2>
+            <h2>{isApi ? 'Can the adapter start today?' : 'What can move forward?'}</h2>
             <p>
-              The agents check whether the response format and cursor are stable enough for sample
-              tests. You each get a personal plan. Jira stays unchanged.
+              {isApi
+                ? 'The agents check whether the response format and cursor are stable enough for sample tests.'
+                : blocker && dependent
+                  ? `${blocker.key} blocks ${dependent.key}. Your agents compare shared updates to find what can start and what still needs confirmation.`
+                  : 'Your agents check the linked work for blockers.'}{' '}
+              You each get a personal plan. Jira stays unchanged.
             </p>
             <button className="secondary" onClick={() => go('notes')}>
               Review my notes <ArrowRight />
@@ -319,6 +326,7 @@ export function Standups({
                     <h2 ref={resultHeading} tabIndex={-1}>
                       {plan.title}
                     </h2>
+                    <p>{selected.meeting?.reason || selected.recap}</p>
                     <ul>
                       {plan.steps.map((step, index) => (
                         <li key={index}>{step}</li>

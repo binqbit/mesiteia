@@ -244,6 +244,7 @@ test('Standup distinguishes suggested questions, the shared discussion and pendi
         { role: 'sam', phase: 'handoff', text: 'I will check with Sam.' },
       ],
       meeting: {
+        reason: 'Confirmed sample access.',
         updates: [{ role: 'maya', facts: ['Samples available.'] }],
         coordination: ['Use a sample before release.'],
         openQuestions: [{ role: 'sam', question: 'When will the adapter be ready?' }],
@@ -260,6 +261,8 @@ test('Standup distinguishes suggested questions, the shared discussion and pendi
   await button(page, 'Open standup').click()
   await page.getByText('My talking points').click()
   await expect(page.getByText('Can Sam use samples?')).toBeVisible()
+  await expect(page.locator('.plan')).toContainText('Confirmed sample access.')
+  await expect(page.locator('.meeting')).toContainText('Try samples first.')
   await expect(page.getByText('Use a sample before release.')).toBeVisible()
   await expect(page.getByText(/When will the adapter be ready/)).toContainText('Sam')
   await page.getByText('Team updates').click()
@@ -307,4 +310,61 @@ test('An agent answer in chat follows current permission even if its exchange id
   await expect(page.getByRole('log')).not.toContainText('Samples work.')
   await page.clock.fastForward(21_000)
   await expect(page.getByRole('log')).toContainText('This agent reply is no longer available.')
+})
+
+test('general work uses the verified keys and explains a decision without API assumptions', async ({
+  page,
+}, info) => {
+  await page.setViewportSize({ width: 380, height: 760 })
+  const state = fixture()
+  state.issues[0].summary = 'Approve a new logo'
+  state.issues[1].summary = 'Publish the home page'
+  state.preparation = {
+    kind: 'general',
+    facts: [],
+    questions: ['What is the latest update on the linked work?'],
+  }
+  const recap = 'The first owner reports completion, but the next owner is still blocked.'
+  await show(page, state, (action) => {
+    expect(action.type).toBe('standup')
+    state.standups = [
+      {
+        id: 'general',
+        status: 'ready',
+        createdAt: new Date(now).toISOString(),
+        validUntil: expires,
+        recap,
+        discussion: [],
+        meeting: {
+          updates: [
+            { role: 'maya', facts: ['The current task is complete.'] },
+            { role: 'sam', facts: ['Work is blocked.'] },
+          ],
+          coordination: ['Compare the delivered result with what the next person is missing.'],
+          openQuestions: [],
+        },
+        plan: {
+          id: 'c'.repeat(64),
+          title: 'Check the missing handoff',
+          steps: ['Check whether ALD-42 still blocks ALD-51.'],
+          decision: 'proposed',
+        },
+      },
+    ]
+    return {}
+  })
+  await button(page, 'Open standup').click()
+  const intro = page.locator('.introduction')
+  await expect(intro).toContainText('ALD-42 blocks ALD-51')
+  await expect(intro).not.toContainText(/adapter|cursor|format/i)
+  await button(page, 'Run standup').click()
+  await expect(page.locator('.plan')).toContainText(recap)
+  await expect(page.getByText(recap)).toHaveCount(1)
+  expect(await page.locator('.scroll').evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(
+    true,
+  )
+  await page.screenshot({ path: info.outputPath('handoff.png') })
+  await page.clock.fastForward(21_000)
+  await expect(page.getByText(recap)).toHaveCount(0)
+  await expect(button(page, 'Accept plan')).toHaveCount(0)
 })

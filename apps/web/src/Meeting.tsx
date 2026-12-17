@@ -49,7 +49,7 @@ export function Meeting({ selected, names }: { selected: Standup; names: State['
         <UsersRound />
         Shared recap
       </div>
-      <p>{selected.recap || 'There is no shared update yet.'}</p>
+      {meeting?.reason && <p>{selected.recap}</p>}
       {meeting && (
         <>
           <Points title="Next steps together" items={meeting.coordination} />
