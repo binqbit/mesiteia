@@ -3,7 +3,7 @@ import { roles } from './scheduling'
 import { grantAutomatic, releaseCandidates } from './disclosure'
 import { interpretLocal } from './conversation'
 import type { Action, Note, Result, Role, State } from '../common/contract'
-import { active, createNote, ownNotes, recall } from './memory'
+import { active, createNote, facts, ownNotes, recall } from './memory'
 import { withdrawalScope } from './privacy'
 import {
   authorized,
@@ -239,7 +239,10 @@ export function localMessage(
     reply:
       'I saved a note. ' +
       follow +
-      (/\bformat\b/i.test(text) && !/cursor/i.test(text)
+      (eligible.includes(facts.stable) &&
+      !eligible.some(
+        (f) => f === facts.fixed || f === facts.moving || f === facts.unsettled,
+      )
         ? ' Is the pagination cursor settled too?'
         : ''),
   }

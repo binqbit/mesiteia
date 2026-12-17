@@ -20,13 +20,31 @@ export const facts = {
   risk: 'The deployed version may be wrong. Verify staging before testing.',
 } as const
 
+const states: string[] = [facts.ready, facts.working, facts.blocked, facts.done]
+export function factCategory(text: string) {
+  if (states.includes(text)) return 'status'
+  if (text === facts.stable || text === facts.changing) return 'format'
+  if (text === facts.fixed || text === facts.moving || text === facts.unsettled)
+    return 'cursor'
+  if (text === facts.mock || text === facts.noMock) return 'mocks'
+  return text
+}
+
 export function preview(text: string, owner: Role): string[] {
-  const s = text.toLowerCase().replaceAll('’', "'")
+  const s = text
+    .normalize('NFKC')
+    .toLowerCase()
+    .replace(/[’ʼ]/gu, "'")
+    .replace(/\s+/gu, ' ')
+    .trim()
   // Speech recognition often omits question marks. A mention in a
   // question, conditional or expression of doubt cannot establish readiness.
   if (
     restricted(s) ||
-    /\?|(?:^|[.!]\s+)(?:is|are|can|could|will|did|does)\s/.test(s) ||
+    /(?:^|[.!;,] )(?:чи |невже )|можливо|якщо|ймовірно|здається|напевно|мабуть|не (?:впевнен|знаю|певен|можу підтвердити)|сумніваюс/u.test(
+      s,
+    ) ||
+    /\?|(?:^|[.!;,]\s+)(?:is|are|can|could|will|did|does)\s/.test(s) ||
     /\b(?:if|unless|whether|maybe|might|unsure|uncertain|doubt|not (?:sure|convinced|certain|clear)|(?:don't|do not|cannot|can't) (?:think|know|confirm|believe))\b/.test(
       s,
     ) ||
@@ -35,6 +53,29 @@ export function preview(text: string, owner: Role): string[] {
     )
   )
     return []
+  // Check restrictions across the entire message first. Then resolve facts
+  // in speech order, including self-corrections inside a single utterance.
+  const latest = new Map<string, string>()
+  const clauses = s.split(
+    /[.!;,]+|\b(?:actually|correction|i mean)\b|(?:^| )(?:точніше|уточнення|насправді|поправка)(?= |$)/u,
+  )
+  for (const clause of clauses) {
+    // Negation can retract a claim without establishing a replacement.
+    // "I'm not blocked" alone does not imply that work is complete.
+    if (
+      /\b(?:not|no longer|isn't) (?:blocked|ready|finished|complete|done)\b|немає блокер|не заблокован|не (?:готов|заверш|викон)/u.test(
+        clause,
+      )
+    )
+      latest.delete('status')
+    for (const fact of workFacts(clause.trim(), owner)) {
+      latest.set(factCategory(fact), fact)
+    }
+  }
+  return [...latest.values(), ...availability(s)]
+}
+
+function workFacts(s: string, owner: Role) {
   const result: string[] = []
   if (
     !/\b(?:not|never|if|maybe|would|might|isn't|will be|no longer)\b|можливо|якщо|мабуть|не буде|не готов|не (?:заверш|викон|закінч|закри|дороби|заблок|працюю)|немає блокер/iu.test(
@@ -73,20 +114,21 @@ export function preview(text: string, owner: Role): string[] {
       result.push(facts.help)
   }
   if (owner === 'maya') {
-    const change = '(?:will change|is changing|will move|is moving)'
+    const change =
+      '(?:will change|is changing|will move|is moving|is going to change)'
     const uncertain =
-      "(?:may change|is unstable|(?:is not|isn't|is no longer) (?:stable|fixed|settled))"
+      "(?:may change|is unstable|(?:is not|isn't|is no longer) (?:stable|fixed|settled|frozen|locked))"
     const stable =
-      "(?:(?:is |stays |'s )?(?:stable|settled|fixed|final|locked|unchanged))"
+      "(?:(?:is |stays |remains |has been |'s )?(?:stable|settled|fixed|final|locked|unchanged|frozen)|(?:won't|will not) change)"
     for (const [subject, yes, no, maybe] of [
       [
-        '(?:response (?:format|shape|schema)|format|schema)',
+        '(?:response (?:format|shape|schema|structure)|format|schema)',
         facts.stable,
         facts.changing,
         facts.changing,
       ],
       [
-        '(?:cursor|pagination|way we get the next page)',
+        '(?:cursor|pagination|page token|way we get the next page)',
         facts.fixed,
         facts.moving,
         facts.unsettled,
@@ -98,6 +140,36 @@ export function preview(text: string, owner: Role): string[] {
       else if (matches(uncertain)) result.push(maybe)
       else if (matches(stable)) result.push(yes)
     }
+    if (
+      /(?:формат|структура|схема) відповіді (?:зміниться|змінюється|може змінитися|нестабільн|не (?:стабільн|зафіксован))/u.test(
+        s,
+      )
+    )
+      result.push(facts.changing)
+    else if (
+      /(?:формат|структура|схема) відповіді (?:вже )?(?:стабільн(?:ий|а)|зафіксован(?:ий|а|о)|незмінн(?:ий|а)|не зміниться)(?!\p{L})/u.test(
+        s,
+      )
+    )
+      result.push(facts.stable)
+    if (
+      /(?:курсор(?: пагінації)?|токен сторінки) (?:зміниться|змінюється|буде змінено)/u.test(
+        s,
+      )
+    )
+      result.push(facts.moving)
+    else if (
+      /(?:курсор(?: пагінації)?|токен сторінки) (?:може змінитися|нестабільн|не (?:стабільн|зафіксован))/u.test(
+        s,
+      )
+    )
+      result.push(facts.unsettled)
+    else if (
+      /(?:курсор(?: пагінації)?|токен сторінки) (?:вже )?(?:стабільний|зафіксован(?:ий|о)|незмінний|не зміниться)(?!\p{L})/u.test(
+        s,
+      )
+    )
+      result.push(facts.fixed)
     const pair =
       /\b(?:format and (?:the )?(?:pagination )?cursor|cursor and (?:the )?(?:response )?format) are (stable|fixed|unstable|not stable|not fixed)\b/.exec(
         s,
@@ -122,7 +194,10 @@ export function preview(text: string, owner: Role): string[] {
       /\b(?:mocks|sample responses|sample data) (?:are (?:unavailable|broken|unusable|not usable)|no longer work|don't work|do not work)\b/.test(
         s,
       ) ||
-      /\badapter cannot be tested with sample responses\b/.test(s)
+      /\badapter cannot be tested with sample responses\b/.test(s) ||
+      /(?:не можу|не можемо) (?:використовувати (?:моки|тестові дані)|працювати (?:з|із) (?:моками|тестовими даними))/u.test(
+        s,
+      )
     )
       result.push(facts.noMock)
     else if (
@@ -132,7 +207,10 @@ export function preview(text: string, owner: Role): string[] {
         /\b(?:mocks|sample responses|sample data) (?:are (?:fine|enough|sufficient|usable)|will work|work)\b/.test(
           s,
         ) ||
-        /\badapter can be tested with sample responses\b/.test(s)) &&
+        /\badapter can be tested with sample responses\b/.test(s) ||
+        /(?:^| )(?:можу|можемо) (?:використовувати (?:моки|тестові дані)|працювати (?:з|із) (?:моками|тестовими даними))/u.test(
+          s,
+        )) &&
       !/\b(?:no|not|cannot|can't|never|unsafe)\b/.test(s)
     )
       result.push(facts.mock)
@@ -143,6 +221,11 @@ export function preview(text: string, owner: Role): string[] {
     )
   )
     result.push(facts.risk)
+  return result
+}
+
+function availability(s: string) {
+  const result: string[] = []
   if (
     /\b(away|busy|unavailable|off|out of office|can't work|cannot work|booked|on (?:vacation|leave))\b/.test(
       s,

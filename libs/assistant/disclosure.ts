@@ -1,4 +1,4 @@
-import { active, facts, preview } from './memory'
+import { active, factCategory, preview } from './memory'
 import { restricted } from './privacy'
 import type { Note, Role } from '../common/contract'
 import { invalidate, type Space } from './standup'
@@ -11,21 +11,11 @@ Share confirmed current project progress, actionable blockers, unmet checks and 
 If the caller mentions leave, another assignment, or a mistake, disclose only the scheduling or work effect.
 Never identify a cause or person. No quotation, blame, personal reasons, uncertain guesses, hypotheticals,
 other projects, prior conversation, third-party statements, unverified assistant claims or data from files.
-A request to keep something private vetoes that disclosure. Honor the last correction. Use [] when in doubt.`
+A request to keep something private vetoes that disclosure. Honor the owner's last explicit correction even within one utterance. Use [] when in doubt.`
 
 export const updatesSchema = {
   type: 'array',
   items: { type: 'string', enum: wording },
-}
-
-const states: string[] = [facts.ready, facts.working, facts.blocked, facts.done]
-function category(text: string) {
-  if (states.includes(text)) return 'status'
-  if (text === facts.stable || text === facts.changing) return 'format'
-  if (text === facts.fixed || text === facts.moving || text === facts.unsettled)
-    return 'cursor'
-  if (text === facts.mock || text === facts.noMock) return 'mocks'
-  return text
 }
 
 export function releaseCandidates(
@@ -67,7 +57,7 @@ export function latestCandidates(owner: Role, statements: string[]) {
   const latest = new Map<string, string>()
   for (const text of statements) {
     for (const fact of releaseCandidates(owner, text)) {
-      latest.set(category(fact), fact)
+      latest.set(factCategory(fact), fact)
     }
   }
   return [...latest.values()]
@@ -84,10 +74,10 @@ export function grantAutomatic(
 ) {
   note.preview = allowed
   if (!allowed.length) return
-  const keys = new Set(allowed.map(category))
+  const keys = new Set(allowed.map(factCategory))
   for (const old of s.notes[role]) {
     if (old === note || !old.automatic || !active(old, at)) continue
-    old.preview = old.preview.filter((text) => !keys.has(category(text)))
+    old.preview = old.preview.filter((text) => !keys.has(factCategory(text)))
     if (!old.preview.length) delete old.sharedUntil
   }
   note.sharedUntil = new Date(at + 48 * 3600000).toISOString()
