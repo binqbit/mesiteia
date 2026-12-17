@@ -6,6 +6,8 @@ import { selectPeriod } from './periods'
 import { ownerZone } from './scheduling'
 import { midnight, periods, refresh } from '../database/periods'
 import type { Query } from '../database/store'
+import { personalMemories } from '../database/personal'
+import { authorized } from './standup'
 import { Refusal } from './workspace'
 
 export async function personalContext(
@@ -68,6 +70,9 @@ export async function personalContext(
       ...new Set([...durable, ...learned.flatMap((p) => p.learned)]),
     ].slice(0, 8),
   }
+  const owner = s.siteOwners?.[role]
+  if (!selected && owner && state.mode === 'LIVE' && authorized(state))
+    result.personal = await personalMemories(q, owner, at)
   // Resolve revocable team facts each time and never archive them as personal data.
   const report = state.standups[0]
   if (!selected && report?.status === 'ready') {
@@ -117,6 +122,9 @@ export function workingMemory(c: PersonalContext, state: State) {
     currentMonth: compact(c.month, 270),
     previousMonth: compact(c.previousMonth, 270),
     preferences: c.longTerm.slice(0, 3).map((x) => x.slice(0, 120)),
+    personal: c.personal
+      ?.slice(0, 5)
+      .map(({ detail, until }) => ({ detail, until })),
     morning: c.briefing?.join(' ').slice(0, 520),
     messages: state.exchanges
       ?.slice(0, 2)
@@ -148,6 +156,13 @@ export function periodReply(text: string, context: PersonalContext) {
       context.today.summary && 'Today · ' + recent(context.today.summary, 570),
       context.yesterday.summary &&
         'Yesterday · ' + recent(context.yesterday.summary, 460),
+      context.personal?.length
+        ? 'Across my projects · ' +
+          context.personal
+            .slice(0, 4)
+            .map((x) => x.detail)
+            .join(' · ')
+        : '',
       context.longTerm.length
         ? 'Preferences · ' + context.longTerm.slice(0, 3).join(' ')
         : '',

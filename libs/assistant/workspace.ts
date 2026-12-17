@@ -4,7 +4,7 @@ import { grantAutomatic, releaseCandidates } from './disclosure'
 import { interpretLocal } from './conversation'
 import type { Action, Note, Result, Role, State } from '../common/contract'
 import { active, createNote, facts, ownNotes, recall } from './memory'
-import { withdrawalScope } from './privacy'
+import { projectOnly, withdrawalScope } from './privacy'
 import {
   authorized,
   begin,
@@ -229,6 +229,7 @@ export function localMessage(
   const result = interpretLocal(view(s, v, at), a, at)
   if ('reply' in result) return result
   const note = save(s, v, at, result.memory, a.source ?? 'chat')
+  if (projectOnly(text)) note.projectOnly = true
   const eligible = authorized(v) ? releaseCandidates(v.role, text) : []
   grantAutomatic(s, v.role, note, at, eligible)
   const follow = note.preview.length

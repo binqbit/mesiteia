@@ -176,7 +176,22 @@ export async function http(
           input.method === 'POST' ? parseCommand(input.body) : undefined
         if (action && ['switch', 'reset', 'check'].includes(action.type))
           throw new ForbiddenException()
-        return commands.execute(space, v, action, payerId)
+        // Bind continuity to the verified installation and caller. Rehearsing
+        // two roles as one user must never join their separate notebooks.
+        const solo = input.handoff && input.handoff.maya === input.handoff.sam
+        const siteOwner =
+          solo || !input.issues.length
+            ? undefined
+            : createHash('sha256')
+                .update(
+                  JSON.stringify([
+                    input.installationId,
+                    input.cloudId,
+                    input.actor,
+                  ]),
+                )
+                .digest('hex')
+        return commands.execute(space, v, action, payerId, siteOwner)
       })
     }
   }

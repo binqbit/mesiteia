@@ -61,6 +61,7 @@ const command = z.discriminatedUnion('type', [
         }
       }),
   }),
+  z.strictObject({ requestId, type: z.literal('forgetPersonal'), id }),
   z.strictObject({ requestId, type: z.literal('forgetChat'), id }),
   z.strictObject({
     requestId,

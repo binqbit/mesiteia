@@ -1,3 +1,4 @@
+import { projectOnly } from '../../../libs/assistant/privacy'
 import {
   grantAutomatic,
   releaseCandidates,
@@ -132,6 +133,7 @@ export async function completeText(
     const content = answer.note ?? updates.join(' ')
     if (content) {
       const note = save(s, viewer, at, content, action.source ?? 'chat')
+      if (projectOnly(action.text)) note.projectOnly = true
       noteId = note.id
       grantAutomatic(s, viewer.role, note, at, updates)
       await persist(q, allocation.space, s)

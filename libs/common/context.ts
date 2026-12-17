@@ -7,7 +7,14 @@ export interface Period {
   count: number
 }
 
+export interface PersonalMemory {
+  id: string
+  detail: string
+  until?: string
+}
+
 export interface PersonalContext {
+  personal?: PersonalMemory[]
   timeZone: string
   today: Period
   yesterday: Period

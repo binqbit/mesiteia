@@ -118,3 +118,13 @@ export function withdrawalScope(
   )
     return 'last'
 }
+
+// A restriction on the original turn also applies to a condensed model note.
+export function projectOnly(text: string) {
+  return (
+    restricted(text) ||
+    /(?:only (?:in |for )?(?:this |the )?(?:project|workspace|here)|this project only|(?:stay|keep (?:it|this)) (?:in this (?:project|workspace)|here)|(?:тільки|лише) (?:тут|[ву] цьому)|только (?:здесь|в этом))/iu.test(
+      text,
+    )
+  )
+}

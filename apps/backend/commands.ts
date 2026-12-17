@@ -7,6 +7,7 @@ import {
 import { localReply } from '../../libs/common/reply-language'
 import { localGuidance } from '../../libs/assistant/conversation'
 import { observe, roster } from '../../libs/assistant/scheduling'
+import { forgetPersonal } from '../../libs/database/personal'
 import { captureChat } from '../../libs/database/chat'
 import { personalContext, periodReply } from '../../libs/assistant/context'
 import { colleagueMessage, contact } from '../../libs/assistant/colleagues'
@@ -83,12 +84,20 @@ export class Commands {
     v: Viewer,
     a?: Command,
     payerId: string = v.role,
+    siteOwner?: string,
   ): Promise<Result> {
     const lastLanguage =
       a?.type === 'end' ? await this.calls?.end(space, v, a.id) : undefined
     const dialogue =
       a?.type === 'message' ? advanceLanguage(a.language, a.text) : undefined
-    const next = await this.prepare(space, v, a, payerId, dialogue?.language)
+    const next = await this.prepare(
+      space,
+      v,
+      a,
+      payerId,
+      dialogue?.language,
+      siteOwner,
+    )
     let result: Result
     switch (next.kind) {
       case 'local':
@@ -178,13 +187,26 @@ export class Commands {
     a: Command | undefined,
     payerId: string,
     language?: string,
+    siteOwner?: string,
   ): Promise<Prepared> {
     return this.db.tx(async (q) => {
       const s = await lockSpace(q, space, v.mode, Date.now())
       if (!Object.hasOwn(v.names, v.role))
         throw new Refusal('Unknown workspace member.')
       const at = Date.now()
-      if (roster(s, v.names)) {
+      const joined = roster(s, v.names)
+      const binding =
+        v.mode === 'LIVE' &&
+        siteOwner &&
+        v.issues.length > 0 &&
+        !s.siteOwners?.[v.role]
+      if (binding) {
+        s.siteOwners ??= {}
+        s.siteOwners[v.role] = siteOwner
+      }
+      if (siteOwner && siteOwner !== s.siteOwners?.[v.role])
+        throw new Refusal('This personal workspace is unavailable.')
+      if (joined) {
         for (const list of Object.values(s.notes))
           for (const note of list) {
             if (v.mode !== 'LIVE' && note.automatic) continue
@@ -192,8 +214,8 @@ export class Commands {
             delete note.automatic
           }
         invalidate(s)
-        await persist(q, space, s)
       }
+      if (joined || binding) await persist(q, space, s)
       const state = view(s, v, at)
       if (!a || a.type === 'switch' || a.type === 'end' || a.type === 'context')
         return { kind: 'local', result: { state } }
@@ -220,6 +242,11 @@ export class Commands {
               'This request was already received. Check your latest notes.',
           },
         }
+      if (a.type === 'forgetPersonal') {
+        if (!siteOwner || !(await forgetPersonal(q, siteOwner, a.id)))
+          throw new Refusal('This personal memory is unavailable.')
+        return { kind: 'local', result: { state } }
+      }
       if (a.type === 'forgetChat') {
         await q(
           'DELETE FROM chat_memories WHERE space=$1 AND role=$2 AND id=$3',

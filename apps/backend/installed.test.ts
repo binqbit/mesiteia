@@ -287,4 +287,50 @@ test('real resolver signing and Nest LIVE route enforce access and replay contro
   const integrator = await session(context, false, owner, 'sam')
   assert.equal((await solo.run()).state.notes.length, 0)
   assert.equal((await integrator.run()).state.role, 'sam')
+
+  // The same verified account can use a preference on a different pair,
+  // without carrying grants, the source note or an installation identifier.
+  const remember = await alex.run({
+    type: 'message',
+    text: 'Remember I prefer short morning calls. Keep the kickoff diagram here.',
+  })
+  const entry = remember.state.context!.personal![0]
+  assert.equal(entry.detail, 'I prefer short morning calls')
+  const elsewhere = await session(context, false, 'new-integrator')
+  const next = await elsewhere.run()
+  assert.deepEqual(next.state.context?.personal, [entry])
+  assert.equal(next.state.notes.length, 0)
+  assert.deepEqual(next.state.preparation?.facts, [])
+  assert.doesNotMatch(
+    JSON.stringify(next),
+    /kickoff|diagram|siteOwners|Draft seven/,
+  )
+  const reply = await elsewhere.run({
+    type: 'message',
+    text: 'What do you remember about me?',
+  })
+  assert.match(reply.reply!, /short morning calls/)
+  for (const other of [
+    dana,
+    solo,
+    integrator,
+    await session({ ...context, cloudId: 'second' }),
+    await session({ ...context, installationId: install + 'c' }),
+  ]) {
+    const data = await other.run()
+    assert.doesNotMatch(JSON.stringify(data), /short morning calls/)
+  }
+  const foreign = await dana.sign({ type: 'forgetPersonal', id: entry.id })
+  assert.notEqual(
+    (await post(foreign.json, foreign.signature, dana.auth)).status,
+    200,
+  )
+  denied = client
+  assert.equal((await alex.run()).state.context?.personal, undefined)
+  denied = ''
+  assert.deepEqual((await alex.run()).state.context?.personal, [entry])
+  await elsewhere.run({ type: 'forgetPersonal', id: entry.id })
+  const after = await alex.run({ type: 'save', text: 'Another local detail.' })
+  assert.ok(after.state.notes.some((n) => n.id === remember.noteId))
+  assert.deepEqual(after.state.context?.personal, [])
 })

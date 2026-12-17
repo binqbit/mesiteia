@@ -69,6 +69,7 @@ export async function callContext(
     else if (data.board.length) data.board.pop()
     else if (data.calendar.messages?.length) data.calendar.messages.pop()
     else if (data.colleagues.length > 1) data.colleagues.pop()
+    else if (data.calendar.personal?.length) data.calendar.personal.pop()
     else if (data.calendar.preferences.length) data.calendar.preferences.pop()
     else if (data.tasks.length) data.tasks.pop()
     else if (data.calendar.morning) data.calendar.morning = undefined

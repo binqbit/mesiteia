@@ -1,3 +1,4 @@
+import { migratePersonal, syncPersonal } from './personal'
 import { migrateCalendar } from './calendar'
 import { migrateSummaries } from './summaries'
 import { readFileSync } from 'node:fs'
@@ -86,7 +87,7 @@ export async function migrate(db: Database, m: Mode) {
     const [row] = await q<{ mode: Mode; version: number }>(
       'SELECT mode,version FROM installation',
     )
-    if (row.mode !== m || row.version > 6)
+    if (row.mode !== m || row.version > 7)
       throw Error('Incompatible database. Check MODE and storage volume.')
     if (row.version === 0) {
       await q(
@@ -157,12 +158,16 @@ export async function migrate(db: Database, m: Mode) {
       }
       await q('UPDATE installation SET version=6')
     }
+    if (row.version < 7) {
+      await migratePersonal(q)
+      await q('UPDATE installation SET version=7')
+    }
   })
 }
 export async function validate(db: Database, m: Mode) {
   await db.tx(async (q) => {
     const [row] = await q('SELECT mode,version FROM installation')
-    if (row?.mode !== m || row.version !== 6)
+    if (row?.mode !== m || row.version !== 7)
       throw Error('Run migrations using the configured MODE first.')
   })
 }
@@ -188,6 +193,7 @@ export async function lockSpace(
   return get()
 }
 export async function persist(q: Query, id: string, s: Space, job?: string) {
+  if (s.siteOwners) await syncPersonal(q, id, s)
   await q('UPDATE spaces SET data=$2,due=$3 WHERE id=$1', [
     id,
     JSON.stringify(s),

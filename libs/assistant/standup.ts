@@ -38,6 +38,8 @@ export type DiscussionState = Pick<
   'scheduled' | 'check' | 'revision' | 'meetings'
 >
 export interface Space {
+  // Verified account pseudonyms for private continuity. Never returned by view().
+  siteOwners?: Partial<ByMember<string>>
   projectFacts: ProjectFacts
   notes: ByMember<Note[]>
   scheduled: ByMember<boolean>

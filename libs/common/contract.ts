@@ -23,6 +23,7 @@ export interface Note {
   preview: string[]
   sharedUntil?: string
   automatic?: boolean
+  projectOnly?: true
 }
 export type Standup = { id: string; createdAt: string } & (
   | {
@@ -106,6 +107,7 @@ export type Action =
   | { type: 'readConversation'; id: string }
   | { type: 'deleteConversation'; id: string }
   | { type: 'colleague'; request: ColleagueRequest }
+  | { type: 'forgetPersonal'; id: string }
   | { type: 'forgetChat'; id: string }
   | { type: 'context'; day: string }
 

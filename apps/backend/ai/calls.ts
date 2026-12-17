@@ -1,6 +1,10 @@
 import { personalContext } from '../../../libs/assistant/context'
 import { allowsMemory } from '../../../libs/assistant/conversation'
-import { restricted, withdrawalScope } from '../../../libs/assistant/privacy'
+import {
+  projectOnly,
+  restricted,
+  withdrawalScope,
+} from '../../../libs/assistant/privacy'
 import { contact } from '../../../libs/assistant/colleagues'
 import { colleagueRequest } from '../../../libs/common/colleagues'
 import { view, withdrawByRequest } from '../../../libs/assistant/workspace'
@@ -240,6 +244,7 @@ export class Calls {
           }
         if (await claim(q, space, 'tool/' + operation, at + 86400000)) {
           const note = save(s, viewer, at, args.text.trim(), 'voice')
+          if (projectOnly(text)) note.projectOnly = true
           if (restricted(text)) note.preview = []
           await persist(q, space, s)
         }
