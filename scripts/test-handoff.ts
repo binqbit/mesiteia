@@ -55,6 +55,10 @@ function readJira(issues: ReturnType<typeof issue>[], actor: Account, path: stri
   assert.equal(searchParams.get('fields'), 'summary,status,assignee,issuelinks')
   if (pathname === '/rest/api/3/search/jql') {
     const jql = searchParams.get('jql')
+    if (!issues.length) {
+      assert.equal(jql, assignedQuery)
+      return Response.json({ issues: [] })
+    }
     const found = issues.filter((i) =>
       jql === assignedQuery
         ? i.fields.assignee.accountId === actor
@@ -72,6 +76,7 @@ type Target = { remote: string; provider?: string; accountId?: string }
 
 async function rehearse(scenario: Scenario) {
   const issues = [issue('alex', scenario), issue('dana', scenario)]
+  let assigned = scenario === 'private' ? [] : issues
   const { key, id } = issues[1]!
   // An operator's development key must never turn a rehearsal into a paid call.
   delete process.env.OPENAI_API_KEY
@@ -110,13 +115,21 @@ async function rehearse(scenario: Scenario) {
             assert.equal(target.accountId, principal === 'alex' ? 'dana' : 'alex')
             delegated.add(principal)
           }
-          return readJira(issues, principal, path)
+          return readJira(assigned, principal, path)
         }
         assert.equal(target.remote, 'mesiteia-api')
         assert.equal(path, forgePath)
         assert.equal(init.method, 'POST')
         assert.ok(typeof init.body === 'string')
         assert.doesNotMatch(init.body, /Unrequested Jira details/)
+        const command = JSON.parse(init.body)
+        if (command.privateOnly) {
+          assert.equal(scenario, 'private')
+          assert.equal(command.actor, principal)
+          assert.equal(command.handoff, undefined)
+          assert.deepEqual(command.issues, [])
+          assert.deepEqual(command.names, { maya: 'You' })
+        }
         const token = await new SignJWT({
           principal,
           context: { cloudId },
@@ -137,7 +150,13 @@ async function rehearse(scenario: Scenario) {
         headers.set('authorization', 'Bearer ' + token)
         const response = await fetch(origin + path, { ...init, headers, redirect: 'error' })
         assert.ok(response.ok, 'Local Remote returned ' + response.status)
-        if (JSON.parse(init.body).body?.type === 'standup') {
+        if (scenario === 'private') {
+          const result = await response.clone().text()
+          if (!command.privateOnly || principal !== 'alex')
+            assert.doesNotMatch(result, /orchid notebook/)
+          if (command.privateOnly) assert.doesNotMatch(result, /SW-1|SW-2|blue binder/)
+        }
+        if (command.body?.type === 'standup') {
           await queue.relay(async (id) => {
             assert.ok(await queue.consume(id, Date.now()))
             meetings++
@@ -150,13 +169,21 @@ async function rehearse(scenario: Scenario) {
       (accountId, call) =>
         identity.run(accountId, () => {
           const extension =
-            accountId === 'alex'
+            accountId === 'alex' || scenario === 'private'
               ? { type: 'jira:globalPage' }
               : { type: 'jira:issueAction', issue: { key, id } }
           return handler({ call, context: { cloudId, extension } }, { principal: { accountId } })
         }),
       scenario,
+      () => {
+        assigned = issues
+      },
     )
+    if (scenario === 'private') {
+      assert.deepEqual(delegated, new Set(['alex']))
+      assert.equal(meetings, 0)
+      return
+    }
     assert.deepEqual(delegated, new Set(['alex', 'dana']))
     assert.equal(meetings, scenario === 'automatic' ? 3 : 2)
   } finally {
@@ -172,3 +199,5 @@ test('automatic updates change the plan without a status change and can be withd
   rehearse('automatic'))
 test('a migration handoff respects explicit privacy requests and never assumes an API', () =>
   rehearse('migration'))
+test('private chat starts without tasks and preserves a separate notebook after Jira work appears', () =>
+  rehearse('private'))

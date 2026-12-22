@@ -4,7 +4,7 @@ import { resolve } from 'node:path'
 import { chromium, expect, type Browser, type Page } from '@playwright/test'
 
 export type Account = 'alex' | 'dana'
-export type Scenario = 'manual' | 'automatic' | 'migration'
+export type Scenario = 'manual' | 'automatic' | 'migration' | 'private'
 type Invoke = (user: Account, call: { functionKey: string; payload?: unknown }) => Promise<unknown>
 const assets = resolve(process.env.FORGE_UI_DIRECTORY ?? 'apps/forge/dist')
 const origin = 'https://forge-ui.invalid'
@@ -12,7 +12,7 @@ const privateDetails = /Draft seven|second look|pass this on|Не згадуй/i
 const button = (page: Page, name: string | RegExp) =>
   page.getByRole('button', { name, exact: true })
 
-async function open(browser: Browser, user: Account, invoke: Invoke) {
+async function open(browser: Browser, user: Account, invoke: Invoke, privateOnly = false) {
   // browser.newPage creates an isolated browser context for each user.
   const page = await browser.newPage({ reducedMotion: 'reduce', serviceWorkers: 'block' })
   page.setDefaultTimeout(8000)
@@ -35,6 +35,14 @@ async function open(browser: Browser, user: Account, invoke: Invoke) {
     Object.assign(window, { __bridge: { callBridge: Reflect.get(window, 'fixtureBridge') } })
   })
   await page.goto(origin)
+  if (privateOnly) {
+    await expect(page.getByRole('heading', { name: 'Jira handoffs' })).toBeVisible()
+    await expect(button(page, 'Open private assistant')).toBeVisible()
+    await expect(button(page, 'Open assistant')).toHaveCount(0)
+    await button(page, 'Open private assistant').click()
+    await expect(page.getByRole('heading', { name: 'Hello.' })).toBeVisible()
+    return page
+  }
   if (user === 'alex') {
     await expect(page.getByRole('heading', { name: 'Choose a Jira handoff' })).toBeVisible()
     await button(page, 'Open assistant').click()
@@ -140,13 +148,50 @@ async function checkWithdrawal(dana: Page) {
   await expect(button(dana, 'Accept plan')).toHaveCount(0)
 }
 
-export async function rehearseHandoff(invoke: Invoke, scenario: Scenario) {
+async function privateNotebook(browser: Browser, invoke: Invoke, assignIssues: () => void) {
+  const alex = await open(browser, 'alex', invoke, true)
+  await say(alex, 'Remember the response format is stable. Use the orchid notebook.')
+  await expect(alex.locator('.shared-wording')).toHaveCount(0)
+  await button(alex, 'Saved to My notes').click()
+  await expect(alex.locator('.note-text')).toContainText('orchid notebook')
+  await expect(button(alex, 'Preview & share')).toHaveCount(0)
+
+  const dana = await open(browser, 'dana', invoke, true)
+  await button(dana, /^My notes/).click()
+  await expect(dana.getByText('Your notebook is ready')).toBeVisible()
+
+  assignIssues()
+  await button(alex, 'Change Jira work').click()
+  await button(alex, 'Choose Jira work').click()
+  await button(alex, 'Open assistant').click()
+  await expect(alex.getByRole('heading', { name: 'Hello, Alex.' })).toBeVisible()
+  await button(alex, /^My notes/).click()
+  await expect(alex.getByText('Your notebook is ready')).toBeVisible()
+  await button(alex, 'Assistant').click()
+  await say(alex, 'Remember the blue binder.')
+  await button(alex, 'Saved to My notes').click()
+  await expect(alex.locator('.note-text')).toContainText('blue binder')
+
+  await button(alex, 'Change Jira work').click()
+  await button(alex, 'Choose another handoff').click()
+  await button(alex, 'Open private assistant').click()
+  await button(alex, /^My notes/).click()
+  await expect(alex.locator('.note-text')).toHaveCount(1)
+  await expect(alex.locator('.note-text')).toContainText('orchid notebook')
+}
+
+export async function rehearseHandoff(
+  invoke: Invoke,
+  scenario: Scenario,
+  assignIssues: () => void,
+) {
   assert.ok(
     existsSync(resolve(assets, 'index.html')),
     'Build the Forge UI with npm --prefix apps/forge run build',
   )
   const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH })
   try {
+    if (scenario === 'private') return await privateNotebook(browser, invoke, assignIssues)
     const alex = await open(browser, 'alex', invoke)
     const dana = await open(browser, 'dana', invoke)
     if (scenario === 'automatic') return await automatic(alex, dana)
