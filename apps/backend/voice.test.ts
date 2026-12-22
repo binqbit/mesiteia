@@ -5,6 +5,7 @@ import { setImmediate as settle } from 'node:timers/promises'
 import type WebSocket from 'ws'
 import { RealtimeCalls, VoiceSetupError, type RealtimeOptions } from './voice'
 import { languageInstructions } from '../../libs/assistant/language'
+import { callHold } from './voice/limits'
 
 const offer = 'v=0\r\nm=audio 9 UDP/TLS/RTP/SAVPF 111\r\n'
 const answer = offer + 'a=sendrecv\r\n'
@@ -58,7 +59,9 @@ class Channel extends EventEmitter {
       instructions: string
       tool_choice?: string
     }
-    assert.ok(response.instructions.endsWith(languageInstructions(expected)))
+    assert.ok(
+      response.instructions.endsWith(languageInstructions(expected, true)),
+    )
     return response
   }
 
@@ -130,6 +133,18 @@ function harness(
   )
   return { calls, channel, requests, connections, tools, charges, ends }
 }
+
+test('spoken answers have space to finish without increasing the workspace hold', async () => {
+  const { calls, requests } = harness({ maxOutputTokens: undefined })
+  const { id } = await calls.open(owner, offer)
+  const config = JSON.parse(
+    String((requests[0].init?.body as FormData).get('session')),
+  )
+  assert.equal(config.max_output_tokens, 640)
+  assert.equal(config.truncation.token_limits.post_instructions, 11000)
+  assert.equal(callHold, 1_331_200)
+  await calls.end(owner, id)
+})
 
 test('disabled, unconfigured and non-audio sessions never reach the provider', async () => {
   for (const options of [{ enabled: false }, { apiKey: undefined }]) {
@@ -450,15 +465,119 @@ test('private snapshots are coalesced across turns without speaking or replacing
   assert.equal(calls.update(owner, id, 'two'), true)
   assert.equal(channel.sent.length, 2)
   channel.event({ type: 'input_audio_buffer.committed' })
-  assert.match(JSON.stringify(channel.sent[2]), /two/)
-  assert.equal(channel.sent[3].type, 'response.create')
+  assert.equal(channel.sent[2].type, 'response.create')
   channel.respond('r1')
   await settle()
+  assert.match(JSON.stringify(channel.sent[3]), /two/)
+  assert.equal(channel.sent.length, 4)
   await calls.end(owner, id)
   assert.equal(calls.update(owner, id, 'latest'), false)
 })
 
-test('delayed input transcripts keep original order and assistant text waits for playout', async () => {
+test('a private greeting guides its own reply and a spoken language correction keeps the call private', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  const { calls, channel, requests, tools } = harness({
+    onTranscript: async () => {},
+  })
+  const { id } = await calls.open(
+    owner,
+    offer,
+    '{"task":"English title"}',
+    undefined,
+    true,
+  )
+  const privatePrompt = (value: string) => {
+    assert.match(value, /# Personal conversation/)
+    assert.doesNotMatch(value, /# Project|English title/)
+  }
+  const config = JSON.parse(
+    String((requests[0].init?.body as FormData).get('session')),
+  )
+  privatePrompt(config.instructions)
+  assert.ok(config.tools.some((tool: { name: string }) => tool.name === 'note'))
+  assert.ok(
+    config.tools.every((tool: { name: string }) => tool.name !== 'colleague'),
+  )
+  for (const [item_id, text, language] of [
+    ['greeting', 'Привіт!', 'uk'],
+    ['aside', 'Thanks!', 'uk'],
+    ['switch', 'Can we switch to English?', 'en'],
+    ['correction', 'Давай українською.', 'uk'],
+  ]) {
+    channel.event({ type: 'input_audio_buffer.committed', item_id })
+    t.mock.timers.tick(30)
+    channel.transcript(item_id, text)
+    privatePrompt(channel.spokenLanguage(language).instructions)
+    channel.respond('response-' + item_id)
+    await settle()
+  }
+  t.mock.timers.tick(500)
+  assert.equal(
+    channel.sent.filter((e) => e.type === 'response.create').length,
+    4,
+  )
+  assert.deepEqual(tools, [])
+  await calls.end(owner, id)
+})
+
+test('continued speech supersedes an unfinished turn and stale recognition cannot force an early reply', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  const { calls, channel } = harness({ onTranscript: async () => {} })
+  const { id } = await calls.open(owner, offer)
+  const replies = () => channel.sent.filter((e) => e.type === 'response.create')
+  channel.event({ type: 'input_audio_buffer.committed', item_id: 'first' })
+  t.mock.timers.tick(130)
+  channel.event({
+    type: 'input_audio_buffer.speech_started',
+    item_id: 'second',
+  })
+  t.mock.timers.tick(400)
+  channel.event({ type: 'input_audio_buffer.committed', item_id: 'second' })
+  channel.transcript('first', 'Hello.')
+  t.mock.timers.tick(100)
+  assert.equal(replies().length, 0)
+  channel.transcript('second', 'А як у тебе справи сьогодні?')
+  channel.spokenLanguage('uk')
+  channel.respond('answer')
+  await settle()
+  channel.event({ type: 'input_audio_buffer.committed', item_id: 'last' })
+  const end = calls.end(owner, id)
+  t.mock.timers.tick(500)
+  channel.transcript('last', 'Goodbye.')
+  await end
+  assert.equal(replies().length, 1)
+})
+
+test('failed recognition falls back immediately to the audio without repeating a prior tentative hint', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  const { calls, channel } = harness({ onTranscript: async () => {} })
+  const { id } = await calls.open(owner, offer)
+  channel.event({ type: 'input_audio_buffer.committed', item_id: 'hello' })
+  channel.transcript('hello', 'Hello!')
+  channel.spokenLanguage('en')
+  channel.respond('reply')
+  await settle()
+  channel.event({ type: 'input_audio_buffer.committed', item_id: 'question' })
+  channel.event({
+    type: 'conversation.item.input_audio_transcription.failed',
+    item_id: 'question',
+  })
+  assert.deepEqual(channel.sent.at(-1), {
+    type: 'response.create',
+    response: {},
+  })
+  channel.respond('clarification')
+  await settle()
+  t.mock.timers.tick(400)
+  assert.equal(
+    channel.sent.filter((e) => e.type === 'response.create').length,
+    2,
+  )
+  await calls.end(owner, id)
+})
+
+test('delayed input transcripts keep original order and assistant text waits for playout', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
   const entries: Parameters<NonNullable<RealtimeOptions['onTranscript']>>[2][] =
     []
   const { calls, channel, requests, charges, ends } = harness({
@@ -473,6 +592,7 @@ test('delayed input transcripts keep original order and assistant text waits for
   assert.equal(config.audio.input.transcription.model, 'gpt-4o-mini-transcribe')
   channel.event({ type: 'input_audio_buffer.speech_started', item_id: 'i1' })
   channel.event({ type: 'input_audio_buffer.committed', item_id: 'i1' })
+  t.mock.timers.tick(200)
   channel.event({ type: 'output_audio_buffer.started', response_id: 'r1' })
   channel.event({
     type: 'response.output_audio_transcript.done',
@@ -511,7 +631,36 @@ test('delayed input transcripts keep original order and assistant text waits for
   assert.deepEqual(ends, [[owner, id, true]])
 })
 
-test('live audio can lead transcription while the latest spoken choice wins over delayed and duplicate results', async () => {
+test('a completed audio message can precede playback but a cleared buffer never enters the recap', async () => {
+  const entries: string[] = []
+  const { calls, channel } = harness({
+    onTranscript: async (_owner, _id, entry) => {
+      entries.push(entry.text)
+    },
+  })
+  const { id } = await calls.open(owner, offer)
+  for (const name of ['played', 'cut']) {
+    channel.turn()
+    channel.respond(name, [
+      {
+        type: 'message',
+        role: 'assistant',
+        content: [{ type: 'output_audio', transcript: name }],
+      },
+    ])
+    await settle()
+    assert.equal(entries.includes(name), false)
+    channel.event({ type: 'output_audio_buffer.started', response_id: name })
+    if (name === 'cut')
+      channel.event({ type: 'output_audio_buffer.cleared', response_id: name })
+    channel.played(name)
+  }
+  await calls.end(owner, id)
+  assert.deepEqual(entries, ['played', ''])
+})
+
+test('live audio can lead transcription while the latest spoken choice wins over delayed and duplicate results', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
   const { calls, channel, requests, charges } = harness({
     onTranscript: async () => {},
     onTool: async () => ({ note: 'Switch to Ukrainian.' }),
@@ -521,9 +670,16 @@ test('live audio can lead transcription while the latest spoken choice wins over
     String((requests[0].init?.body as FormData).get('session')),
   )
   assert.equal(session.audio.input.transcription.language, undefined)
+  assert.match(
+    session.audio.input.transcription.prompt,
+    /Preserve the original language/,
+  )
   assert.ok(session.instructions.includes(languageInstructions()))
   assert.match(session.instructions, /direct spoken request/)
   channel.event({ type: 'input_audio_buffer.committed', item_id: 'first' })
+  t.mock.timers.tick(199)
+  assert.equal(channel.sent.at(-1)?.type, 'conversation.item.create')
+  t.mock.timers.tick(1)
   const first = channel.spokenLanguage('uk')
   assert.match(
     first.instructions,
@@ -532,8 +688,8 @@ test('live audio can lead transcription while the latest spoken choice wins over
   channel.respond('r1')
   await settle()
   channel.event({ type: 'input_audio_buffer.committed', item_id: 'second' })
-  channel.spokenLanguage('uk')
   channel.transcript('second', 'Switch to English.')
+  channel.spokenLanguage('en')
   channel.transcript('first', 'Switch to Ukrainian.')
   channel.transcript('second', 'Switch to Ukrainian.')
   channel.respond('r2', [tool('recall', {})])
@@ -568,8 +724,8 @@ test('only sustained caller speech changes the language of the closing offer', a
   ]
   for (const [n, text] of phrases.entries()) {
     channel.event({ type: 'input_audio_buffer.committed', item_id: 'i' + n })
-    channel.spokenLanguage('uk')
     channel.transcript('i' + n, text)
+    channel.spokenLanguage(n < 3 ? 'uk' : 'en')
     channel.event({
       type: 'response.output_audio_transcript.done',
       response_id: 'r' + n,
@@ -595,9 +751,11 @@ test('a task announcement follows the caller and a new call starts with a fresh 
   const { id } = await calls.open(owner, offer)
   channel.event({ type: 'input_audio_buffer.committed', item_id: 'greeting' })
   channel.transcript('greeting', 'Hello')
+  channel.spokenLanguage('en')
   channel.respond('hello')
   await settle()
   channel.event({ type: 'input_audio_buffer.committed', item_id: 'i1' })
+  t.mock.timers.tick(200)
   assert.deepEqual(channel.sent.at(-1), {
     type: 'response.create',
     response: {},
@@ -642,6 +800,7 @@ test('cleared and unfinished assistant replies keep no generated words in the ar
   const { id } = await calls.open(owner, offer)
   for (const n of [1, 2, 3]) {
     channel.event({ type: 'input_audio_buffer.committed', item_id: 'i' + n })
+    t.mock.timers.tick(200)
     channel.event({ type: 'output_audio_buffer.started', response_id: 'r' + n })
     channel.event({
       type: 'response.output_audio_transcript.done',
@@ -961,8 +1120,9 @@ test('the server deadline cancels generation and collects both pending receipts 
   })
   const { id } = await calls.open(owner, offer)
   channel.event({ type: 'input_audio_buffer.committed', item_id: 'last' })
+  t.mock.timers.tick(200)
   channel.event({ type: 'response.created', response: { id: 'answer' } })
-  t.mock.timers.tick(1000)
+  t.mock.timers.tick(800)
   assert.equal(channel.sent.at(-1)?.type, 'response.cancel')
   channel.event({
     type: 'response.done',
@@ -1002,6 +1162,7 @@ test('hangup waits for all previously committed transcripts even when the reply 
   const { id } = await calls.open(owner, offer)
   for (const item_id of ['i1', 'i2']) {
     channel.event({ type: 'input_audio_buffer.committed', item_id })
+    t.mock.timers.tick(200)
     channel.respond('r' + item_id)
     await settle()
   }

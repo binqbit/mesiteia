@@ -35,12 +35,9 @@ import {
   type VoiceToolName,
 } from '../voice'
 import { meter, settle, type Allocation, type Funding } from './budget'
+import { callHold, limits } from '../voice/limits'
 
-const limits = { maxSeconds: 60, maxResponses: 8, maxOutputTokens: 320 }
-// Eight audio-priced turns with room for history and tools. The reserve
-// margin also covers the short input transcription for the private recap.
-export const callHold =
-  limits.maxResponses * (16000 * 10 + limits.maxOutputTokens * 20)
+export { callHold }
 interface Active {
   id?: string
   allocation: Allocation
@@ -349,7 +346,13 @@ export class Calls {
       active.privateExcerpts = initial.privateExcerpts
       active.snapshot = JSON.stringify({ tasks: taskSnapshot(initial.tasks) })
       opening = true
-      const call = await this.client.open(owner, sdp, initial.context, language)
+      const call = await this.client.open(
+        owner,
+        sdp,
+        initial.context,
+        language,
+        v.privateOnly,
+      )
       active.id = call.id
       this.controls.open(allocation.space, v.role, call.id)
       this.follow(owner, active)

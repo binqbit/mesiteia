@@ -86,6 +86,8 @@ test('voice note tools respect privacy corrections and a deleted note never retu
       type: 'input_audio_buffer.speech_started',
       item_id: 'speech',
     })
+    if (scenario === 'delayed') t.mock.timers.enable({ apis: ['setTimeout'] })
+    const before = sent.mock.callCount()
     await onEvent({ type: 'input_audio_buffer.committed', item_id: 'speech' })
     const transcript = () =>
       onEvent({
@@ -97,7 +99,11 @@ test('voice note tools respect privacy corrections and a deleted note never retu
             : 'I am blocked. Do not save this.',
         usage: { type: 'tokens', ...usage },
       })
-    if (scenario !== 'delayed') await transcript()
+    if (scenario === 'delayed') {
+      assert.equal(sent.mock.callCount(), before)
+      t.mock.timers.tick(200)
+      t.mock.timers.reset()
+    } else await transcript()
     await onEvent({ type: 'response.created', response: { id: 'request' } })
     await onEvent({
       type: 'response.done',
@@ -153,6 +159,7 @@ test('a voice tool cannot contact another assistant over a pending, failed or pr
       type: 'input_audio_buffer.speech_started',
       item_id: 'speech',
     })
+    if (scenario === 'pending') t.mock.timers.enable({ apis: ['setTimeout'] })
     await onEvent({ type: 'input_audio_buffer.committed', item_id: 'speech' })
     const transcript = () =>
       onEvent({
@@ -166,7 +173,10 @@ test('a voice tool cannot contact another assistant over a pending, failed or pr
             : 'Do not tell Sam I accepted the adapter task.',
         usage: { type: 'tokens', ...usage },
       })
-    if (scenario !== 'pending') await transcript()
+    if (scenario === 'pending') {
+      t.mock.timers.tick(200)
+      t.mock.timers.reset()
+    } else await transcript()
     await onEvent({ type: 'response.created', response: { id: 'request' } })
     await onEvent({
       type: 'response.done',
@@ -376,13 +386,16 @@ test('a call inherits chat language and returns a deliberate switch to chat and 
   })
   assert.ok(call)
   const { onEvent } = open.mock.calls[0].arguments[4]
+  t.mock.timers.enable({ apis: ['setTimeout'] })
   for (const item_id of ['first', 'aside']) {
     await onEvent({ type: 'input_audio_buffer.speech_started', item_id })
     await onEvent({ type: 'input_audio_buffer.committed', item_id })
   }
+  t.mock.timers.tick(200)
+  t.mock.timers.reset()
   assert.match(
     JSON.stringify(sent.mock.calls),
-    /established conversation language is Russian/,
+    /likely conversation language is Russian/,
   )
   for (const [item_id, transcript] of [
     ['aside', 'Thank you!'],

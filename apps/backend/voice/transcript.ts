@@ -1,8 +1,7 @@
 import { z } from 'zod'
 import {
-  applyLanguage,
+  speechLanguage,
   languageEvidence,
-  type LanguageState,
 } from '../../../libs/assistant/language'
 import type { ProviderEvent } from './openai'
 import type { TurnHandlers } from './turns'
@@ -28,6 +27,19 @@ const usage = z.discriminatedUnion('type', [
   z.object({
     type: z.literal('duration'),
     seconds: z.number().nonnegative(),
+  }),
+])
+
+const audioMessage = z.tuple([
+  z.object({
+    type: z.literal('message'),
+    role: z.literal('assistant'),
+    content: z.tuple([
+      z.object({
+        type: z.literal('output_audio'),
+        transcript: z.string(),
+      }),
+    ]),
   }),
 ])
 
@@ -70,17 +82,26 @@ export class CallTranscript {
     return this.inputs.size > 0
   }
 
+  awaitingTranscript(item: string) {
+    return this.awaiting.has(item)
+  }
+
   // Recognition can finish out of order or fail. Use the original audio
-  // order among available results without waiting or retaining the words.
+  // order among available results without retaining the words.
   language(initial?: string) {
-    let state: LanguageState | undefined = initial
-      ? { language: initial }
-      : undefined
-    for (const [, evidence] of [...this.speech].sort(([a], [b]) => a - b))
-      state = applyLanguage(state, evidence)
-    // A greeting is too weak to overrule the first substantive audio,
-    // which may still be waiting for its transcription.
-    return state?.tentative ? undefined : state?.language
+    const ordered = [...this.speech].sort(([a], [b]) => a - b)
+    const state = speechLanguage(
+      ordered.map(([, entry]) => entry),
+      initial,
+    )
+    // A greeting can guide its own reply. It must not override later audio
+    // while that turn is still being transcribed or cannot be identified.
+    if (state?.tentative) {
+      const latest = ordered.at(-1)
+      if (!latest?.[1].language) return
+      for (const seq of this.inputs.values()) if (seq > latest[0]) return
+    }
+    return state?.language
   }
 
   observe(event: ProviderEvent) {
@@ -107,7 +128,7 @@ export class CallTranscript {
             complete && typeof event.transcript === 'string'
               ? event.transcript.trim()
               : ''
-          if (text && !this.playbackStopped)
+          if (!this.playbackStopped)
             this.speech.set(seq, languageEvidence(text))
           this.save({ seq, role: 'user', text, interrupted: !text })
           if (!this.awaiting.size) this.finishTail?.()
@@ -117,7 +138,7 @@ export class CallTranscript {
     }
     if (this.playbackStopped) return
     const response = event.response as
-      { id?: string; status?: string } | undefined
+      { id?: string; status?: string; output?: unknown } | undefined
     const id = event.response_id ?? response?.id
     if (typeof id !== 'string' || this.done.has(id)) return
     switch (event.type) {
@@ -128,10 +149,18 @@ export class CallTranscript {
         if (typeof event.transcript === 'string')
           this.output(id).text = event.transcript.trim()
         break
-      case 'response.done':
+      case 'response.done': {
+        // The complete audio message can arrive before playout starts.
+        // Keep the text pending until the matching buffer has stopped.
+        const final = audioMessage.safeParse(response?.output)
+        if (final.success) {
+          const text = final.data[0].content[0].transcript.trim()
+          if (text) this.output(id).text = text
+        }
         if (!this.outputs.has(id)) return
         this.output(id).completed = response?.status === 'completed'
         break
+      }
       case 'output_audio_buffer.stopped':
       case 'output_audio_buffer.cleared':
         this.output(id).played = event.type === 'output_audio_buffer.stopped'

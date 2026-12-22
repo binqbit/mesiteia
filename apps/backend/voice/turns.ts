@@ -41,11 +41,17 @@ const result = z.object({
 type Response = z.infer<typeof result>
 type Phase = 'idle' | 'requested' | 'generating' | 'accounting' | 'uncertain'
 type Actions = TurnHandlers & {
+  privateOnly: boolean
   send(event: object): void
   language(): string | undefined
+  awaitingTranscript(item: string): boolean
   finish(): void
   closed(): boolean
 }
+
+// Give the existing transcription a short chance to guide this very reply.
+// When recognition is slow, the Realtime model still has the native audio.
+const transcriptGraceMs = 200
 
 // One owner turn may need a tool result and another response. Check the budget
 // before each generation and discard interrupted proposals before any save.
@@ -58,6 +64,7 @@ export class RealtimeTurns {
   private reporting = false
   private final = false
   private pending?: 'caller' | 'tool'
+  private waiting?: { item: string; timer: ReturnType<typeof setTimeout> }
   private quiet = false
   private classifying = false
   private endTimer?: ReturnType<typeof setTimeout>
@@ -88,6 +95,7 @@ export class RealtimeTurns {
 
   stop(collectUsage: boolean) {
     this.notice.cancel()
+    this.stopWaiting()
     this.playback.release()
     clearTimeout(this.endTimer)
     if (!collectUsage) return
@@ -167,9 +175,12 @@ export class RealtimeTurns {
   }
 
   private flush() {
+    // A background snapshot is a synthetic user item. Inserting one after
+    // the caller or a tool result can turn that snapshot into the question.
     if (
       !this.snapshot ||
       !this.settled ||
+      this.pending ||
       this.speaking ||
       this.final ||
       this.actions.closed()
@@ -177,6 +188,33 @@ export class RealtimeTurns {
       return
     this.actions.send(contextItem(this.snapshot))
     this.snapshot = undefined
+  }
+
+  private stopWaiting() {
+    clearTimeout(this.waiting?.timer)
+    this.waiting = undefined
+  }
+
+  private callerCommitted(item: unknown) {
+    this.stopWaiting()
+    this.pending = 'caller'
+    if (
+      this.quiet ||
+      this.playback.playing ||
+      typeof item !== 'string' ||
+      !this.actions.awaitingTranscript(item)
+    )
+      return this.respond()
+    const timer = setTimeout(() => {
+      this.waiting = undefined
+      try {
+        this.respond()
+      } catch {
+        this.actions.finish()
+      }
+    }, transcriptGraceMs)
+    timer.unref()
+    this.waiting = { item, timer }
   }
 
   async receive(event: ProviderEvent) {
@@ -187,6 +225,7 @@ export class RealtimeTurns {
     switch (event.type) {
       case 'input_audio_buffer.speech_started':
         this.notice.cancel()
+        this.stopWaiting()
         this.turn++
         this.speaking = true
         this.pending = undefined
@@ -204,8 +243,14 @@ export class RealtimeTurns {
         if (!this.speaking) this.turn++
         this.speaking = false
         this.playback.release()
-        this.pending = 'caller'
-        this.respond()
+        this.callerCommitted(event.item_id)
+        return
+      case 'conversation.item.input_audio_transcription.completed':
+      case 'conversation.item.input_audio_transcription.failed':
+        if (this.waiting && this.waiting.item === event.item_id) {
+          this.stopWaiting()
+          this.respond()
+        }
         return
       case 'response.created':
         this.beginResponse(event.response)
@@ -248,6 +293,7 @@ export class RealtimeTurns {
     }
     if (
       this.endTimer ||
+      this.waiting ||
       (this.pending === 'tool' && this.playback.playing) ||
       this.speaking ||
       !this.settled ||
@@ -276,7 +322,12 @@ export class RealtimeTurns {
     this.phase = 'requested'
     const response = this.classifying
       ? listenOnly(this.quiet)
-      : spokenResponse(this.actions.language(), last, notice)
+      : spokenResponse(
+          this.actions.language(),
+          last,
+          notice,
+          this.actions.privateOnly,
+        )
     this.actions.send({ type: 'response.create', response })
   }
 

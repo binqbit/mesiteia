@@ -1,7 +1,8 @@
 import { createHash } from 'node:crypto'
 import WebSocket from 'ws'
 import { z } from 'zod'
-import { instructions } from './dialogue'
+import { voiceInstructions } from './dialogue'
+import { historyTokens } from './limits'
 import { tools } from './tools'
 
 const endpoint = 'https://api.openai.com/v1/realtime/calls'
@@ -35,17 +36,21 @@ function rejectionReason(
   if ([400, 413, 415, 422].includes(status)) return 'request'
 }
 
-function session(limit: number, transcribe: boolean) {
+function session(limit: number, transcribe: boolean, privateOnly: boolean) {
   return {
     type: 'realtime',
-    instructions,
+    instructions: voiceInstructions(privateOnly),
     max_output_tokens: limit,
     output_modalities: ['audio'],
     reasoning: { effort: 'low' },
     audio: {
       input: {
         transcription: transcribe
-          ? { model: 'gpt-4o-mini-transcribe' }
+          ? {
+              model: 'gpt-4o-mini-transcribe',
+              prompt:
+                'Informal multilingual conversation. Preserve the original language, names, and code-switching. Ukrainian and Russian can occur in the same sentence with English technical terms. Do not translate or transliterate.',
+            }
           : undefined,
         noise_reduction: { type: 'near_field' },
         turn_detection: {
@@ -58,13 +63,13 @@ function session(limit: number, transcribe: boolean) {
       output: { voice: 'marin' },
     },
     parallel_tool_calls: false,
-    tools,
-    // The app holds enough funds for 16k input tokens per generation. Keep
-    // room for the static instructions and tool definitions within this cap.
+    tools: privateOnly
+      ? tools.filter((tool) => tool.name !== 'colleague')
+      : tools,
     truncation: {
       type: 'retention_ratio',
       retention_ratio: 0.8,
-      token_limits: { post_instructions: 12000 },
+      token_limits: { post_instructions: historyTokens },
     },
   }
 }
@@ -152,8 +157,9 @@ export class RealtimeConnection {
     transcribe: boolean,
     tokens: number,
     handlers: Handlers,
+    privateOnly = false,
   ) {
-    const config = session(tokens, transcribe)
+    const config = session(tokens, transcribe, privateOnly)
     const answer = await this.createCall(owner, sdp, config)
     this.providerId = parseProviderId(answer)
     const remote = await answer.text()

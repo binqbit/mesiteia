@@ -1,8 +1,8 @@
 import { storedText } from '../../../libs/database/text'
 import {
-  advanceLanguage,
+  languageEvidence,
   languageName,
-  type LanguageState,
+  speechLanguage,
 } from '../../../libs/assistant/language'
 import { createHash } from 'node:crypto'
 import { allowsMemory } from '../../../libs/assistant/conversation'
@@ -85,13 +85,11 @@ export function callerText(turns: VoiceTranscript[]) {
 }
 
 export function callerLanguage(turns: VoiceTranscript[], initial?: string) {
-  const ordered = turns.slice().sort((a, b) => a.seq - b.seq)
-  let dialogue: LanguageState | undefined = initial
-    ? { language: initial }
-    : undefined
-  for (const turn of ordered)
-    if (turn.role === 'user' && !turn.interrupted)
-      dialogue = advanceLanguage(dialogue, turn.text)
+  const inputs = turns
+    .filter((turn) => turn.role === 'user' && !turn.interrupted)
+    .sort((a, b) => a.seq - b.seq)
+    .map((turn) => languageEvidence(turn.text))
+  const dialogue = speechLanguage(inputs, initial)
   return dialogue?.tentative ? undefined : dialogue?.language
 }
 

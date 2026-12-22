@@ -83,7 +83,7 @@ export type VoiceToolArgs = Partial<ColleagueRequest> & {
 }
 
 const descriptions = {
-  note: 'Save a concise note on explicit request. Preserve any privacy restriction. Only eligible work effects may be shared automatically.',
+  note: 'Save a concise note on explicit request. Preserve any privacy restriction.',
   calendar:
     'Read the owner’s saved summaries for a past or current local day and its periods. Use YYYY-MM-DD, years 1900 through 9998.',
   colleague:
@@ -98,7 +98,7 @@ const descriptions = {
     'First choice for a new public lookup. Submit one short standalone search query, excluding personal or workspace data. Check the task result before citing findings.',
   task: 'Use web_search for simple lookups. Use status with an optional id to inspect work. Accept or update a concise task with kind and text. For web only, include a standalone public query on both accept and update. Update and cancel require an exact id and version from current tasks. Cancel takes no other fields.',
   wait_for_user:
-    'Wait without speaking for incidental sound, a simple acknowledgement, an unfinished thought or a request to stop speaking and let the caller finish.',
+    'Wait silently through incidental sounds, acknowledgements requiring no reply, or an unfinished thought. Answer greetings, microphone checks and short answers to your own questions.',
 }
 
 export const tools = Object.entries(schemas).map(([name, schema]) => {

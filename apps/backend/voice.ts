@@ -9,6 +9,7 @@ import {
 import { RealtimeTurns, type TurnHandlers } from './voice/turns'
 import { CallTranscript, type TranscriptWriter } from './voice/transcript'
 import { contextLimit } from './voice/dialogue'
+import { limits } from './voice/limits'
 
 export { VoiceSetupError, validateOffer }
 export type { VoiceTranscript } from './voice/transcript'
@@ -67,9 +68,9 @@ export class RealtimeCalls {
     private readonly options: RealtimeOptions,
     private readonly transport?: Transport,
   ) {
-    this.seconds = limit(options.maxSeconds ?? 60, 3600)
-    this.responses = limit(options.maxResponses ?? 8, 100)
-    this.tokens = limit(options.maxOutputTokens ?? 320, 4096)
+    this.seconds = limit(options.maxSeconds ?? limits.maxSeconds, 3600)
+    this.responses = limit(options.maxResponses ?? limits.maxResponses, 100)
+    this.tokens = limit(options.maxOutputTokens ?? limits.maxOutputTokens, 4096)
   }
 
   async open(
@@ -77,6 +78,7 @@ export class RealtimeCalls {
     sdp: string,
     context = '',
     language?: string,
+    privateOnly = false,
   ): Promise<NonNullable<Result['call']>> {
     if (
       this.stopped ||
@@ -99,10 +101,13 @@ export class RealtimeCalls {
       this.transport,
     )
     const turns = new RealtimeTurns(owner, id, this.responses, {
+      privateOnly,
       send: (event) => connection.send(event),
       finish: () => void this.finish(id, call),
       closed: () => this.stopped || !!call.closing,
       language: () => call.transcript?.language(language) ?? language,
+      awaitingTranscript: (item) =>
+        call.transcript?.awaitingTranscript(item) ?? false,
       onUsage: (...args) => this.options.onUsage(...args),
       onTool: async (...args) => {
         // A pending utterance can retract a note or a teammate request.
@@ -142,6 +147,7 @@ export class RealtimeCalls {
           },
           onLost: () => void this.finish(id, call),
         },
+        privateOnly,
       )
       const answer = await call.opening
       if (call.closing || this.stopped)

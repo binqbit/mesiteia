@@ -5,6 +5,7 @@ import {
   playbackLanguage,
   languageEvidence,
   languageInstructions,
+  speechLanguage,
   switchOnly,
   type LanguageState,
 } from './language'
@@ -39,6 +40,29 @@ test('short conversation can settle the language after a borrowed greeting', () 
     assert.equal(advanceLanguage(undefined, noise).language, undefined, noise)
     assert.deepEqual(advanceLanguage(hello, noise), hello, noise)
   }
+})
+
+test('names and contradictory transcription guesses cannot set a new preference', () => {
+  for (const name of ['Марс', 'Андрій', 'Max', 'Гаразд', 'Круто']) {
+    assert.deepEqual(trace('Привіт!', name), ['uk', 'uk'])
+  }
+  const guesses = ['ru', 'lt', 'hu'].map((language) => ({
+    language,
+    words: 5,
+    explicit: false,
+  }))
+  assert.deepEqual(speechLanguage(guesses), {})
+  assert.equal(speechLanguage(guesses, 'uk').language, 'uk')
+  assert.equal(
+    speechLanguage([...guesses, languageEvidence('Давай українською!')])
+      .language,
+    'uk',
+  )
+  assert.equal(
+    speechLanguage([...guesses, languageEvidence(uk), languageEvidence(uk)])
+      .language,
+    'uk',
+  )
 })
 
 test('Ukrainian and Russian small talk follow sentence cues instead of shared words and product names', () => {

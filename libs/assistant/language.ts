@@ -306,7 +306,10 @@ export function applyLanguage(
   if (!current.language || current.tentative) {
     // A greeting is a hint. Two consistent short turns can establish the
     // language, and a meaningful short reply can replace a borrowed hello.
-    if (!words && current.language) return current
+    if (current.language && words < 2) return current
+    // A name or a one-word answer often scores highly in an unrelated
+    // language. Exact greetings and direct switches are handled separately.
+    if (words === 1) return current
     if (words >= 3 || (words >= 2 && current.language === language))
       return { language }
     return { language, tentative: true }
@@ -338,13 +341,43 @@ export function advanceLanguage(
   return applyLanguage(previous, languageEvidence(speakerText))
 }
 
-export function languageInstructions(language?: string): string {
+// Transcription guesses are noisier than typed text. Do not carry a
+// contradictory sequence into the next chat as an established preference.
+export function speechLanguage(
+  evidence: ReturnType<typeof languageEvidence>[],
+  initial?: string,
+): LanguageState {
+  let state: LanguageState = initial ? { language: initial } : {}
+  const heard = new Set<string>()
+  let confirmed = !!initial
+  for (const item of evidence) {
+    const code = item.language
+    if (!code) continue
+    if (item.explicit || (heard.has(code) && item.words >= 2)) {
+      if (!confirmed && heard.size >= 3) state = { language: code }
+      confirmed = true
+    }
+    heard.add(code)
+    if (!confirmed && heard.size >= 3) state = {}
+    state = applyLanguage(state, item)
+  }
+  return !confirmed && heard.size >= 3 ? {} : state
+}
+
+export function languageInstructions(
+  language?: string,
+  spoken = false,
+): string {
   const name = languageName(language)
   return [
     name
-      ? 'The established conversation language is ' +
-        name +
-        '. Use it for your replies.'
+      ? spoken
+        ? 'The likely conversation language is ' +
+          name +
+          '. Prefer it when the audio is ambiguous. If recognition got the language wrong, trust clear speech over this hint.'
+        : 'The established conversation language is ' +
+          name +
+          '. Use it for your replies.'
       : 'Infer the main language from the person’s own meaningful speech or writing. Reply in that language.',
     'Honor a direct language request or correction in the latest message or audio immediately. Continue the topic without announcing the switch. Otherwise change only after several substantive turns in the new language.',
     'In mixed Ukrainian and Russian, follow the grammar of the full sentences. A borrowed word or accent alone is not a language change. Keep your own phrasing idiomatic and consistent.',
