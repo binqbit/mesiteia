@@ -400,7 +400,7 @@ test('Chat follows sustained speech, keeps work quotes intact and starts fresh i
     await expect(replies.last()).toContainText(expected)
   }
   await ask('Покажи мені мої завдання в Jira.', 'uk', /Твої завдання в Jira/)
-  await ask('Thank you!', 'uk', /Привіт, Maya/)
+  await ask('Thank you!', 'uk', /Будь ласка\./)
   await ask('Спитай у Сема, що там по адаптеру?', 'uk', /Асистент Sam · Адаптер можна перевірити/)
   await ask('Давай далі російською.', 'ru', /продолжим на русском/)
   await ask('Покажи мои задачи', 'ru', /Твои задачи в Jira/)

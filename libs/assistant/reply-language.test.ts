@@ -172,3 +172,25 @@ test('the spoken and typed receipt distinguishes a live update from a private no
   assert.match(localReply(note, 'uk'), /між нами/)
   assert.match(localReply(note, 'ru'), /между нами/)
 })
+
+test('casual greetings and thanks stay social without a team or a named profile', () => {
+  const s = newSpace(at, 'LIVE')
+  const person = {
+    ...maya,
+    privateOnly: true as const,
+    issues: [],
+    names: { maya: 'You' },
+  }
+  const say = (text: string, language: string) =>
+    localReply(
+      control(s, person, { type: 'message', text }, at).reply!,
+      language,
+    )
+  assert.equal(say('Привіт!', 'uk'), 'Привіт! Про що поговоримо?')
+  assert.equal(say('Привіт, як справи?', 'uk'), 'Я тут, слухаю тебе. А ти як?')
+  assert.equal(say('How are you?', 'ru'), 'Я здесь, слушаю тебя. А ты как?')
+  assert.equal(say('Thank you!', 'uk'), 'Будь ласка.')
+  assert.equal(say('Дякую!', 'en'), 'You’re welcome.')
+  assert.match(say('Remember when we were kids?', 'en'), /haven’t saved/)
+  assert.equal(s.notes.maya.length, 0)
+})

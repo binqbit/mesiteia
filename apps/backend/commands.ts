@@ -351,12 +351,13 @@ export class Commands {
             kind: 'local',
             result: {
               state,
+              languageChangedOnly: true,
               reply: 'I’ll continue in ' + languageName(requested) + '.',
             },
           }
         }
         const context = await personalContext(q, space, s, state, at)
-        const reply = periodReply(a.text, context)
+        const reply = periodReply(a.text, context, !!a.previous)
         if (reply) {
           await persist(q, space, s)
           return { kind: 'local', result: { state, reply } }

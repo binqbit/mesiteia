@@ -214,11 +214,19 @@ export function privacyCommand(
       reply: 'I removed that note and withdrew its contribution to any plan.',
     }
   }
+  // “What can you tell me about …?” is an ordinary question. Require
+  // either an explicit sharing request or an audience before showing facts.
   const askAboutSharing =
-    /^(?:що (?:ти |ви )?(?:можеш|можете|будеш) (?:сказати|розповісти|передати|повідомити)|что (?:ты |вы )?(?:можешь|можете|будешь) (?:сказать|рассказать|передать|сообщить))(?: .*)?$/u.test(
+    /^(?:що (?:ти |ви )?(?:можеш|можете|будеш) (?:сказати|розповісти|передати|повідомити)|что (?:ты |вы )?(?:можешь|можете|будешь) (?:сказать|рассказать|передать|сообщить)) (?:іншим|другим|команді|команде|колегам|коллегам|менеджеру|на (?:дейліку|дейлике|стендапі|стендапе))(?: |$)/u.test(
       q,
-    ) || /\bwhat (?:can|could|would|will|do) you (?:share|tell)\b/.test(q)
-  const publish = /^(?:please )?(?:share|tell the team|publish)\b/.test(q)
+    ) ||
+    /^what (?:can|could|would|will|do) (?:you|i|we) (?:share$|(?:share with|tell) (?:(?:my|the) )?(?:team|others|teammates|manager)\b|share (?:at|in) (?:the )?standup\b)/.test(
+      q,
+    )
+  const publish =
+    /^(?:please )?(?:tell the team|publish|share(?:$| (?:this|that|it|with|my|the|these|those|updates?)))\b/.test(
+      q,
+    )
   if (v.privateOnly && (askAboutSharing || publish))
     return {
       reply: 'This chat is private. No team updates are sent from here.',
@@ -230,7 +238,7 @@ export function privacyCommand(
         'I share confirmed project updates automatically. You can review the wording and time limit in My notes.',
     }
   if (
-    /\b(?:what (?:do you (?:remember|know)|did i say)|where (?:did (?:i|we) leave off|was i)|daily summary|weekly summary|monthly summary)\b/.test(
+    /^(?:what do you (?:remember|know)(?: about me)?|what did i say|where (?:did (?:i|we) leave off|was i)|(?:daily|weekly|monthly) summary)$/.test(
       q,
     )
   )

@@ -57,6 +57,8 @@ function answerQuestion(state: State, query: string, at: number) {
     )
       return recall(state.notes, query, at)
   }
+  if (state.privateOnly)
+    return 'I can help with your private notes here. Try “What do you remember?”'
   if (!state.issues.length)
     return 'I can’t check the linked work right now. Your private notes are still available.'
   const issue = (i: State['issues'][number]) =>
@@ -92,6 +94,10 @@ export function interpretLocal(
   if (excerpt) return { reply: extractLines(excerpt, query) }
   if (!allowsMemory(message))
     return { reply: 'I’ll leave this out of your notebook.' }
+  // “Remember when …?” is a question about shared history. An offline
+  // client cannot establish that history from the words in this question.
+  if (/^remember (?:when|how|that time)\b.*\?$/is.test(text.trim()))
+    return { reply: localGuidance }
   const dictated =
     text.match(
       /^(?:please )?(?:remember(?: that)?|make a note(?: that)?|note(?: that)?|remind me to)[:, ]+(.+)$/is,
@@ -100,17 +106,28 @@ export function interpretLocal(
       /^(?:(?:будь ласка|пожалуйста)[, ]+)?(?:запам[’'ʼ]?ятай|запомни|запиши|зроби нотатку|сделай заметку|нагадай мені|напомни мне)(?:[, ]+(?:будь ласка|пожалуйста))?(?:[, ]+(?:що|что))?[:, ]+(.+)$/isu,
     )
   if (dictated?.[1].trim()) return { memory: dictated[1].trim() }
+  const social = query.trim().replace(/[!,.?… ]+$/u, '')
   if (
-    /^(hi|hey|hello|good morning|thanks|thank you|привіт|вітаю|доброго (?:ранку|вечора)|добрий (?:ранок|день|вечір)|дякую|привет|здравствуй(?:те)?|доброе утро|добрый (?:день|вечер)|спасибо)[!,. ]*$/iu.test(
-      text,
+    /^(?:thanks(?: a lot)?|thank you|(?:дуже )?дякую|спасибо(?: большое)?)$/u.test(
+      social,
     )
   )
+    return { reply: 'You’re welcome.' }
+  const greeting =
+    /^(?:hi|hey|hello|good morning|привіт|вітаю|доброго (?:ранку|вечора)|добрий (?:ранок|день|вечір)|привет|здравствуй(?:те)?|доброе утро|добрый (?:день|вечер))(?:[!,.?… ]+|$)/u
+  const rest = social.replace(greeting, '')
+  if (rest === '' && social)
     return {
-      reply:
-        'Hi ' +
-        state.names[state.role] +
-        '. What’s on your mind? You can tell me about a blocker or ask about your next task.',
+      reply: state.privateOnly
+        ? 'Hi! What’s on your mind?'
+        : 'Hi ' + state.names[state.role] + '. What’s on your mind?',
     }
+  if (
+    /^(?:how are you(?: doing)?|what[’']?s up|how[’']?s it going|як (?:ти|справи|у тебе справи|твої справи)|как (?:ты|дела|у тебя дела|твои дела))(?: today| сьогодні| сегодня)?$/u.test(
+      rest,
+    )
+  )
+    return { reply: 'I’m here and listening. How are you?' }
   if (
     /\?|^(?:what|when|why|how|can|could|who|should|where|summarize|recap|show|list|help|give me|tell me)\b|^(?:що|что|коли|когда|як|как|хто|кто|де|где|з чого|с чего|над чим|над чем|чим|чем|покажи|розкажи|расскажи|підкажи|подскажи|які|какие|підсумуй|мої|мои|назви|назови)(?:\s|$)/iu.test(
       text,

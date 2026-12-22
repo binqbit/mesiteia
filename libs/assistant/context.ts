@@ -138,8 +138,13 @@ export function workingMemory(c: PersonalContext, state: State) {
   }
 }
 
-export function periodReply(text: string, context: PersonalContext) {
+export function periodReply(
+  text: string,
+  context: PersonalContext,
+  followUp = false,
+) {
   const value = text.trim().toLowerCase()
+  if (followUp && /^morning[.!? ]*$/.test(value)) return
   if (
     /^(?:good morning|morning|доброго ранку|добрий ранок|доброе утро|что (?:там )?(?:было )?на дейлике|what happened (?:at|in) (?:the )?standup|що (?:там )?(?:було )?на дейліку)[!.? ]*$/u.test(
       value,
@@ -172,18 +177,27 @@ export function periodReply(text: string, context: PersonalContext) {
       return recent(context.month.summary || context.previousMonth.summary, 950)
     // An older explicit note may be the only surviving source.
   }
-  const label = value
-    .replace(
-      /^(?:що (?:у нас |ми )?(?:було|обговорювали)|что (?:у нас |мы )?(?:было|обсуждали)|покажи(?: мені| мне)?|what (?:did we discuss|happened)) /u,
-      '',
-    )
+  const subject = value.replace(
+    /^(?:що (?:у нас |ми )?(?:було|обговорювали)|что (?:у нас |мы )?(?:было|обсуждали)|покажи(?: мені| мне)?|what (?:did we discuss|happened)|підсумок за|итоги за|show(?: me)?|give me) /u,
+    '',
+  )
+  // “Today” can be the answer to the assistant's question. During a
+  // conversation, only an explicit request should read back a period.
+  const summary = /\b(?:summary|recap)[.!? ]*$/.test(value)
+  if (
+    subject === value &&
+    !summary &&
+    (followUp || /^what(?:'s| is) /.test(value))
+  )
+    return
+  const label = subject
     .replace(/^(?:за |підсумок за |итоги за )/u, '')
     .replace(/^(?:минулий місяць|прошлый месяц)/u, 'last month')
     .replace(/^эту неделю/u, 'this week')
     .replace(/^этот месяц/u, 'this month')
     .replace(/^цей (тиждень|місяць)/u, '$1')
   const kind =
-    /^(?:show (?:me )?|give me |what(?:'s| is) )?(?:my |the )?(daily|weekly|monthly|today|yesterday|this week|this month|last month|вчора|учора|сьогодні|тиждень|місяць|месяц|неделя|вчера|сегодня)(?:'s)?(?: summary| recap)?[.!? ]*$/u.exec(
+    /^(?:what(?:'s| is) )?(?:my |the )?(daily|weekly|monthly|today|yesterday|this week|this month|last month|вчора|учора|сьогодні|тиждень|місяць|месяц|неделя|вчера|сегодня)(?:'s)?(?: summary| recap)?[.!? ]*$/u.exec(
       label,
     )?.[1]
   if (!kind) return

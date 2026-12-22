@@ -81,7 +81,12 @@ export type Action =
       type: 'message'
       useOpenAI?: boolean
       language?: LanguageState
-      previous?: { question: string; answer: string; context: string }
+      previous?: {
+        question: string
+        answer: string
+        context: string
+        topic?: string
+      }
       text: string
       excerpt?: string
       source?: 'chat' | 'voice'
@@ -121,7 +126,10 @@ export interface Result {
   language?: LanguageState
   spokenLanguage?: string
   exchangeId?: string
+  // Transient follow-up data. Never written to the notebook.
   continuation?: string
+  topic?: string
+  languageChangedOnly?: true
   noteId?: string
   history?: ConversationPreview[]
   conversation?: Conversation

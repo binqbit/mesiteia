@@ -206,20 +206,29 @@ export function colleagueMessage(
 ): Delivery | undefined {
   const command = normalized(text).replace(/[.!?]+$/, '')
   const match = directive.exec(command)
-  if (!match || /^(?:me|мені|мене)(?: |$)/u.test(match[2])) return
+  if (!match || /^(?:me|мені|мене|мне|меня)(?:[ ,:]|$)/u.test(match[2])) return
   const body = match[2].replace(
     /^(?:(?:у|в) )?(?:(?:агенту|агента|асистента|асистенту) )?/u,
     '',
   )
   const split = body.search(boundary)
+  // A verb like “скажи” or “напиши” often addresses this assistant
+  // directly. Only intercept a request with a recipient or explicit relay.
+  const recipient = (split < 0 ? body : body.slice(0, split)).replace(
+    /(?:'s)? (?:assistant|agent)$/,
+    '',
+  )
+  const asking = ['ask', 'спитай', 'запитай'].includes(match[1])
+  const prompt = split < 0 ? '' : body.slice(split).replace(/^[,: ]+/, '')
+  const accepted = acceptance.exec(prompt)
+  const first = recipient.split(' ')[0]
+  const named = Object.values(v.names).some(
+    (name) => matchesName(name, recipient) || matchesName(name, first),
+  )
+  const topic = asking ? questionTopic(prompt, v) : undefined
+  if (!named && !accepted && !topic) return
   if (split < 1)
     return { reply: 'Which colleague and project topic should I ask about?' }
-  const recipient = body
-    .slice(0, split)
-    .replace(/(?:'s)? (?:assistant|agent)$/, '')
-  const prompt = body.slice(split).replace(/^[,: ]+/, '')
-  const accepted = acceptance.exec(prompt)
-  const asking = ['ask', 'спитай', 'запитай'].includes(match[1])
   if (accepted && !asking)
     return contact(
       s,
@@ -243,7 +252,6 @@ export function colleagueMessage(
     return {
       reply: 'I haven’t sent anything. Please ask one public project question.',
     }
-  const topic = questionTopic(prompt, v)
   if (!topic)
     return {
       reply:

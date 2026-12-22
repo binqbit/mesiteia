@@ -4,6 +4,19 @@ import { acknowledgements, questions } from './topics'
 // Jira fields and the exact wording approved for standup stay as written.
 type Pair = readonly [uk: string, ru: string]
 export const messages: Record<string, Pair> = {
+  'Hi! What’s on your mind?': [
+    'Привіт! Про що поговоримо?',
+    'Привет! О чём поговорим?',
+  ],
+  'You’re welcome.': ['Будь ласка.', 'Пожалуйста.'],
+  'I’m here and listening. How are you?': [
+    'Я тут, слухаю тебе. А ти як?',
+    'Я здесь, слушаю тебя. А ты как?',
+  ],
+  'I can help with your private notes here. Try “What do you remember?”': [
+    'Тут можу допомогти з приватними нотатками. Запитай «Що ти пам’ятаєш?»',
+    'Здесь могу помочь с личными заметками. Спроси «Что ты помнишь?»',
+  ],
   'This chat is private. No team updates are sent from here.': [
     'Цей чат приватний. Звідси я нічого не надсилаю команді.',
     'Этот чат приватный. Отсюда я ничего не отправляю команде.',

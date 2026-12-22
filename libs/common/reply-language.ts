@@ -146,18 +146,12 @@ export function localReply(
   const locale = language === 'uk' ? 0 : 1
   const record = memory(reply, locale)
   if (record) return record
-  const hello =
-    /^Hi (.+)\. What’s on your mind\? You can tell me about a blocker or ask about your next task\.$/u.exec(
-      reply,
-    )
+  const hello = /^Hi (.+)\. What’s on your mind\?$/u.exec(reply)
   if (hello)
     return (
       ['Привіт, ', 'Привет, '][locale] +
       hello[1] +
-      [
-        '! Про що поговоримо? Розкажи, що заважає, або запитай про наступне завдання.',
-        '! О чём поговорим? Расскажи, что мешает, или спроси о следующей задаче.',
-      ][locale]
+      ['! Про що поговоримо?', '! О чём поговорим?'][locale]
     )
   const agent = /^(.+)’s assistant replied, “(.+)”$/u.exec(reply)
   if (agent)

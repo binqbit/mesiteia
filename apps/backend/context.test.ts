@@ -304,6 +304,7 @@ test('chat follows only the speaker across turns, without paying for a simple la
     source: 'voice',
   })
   assert.deepEqual(switched.language, { language: 'ru' })
+  assert.equal(switched.languageChangedOnly, true)
   assert.equal(switched.spokenLanguage, 'ru')
   assert.match(switched.reply!, /продолжим на русском/)
   assert.equal(prompts.length, 2)
@@ -316,7 +317,8 @@ test('chat follows only the speaker across turns, without paying for a simple la
     source: 'voice',
     useOpenAI: false,
   })
-  assert.match(local.reply!, /^Привет/)
+  assert.equal(local.reply, 'Пожалуйста.')
+  assert.equal(local.languageChangedOnly, undefined)
   assert.equal(local.spokenLanguage, 'ru')
   assert.equal(prompts.length, 3)
   assert.throws(() =>
