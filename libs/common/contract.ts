@@ -52,7 +52,9 @@ export type Standup = { id: string; createdAt: string } & (
 export interface State {
   mode: 'DEMO' | 'TEST' | 'LIVE'
   role: Role
-  names: Record<Role, string>
+  // Only the verified roster is present. A private Jira session has one entry.
+  names: { maya: string; [role: string]: string }
+  privateOnly?: true
   project: string
   issues: Issue[]
   notes: Note[]

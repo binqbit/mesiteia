@@ -70,7 +70,7 @@ export function prepareText(
 ) {
   const input = JSON.stringify({
     ...boardContext(state),
-    colleagues: state.names,
+    colleagues: state.privateOnly ? {} : state.names,
     memory,
     previous:
       action.previous &&
@@ -91,6 +91,9 @@ export function prepareText(
     input,
     instructions:
       instructions +
+      (state.privateOnly
+        ? '\nThis is a personal conversation without Jira tasks or teammates. Never offer to share or contact anyone. Always return an empty updates array.'
+        : '') +
       '\n' +
       languageInstructions(language) +
       ' Use the conversation language for the reply, note and private memory. Keep each updates entry exactly as specified in the schema.' +

@@ -175,6 +175,8 @@ export class Calls {
         const s = await lockSpace(q, space, viewer.mode, at)
         if (this.active.get(owner) !== context) throw Error('Call ended')
         if (name === 'colleague') {
+          if (viewer.privateOnly)
+            return { delivered: false, error: 'This conversation is private.' }
           const text = callerText(context.turns)
           if (
             !text ||

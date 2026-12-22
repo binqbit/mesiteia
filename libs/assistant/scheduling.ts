@@ -1,5 +1,5 @@
 import type { Role } from '../common/contract'
-import type { Space } from './standup'
+import type { Space, Viewer } from './standup'
 import { localDay, projectZone } from './calendar'
 
 type Member = {
@@ -37,7 +37,7 @@ export function roles(s: Space) {
 export function ownerZone(s: Space, role: Role) {
   return s.activity?.members[role]?.zone ?? s.timeZone ?? projectZone
 }
-export function roster(s: Space, names: Record<Role, string>) {
+export function roster(s: Space, names: Viewer['names']) {
   let added = false
   for (const role of Object.keys(names) as Role[]) {
     if (s.notes[role]) continue

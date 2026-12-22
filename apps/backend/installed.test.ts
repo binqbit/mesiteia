@@ -172,6 +172,56 @@ test('real resolver signing and Nest LIVE route enforce access and replay contro
   }
   const alex = await session(context)
   const dana = await session({ ...context, actor: client })
+  // The private entry must work without an assignment or even a Jira read.
+  async function personal(viewer: typeof context, action?: object) {
+    const op = action
+      ? {
+          method: 'POST',
+          path: '/api/action',
+          body: { ...action, requestId: randomUUID() },
+        }
+      : { method: 'GET', path: '/api/state' }
+    const { json, signature, accessLost } = await signCommand(
+      { ...op, selection: { ticket: 'private' } },
+      viewer,
+      'discover',
+      secret,
+      async () => assert.fail('No Jira issues in private conversations'),
+    )
+    assert.equal(accessLost, false)
+    const r = await post(json, signature, await token(viewer, viewer.actor))
+    assert.equal(r.status, 200)
+    return (await r.json()) as Result
+  }
+  const privateChat = await personal(context, {
+    type: 'message',
+    text: 'Remember the response format is stable.',
+    source: 'chat',
+  })
+  const { state } = privateChat
+  assert.equal(state.privateOnly, true)
+  assert.equal(state.project, 'Private')
+  assert.deepEqual(state.names, { maya: 'You' })
+  assert.equal(state.notice, undefined)
+  assert.deepEqual(state.issues, [])
+  assert.equal(state.scheduled, false)
+  assert.equal(state.nextRun, undefined)
+  assert.deepEqual(state.notes[0].preview, [])
+  assert.ok(!state.notes[0].sharedUntil)
+  assert.deepEqual((await personal(context)).state.notes, state.notes)
+  const sharing = await personal(context, {
+    type: 'message',
+    text: 'Share this update',
+  })
+  assert.match(sharing.reply!, /private/)
+  for (const alt of [
+    { actor: client },
+    { cloudId: 'other' },
+    { installationId: install + 'b' },
+  ]) {
+    assert.deepEqual((await personal({ ...context, ...alt })).state.notes, [])
+  }
+  assert.deepEqual((await alex.run()).state.notes, [])
   const first = await alex.sign()
   assert.equal((await post(first.json, first.signature, alex.auth)).status, 200)
   assert.equal((await post(first.json, first.signature, alex.auth)).status, 403)

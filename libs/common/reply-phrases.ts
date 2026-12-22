@@ -4,6 +4,10 @@ import { acknowledgements, questions } from './topics'
 // Jira fields and the exact wording approved for standup stay as written.
 type Pair = readonly [uk: string, ru: string]
 export const messages: Record<string, Pair> = {
+  'This chat is private. No team updates are sent from here.': [
+    'Цей чат приватний. Звідси я нічого не надсилаю команді.',
+    'Этот чат приватный. Отсюда я ничего не отправляю команде.',
+  ],
   'This agent reply is no longer available.': [
     'Ця відповідь асистента більше недоступна.',
     'Этот ответ ассистента больше недоступен.',

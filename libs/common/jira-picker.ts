@@ -24,11 +24,12 @@ export interface JiraSelection {
 export type JiraPicker =
   | { mode: 'fixed' }
   | { mode: 'configured' }
-  | { mode: 'unavailable'; focused?: true }
+  | { mode: 'unavailable'; focused?: true; privateAvailable?: true }
   // Only the issue action can resolve a unique team handoff directly.
   | { mode: 'direct'; ticket: string }
   | {
       mode: 'select'
+      privateAvailable?: true
       focused?: true
       issues: JiraChoice[]
       pairs: JiraPair[]

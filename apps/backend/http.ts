@@ -158,7 +158,10 @@ export async function http(
           }
         }
         const v = {
-          project: input.issues[0]?.key.split('-')[0] ?? 'Jira',
+          project: input.privateOnly
+            ? 'Private'
+            : input.issues[0]?.key.split('-')[0] ?? 'Jira',
+          privateOnly: input.privateOnly,
           role: input.role,
           issues: input.issues,
           names: input.names,

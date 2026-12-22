@@ -10,6 +10,7 @@ import { isRecord } from './issues'
 import {
   forgePath,
   isIssueKey,
+  readBridgeKey,
   readJiraBinding,
 } from '../../../libs/common/jira'
 import { readRemoteResponse, signCommand } from './bridge'
@@ -60,6 +61,7 @@ function currentIssue(extension: unknown) {
 const resolver = new Resolver()
 resolver.define('jiraWork', async ({ context, payload }) => {
   let focused = false
+  let privateAvailable = false
   try {
     const viewer = identity(context)
     const extension: unknown = context.extension
@@ -74,9 +76,13 @@ resolver.define('jiraWork', async ({ context, payload }) => {
       // A fixed team may be unrelated to the open issue. Let the viewer decide.
       return { mode: focused ? 'configured' : 'fixed' }
     }
-    return await discoverWork(
+    const secret = process.env.FORGE_BRIDGE_SIGNING_KEY ?? ''
+    // An unavailable Jira search should not prevent a signed private call.
+    readBridgeKey(secret)
+    privateAvailable = true
+    const work = await discoverWork(
       viewer,
-      process.env.FORGE_BRIDGE_SIGNING_KEY ?? '',
+      secret,
       async (jql, count) => {
         const response = await api
           .asUser()
@@ -89,9 +95,14 @@ resolver.define('jiraWork', async ({ context, payload }) => {
       },
       focused ? currentIssue(extension) : undefined,
     )
+    return work.mode === 'select' ? { ...work, privateAvailable: true } : work
   } catch (error) {
     if (error instanceof NeedsAuthenticationError) throw error
-    return { mode: 'unavailable', ...(focused && { focused: true }) }
+    return {
+      mode: 'unavailable',
+      ...(focused && { focused: true }),
+      ...(privateAvailable && { privateAvailable: true }),
+    }
   }
 })
 resolver.define('api', async ({ payload, context }) => {

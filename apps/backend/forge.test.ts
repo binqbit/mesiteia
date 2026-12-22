@@ -6,7 +6,7 @@ import { authenticate } from './forge'
 import { signCommand } from '../forge/src/bridge'
 import { jiraBindingId } from '../../libs/common/jira'
 
-test('Forge accepts a signed site-bound request once identity and context agree', async () => {
+test('Forge accepts a signed site-bound request once identity and context agree', async (t) => {
   const pair = await generateKeyPair('RS256')
   const key = randomBytes(32)
   const cloudId = 'site'
@@ -185,6 +185,82 @@ test('Forge accepts a signed site-bound request once identity and context agree'
     await assert.rejects(verify({}, auth), /Invalid Forge request/)
   }
   await assert.rejects(verify({}, header, true), /Invalid Forge request/)
+
+  await t.test(
+    'a private call requires a matching Forge identity and a dedicated empty workspace',
+    async () => {
+      const discover = { ...env, MESITEIA_JIRA_BINDING: 'discover' }
+      const principal = await token({ principal: binding.maya })
+      const privateCall = await signCommand(
+        {
+          method: 'POST',
+          path: '/api/action',
+          body: { type: 'call', requestId: randomUUID(), sdp: 'offer' },
+          selection: { ticket: 'private' },
+        },
+        { installationId, cloudId, actor: binding.maya },
+        discover.MESITEIA_JIRA_BINDING,
+        discover.FORGE_BRIDGE_SIGNING_KEY,
+        async () => assert.fail('A private call must not read Jira issues'),
+      )
+      assert.equal(privateCall.accessLost, false)
+      const command = await authenticate(
+        Buffer.from(privateCall.json),
+        principal,
+        privateCall.signature,
+        discover,
+        async () => pair.publicKey,
+      )
+      assert.equal(command.privateOnly, true)
+      assert.equal(command.actor, binding.maya)
+      assert.deepEqual(command.issues, [])
+      assert.deepEqual(command.names, { maya: 'You' })
+      const refused = /Invalid Forge request/
+      await assert.rejects(verify(command, principal), refused)
+      await assert.rejects(verify({ privateOnly: true }, principal), refused)
+      await assert.rejects(verify(command, principal, true, discover), refused)
+      await assert.rejects(
+        verify(
+          command,
+          await token({ principal: binding.sam }),
+          false,
+          discover,
+        ),
+        refused,
+      )
+      // Re-sign each edit to exercise the private projection checks independently
+      // of the raw-body MAC and the principal claim.
+      for (const edit of [
+        { privateOnly: false },
+        { privateOnly: undefined },
+        { bindingId },
+        { actor: binding.sam },
+        { role: 'sam' },
+        { names: { maya: 'You', sam: 'Peer' } },
+        { names: { maya: 'Other' } },
+        { issues: body.issues },
+        { cloudId: 'another' },
+        { installationId: 'ari:cloud:ecosystem::installation/other' },
+        {
+          handoff: {
+            search: binding.search,
+            adapter: binding.adapter,
+            searchId: '10',
+            adapterId: '11',
+            maya: bindingId,
+            sam: bindingId,
+          },
+        },
+        ...['share', 'standup', 'decision', 'schedule', 'colleague'].map(
+          (type) => ({ body: { type } }),
+        ),
+      ])
+        await assert.rejects(
+          verify({ ...command, ...edit }, header, false, discover),
+          refused,
+        )
+    },
+  )
 
   const team = {
     ...binding,

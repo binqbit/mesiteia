@@ -14,7 +14,7 @@ import type { ExchangeRecord } from './colleagues'
 type ByMember<T> = Record<Role, T>
 export type Viewer = Pick<
   State,
-  'mode' | 'names' | 'issues' | 'role' | 'project'
+  'mode' | 'names' | 'issues' | 'role' | 'project' | 'privateOnly'
 >
 export interface Meeting {
   id: string
@@ -129,6 +129,7 @@ export function newSpace(at: number, mode: State['mode']): Space {
 }
 export function authorized(v: Viewer) {
   return (
+    !v.privateOnly &&
     v.issues.some((i) => i.kind === 'search') &&
     v.issues.some((i) => i.kind === 'adapter')
   )

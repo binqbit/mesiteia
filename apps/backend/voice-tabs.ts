@@ -40,7 +40,11 @@ export class VoiceTabs {
   }
 
   link(scope: Scope, body: unknown) {
-    if (scope.viewer.mode !== 'LIVE' || !authorized(scope.viewer))
+    const { viewer } = scope
+    if (
+      viewer.mode !== 'LIVE' ||
+      (viewer.privateOnly ? viewer.issues.length !== 0 : !authorized(viewer))
+    )
       throw new Refusal('Check access to the Jira handoff before calling.')
     const { language } = parseVoiceLink(body)
     const token = this.issue({ ...scope, language }, 45)

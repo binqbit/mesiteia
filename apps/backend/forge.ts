@@ -4,7 +4,9 @@ import type { JWTVerifyGetKey } from 'jose'
 import { z } from 'zod'
 import {
   handoffId,
+  isPrivateAction,
   participantId,
+  privateBindingId,
   sameProject,
 } from '../../libs/common/jira-handoff'
 import type { Role } from '../../libs/common/contract'
@@ -28,6 +30,7 @@ const issue = z.strictObject({
 const role = z.custom<Role>(
   (v) => typeof v === 'string' && /^(?:maya|sam|member-[1-9]\d*)$/.test(v),
 )
+const displayName = z.string().min(1).max(256)
 const command = z.strictObject({
   installationId: z
     .string()
@@ -36,6 +39,7 @@ const command = z.strictObject({
   actor: id,
   role,
   bindingId: z.hash('sha256'),
+  privateOnly: z.literal(true).optional(),
   handoff: z
     .strictObject({
       search: z.string().refine(isIssueKey),
@@ -57,7 +61,12 @@ const command = z.strictObject({
   ]),
   body: z.unknown().optional(),
   issues: z.array(issue).max(4),
-  names: z.record(role, z.string().min(1).max(256)),
+  names: z
+    .object({ maya: displayName })
+    .catchall(displayName)
+    .refine((names) =>
+      Object.keys(names).every((r) => role.safeParse(r).success),
+    ),
 })
 const claims = z.object({
   context: z.object({ cloudId: id }),
@@ -97,6 +106,19 @@ function checkSignature(raw: Buffer, signature: string, key: string) {
     throw new Error('Invalid signature')
 }
 
+function checkPrivate(input: ForgeRequest) {
+  if (
+    input.handoff ||
+    input.bindingId !== privateBindingId(input.actor) ||
+    input.role !== 'maya' ||
+    input.names.maya !== 'You' ||
+    Object.keys(input.names).length !== 1 ||
+    input.issues.length !== 0 ||
+    (input.path === '/api/action' && !isPrivateAction(input.body))
+  )
+    throw Error('Invalid private command')
+}
+
 // The resolver signs only the chosen pair, using pseudonyms for the two
 // participants. Require the actor in the authenticated role even when Jira
 // withheld the whole board. That path still supports private withdrawals.
@@ -134,7 +156,7 @@ function checkHandoff(input: ForgeRequest) {
 }
 
 function checkBinding(input: ForgeRequest, config: JiraBinding) {
-  if (input.handoff) throw Error('Unexpected handoff')
+  if (input.handoff || input.privateOnly) throw Error('Unexpected selection')
   const roster = jiraRoster(config)
   if (
     config.cloudId !== input.cloudId ||
@@ -216,8 +238,10 @@ export async function authenticate(
         : input.path === '/api/state' || !input.body
     )
       throw new Error('Invalid operation')
-    if (env.MESITEIA_JIRA_BINDING === 'discover') checkHandoff(input)
-    else checkBinding(input, readJiraBinding(env.MESITEIA_JIRA_BINDING ?? ''))
+    if (env.MESITEIA_JIRA_BINDING === 'discover') {
+      if (input.privateOnly) checkPrivate(input)
+      else checkHandoff(input)
+    } else checkBinding(input, readJiraBinding(env.MESITEIA_JIRA_BINDING ?? ''))
     await checkInvocation(input, token, appId, envId, keys)
     return input
   } catch {

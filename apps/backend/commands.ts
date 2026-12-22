@@ -195,6 +195,13 @@ export class Commands {
         throw new Refusal('Unknown workspace member.')
       const at = Date.now()
       const joined = roster(s, v.names)
+      // The default space starts with standups enabled. A personal notebook
+      // has no team and must never enter the worker's standup schedule.
+      const disableStandup = v.privateOnly && s.scheduled[v.role]
+      if (disableStandup) {
+        s.scheduled[v.role] = false
+        delete s.nextRun
+      }
       const binding =
         v.mode === 'LIVE' &&
         siteOwner &&
@@ -215,7 +222,7 @@ export class Commands {
           }
         invalidate(s)
       }
-      if (joined || binding) await persist(q, space, s)
+      if (joined || binding || disableStandup) await persist(q, space, s)
       const state = view(s, v, at)
       if (!a || a.type === 'switch' || a.type === 'end' || a.type === 'context')
         return { kind: 'local', result: { state } }
@@ -322,7 +329,7 @@ export class Commands {
       const exchange =
         a.type === 'colleague'
           ? contact(s, v, a.request, at)
-          : a.type === 'message' && !a.excerpt
+          : a.type === 'message' && !v.privateOnly && !a.excerpt
             ? colleagueMessage(s, v, a.text, at)
             : undefined
       if (exchange) {

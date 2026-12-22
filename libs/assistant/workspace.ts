@@ -36,9 +36,10 @@ export function view(s: Space, v: Viewer, at: number): State {
     preparation: linked ? prepareMeeting(s, v, at) : undefined,
     realtime: false,
     openai: false,
-    notice: linked
-      ? undefined
-      : 'Jira access is unavailable. Your private notebook and withdrawal controls still work.',
+    notice:
+      linked || v.privateOnly
+        ? undefined
+        : 'Jira access is unavailable. Your private notebook and withdrawal controls still work.',
   }
 }
 
@@ -68,6 +69,7 @@ export function save(
       'Your notebook has reached 500 notes. Remove a note before adding another.',
     )
   const note = createNote(text, v.role, at, source)
+  if (v.privateOnly) note.preview = []
   if (
     projectOnly(text) ||
     prior?.projectOnly ||
@@ -212,19 +214,23 @@ export function privacyCommand(
       reply: 'I removed that note and withdrew its contribution to any plan.',
     }
   }
-  if (
+  const askAboutSharing =
     /^(?:що (?:ти |ви )?(?:можеш|можете|будеш) (?:сказати|розповісти|передати|повідомити)|что (?:ты |вы )?(?:можешь|можете|будешь) (?:сказать|рассказать|передать|сообщить))(?: .*)?$/u.test(
       q,
-    )
-  )
-    return { reply: recall(s.notes[v.role], 'share', at) }
-  if (/^(?:please )?(?:share|tell the team|publish)\b/.test(q))
+    ) || /\bwhat (?:can|could|would|will|do) you (?:share|tell)\b/.test(q)
+  const publish = /^(?:please )?(?:share|tell the team|publish)\b/.test(q)
+  if (v.privateOnly && (askAboutSharing || publish))
+    return {
+      reply: 'This chat is private. No team updates are sent from here.',
+    }
+  if (askAboutSharing) return { reply: recall(s.notes[v.role], 'share', at) }
+  if (publish)
     return {
       reply:
         'I share confirmed project updates automatically. You can review the wording and time limit in My notes.',
     }
   if (
-    /\b(?:what (?:can|could|would|will) you (?:share|tell)|what (?:do you (?:remember|know)|did i say)|where (?:did (?:i|we) leave off|was i)|daily summary|weekly summary|monthly summary)\b/.test(
+    /\b(?:what (?:do you (?:remember|know)|did i say)|where (?:did (?:i|we) leave off|was i)|daily summary|weekly summary|monthly summary)\b/.test(
       q,
     )
   )

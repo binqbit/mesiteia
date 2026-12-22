@@ -9,7 +9,11 @@ import {
   readJiraBinding,
 } from '../../../libs/common/jira'
 
-import { handoffId } from '../../../libs/common/jira-handoff'
+import {
+  handoffId,
+  isPrivateAction,
+  privateBindingId,
+} from '../../../libs/common/jira-handoff'
 import { selectedWork } from './picker'
 import { emptyBoard, isRecord, isText, readBoard, type Reader } from './issues'
 export type Context = {
@@ -19,27 +23,13 @@ export type Context = {
 }
 
 // Nest performs full action validation. Reject local-only actions before consulting Jira.
-const allowedActions: ReadonlySet<string> = new Set<Action['type']>([
-  'message',
-  'save',
-  'forget',
+const teamActions: ReadonlySet<string> = new Set<Action['type']>([
   'share',
   'withdraw',
   'standup',
   'decision',
   'schedule',
-  'call',
-  'end',
-  'cancelTask',
-  'forgetTask',
-  'readConversation',
-  'forgetChat',
-  'forgetPersonal',
-  'context',
-  'timeZone',
   'colleague',
-  'deleteConversation',
-  'history',
 ])
 
 function readOperation(payload: unknown) {
@@ -58,10 +48,59 @@ function readOperation(payload: unknown) {
     path === '/api/action' &&
     isRecord(body) &&
     isText(body.type, 64) &&
-    allowedActions.has(body.type)
+    (isPrivateAction(body) || teamActions.has(body.type))
   )
     return { method, path, body }
   throw new Error('Unsupported command')
+}
+
+async function projection(
+  selection: unknown,
+  operation: ReturnType<typeof readOperation>,
+  context: Context,
+  binding: string,
+  key: Buffer,
+  read: Reader,
+) {
+  const { installationId, cloudId, actor } = context
+  if (!installationId || !cloudId || !actor)
+    throw new Error('Invalid installation')
+  if (binding !== 'discover' && selection !== undefined)
+    throw Error('Unexpected selection')
+  // The reserved ticket selects a mode only. The resolver supplies all identity.
+  if (isRecord(selection) && selection.ticket === 'private') {
+    if (
+      !Object.hasOwn(selection, 'ticket') ||
+      Object.keys(selection).length !== 1 ||
+      (operation.path === '/api/action' && !isPrivateAction(operation.body))
+    )
+      throw new Error('Invalid private command')
+    return {
+      privateOnly: true,
+      role: 'maya',
+      bindingId: privateBindingId(actor),
+      names: { maya: 'You' },
+      issues: [],
+    }
+  }
+  const selected =
+    binding === 'discover' ? selectedWork(selection, key, context) : undefined
+  const config = selected?.config ?? readJiraBinding(binding)
+  const roster = jiraRoster(config)
+  const role = selected?.role ?? roster.find((p) => p.accountId === actor)?.role
+  if (!role || cloudId !== config.cloudId)
+    throw new Error('Invalid installation')
+  // Playback controls never need Jira data. Reuse the authenticated binding.
+  const board =
+    operation.path === '/api/call-controls'
+      ? emptyBoard(roster)
+      : await readBoard(config, roster, role, read, selected?.expected)
+  return {
+    role,
+    bindingId: selected ? handoffId(selected.handoff) : jiraBindingId(config),
+    handoff: selected?.handoff,
+    ...board,
+  }
 }
 
 export async function signCommand(
@@ -73,43 +112,31 @@ export async function signCommand(
 ) {
   const operation = readOperation(payload)
   const key = readBridgeKey(secret)
-  const selected =
-    binding === 'discover'
-      ? selectedWork(
-          isRecord(payload) ? payload.selection : undefined,
-          key,
-          context,
-        )
-      : undefined
-  if (!selected && isRecord(payload) && payload.selection !== undefined)
-    throw Error('Unexpected selection')
-  const config = selected?.config ?? readJiraBinding(binding)
+  const work = await projection(
+    isRecord(payload) ? payload.selection : undefined,
+    operation,
+    context,
+    binding,
+    key,
+    read,
+  )
   const { installationId, cloudId, actor } = context
-  const roster = jiraRoster(config)
-  const role = selected?.role ?? roster.find((p) => p.accountId === actor)?.role
-  if (!role || !installationId || cloudId !== config.cloudId)
-    throw new Error('Invalid installation')
-  // Playback controls never need Jira data. Reuse the authenticated binding.
-  const board =
-    operation.path === '/api/call-controls'
-      ? emptyBoard(roster)
-      : await readBoard(config, roster, role, read, selected?.expected)
   const json = JSON.stringify({
     installationId,
     cloudId,
     actor,
-    role,
-    bindingId: selected ? handoffId(selected.handoff) : jiraBindingId(config),
-    handoff: selected?.handoff,
     ...operation,
-    ...board,
+    ...work,
     issuedAt: Date.now(),
     nonce: randomUUID(),
   })
   return {
     json,
     signature: commandMac(key, json).toString('base64'),
-    accessLost: operation.path !== '/api/call-controls' && !board.issues.length,
+    accessLost:
+      !work.privateOnly &&
+      operation.path !== '/api/call-controls' &&
+      !work.issues.length,
   }
 }
 

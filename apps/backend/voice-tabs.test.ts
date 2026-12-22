@@ -154,4 +154,18 @@ test('a verified LIVE handoff admits one audio offer and only controls for its c
   assert.equal((await start(stale)).status, 403)
   clock.mock.restore()
   assert.equal(execute.mock.callCount(), 1)
+  signed.privateOnly = true
+  signed.bindingId = 'personal'
+  signed.names = { maya: 'You' }
+  // A mixed handoff/private scope must never receive a tab.
+  assert.equal((await link()).status, 422)
+  allowed = false
+  const personal = await grant()
+  assert.equal((await start(personal)).status, 200)
+  assert.equal((await start(personal)).status, 403)
+  const [newSpace, privateViewer] = execute.mock.calls[1].arguments
+  assert.notEqual(newSpace, space)
+  assert.ok(privateViewer)
+  assert.equal(privateViewer.privateOnly, true)
+  assert.deepEqual(privateViewer.issues, [])
 })

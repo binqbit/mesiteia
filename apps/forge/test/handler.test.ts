@@ -3,6 +3,7 @@ import { createHmac, randomBytes } from 'node:crypto'
 import { test, type TestContext } from 'node:test'
 import { NeedsAuthenticationError } from '@forge/api'
 import type { JiraPicker } from '../../../libs/common/jira-picker'
+import { privateBindingId } from '../../../libs/common/jira-handoff'
 import { handler } from '../src/index'
 import { forgePlatform } from './platform'
 
@@ -75,6 +76,90 @@ function runtime(t: TestContext, currentIssue?: { id: string; key: string }) {
   }
   return { requests, responses, invoke, choose, key }
 }
+
+test('private chat and voice are scoped to the Jira principal even without assignments', async (t) => {
+  const { requests, responses, invoke } = runtime(t)
+  responses.push(Response.json({ issues: [] }))
+  assert.deepEqual(await invoke('jiraWork'), {
+    mode: 'select',
+    issues: [],
+    pairs: [],
+    more: false,
+    privateAvailable: true,
+  })
+  const state = { method: 'GET', path: '/api/state' }
+  for (const command of [
+    state,
+    { ...action, body: { type: 'message', text: 'Hello' } },
+    { ...action, body: { type: 'call', sdp: 'audio' } },
+    { ...action, path: '/api/call-controls', body: { id: 'call', after: 0 } },
+    { ...action, body: { type: 'end', id: 'call' } },
+    { ...action, path: '/api/voice-link', body: {} },
+  ]) {
+    responses.push(Response.json({ state: { mode: 'LIVE' } }))
+    await invoke('api', {
+      ...command,
+      selection: { ticket: 'private' },
+      actor: peer,
+      role: 'sam',
+      cloudId: 'forged',
+      issues: [issue(true)],
+    })
+    const request = requests.at(-1)!
+    assert.equal(request.target.remote, 'mesiteia-api')
+    const signed = JSON.parse(String(request.init.body))
+    assert.equal(signed.privateOnly, true)
+    assert.equal(signed.bindingId, privateBindingId(viewer))
+    assert.equal(signed.actor, viewer)
+    assert.equal(signed.cloudId, 'site')
+    assert.equal(signed.role, 'maya')
+    assert.deepEqual(signed.names, { maya: 'You' })
+    assert.deepEqual(signed.issues, [])
+    assert.equal(signed.handoff, undefined)
+  }
+  responses.push(Response.json({ state: { mode: 'LIVE' } }))
+  await invoke('api', { ...state, selection: { ticket: 'private' } }, peer)
+  const other = JSON.parse(String(requests.at(-1)!.init.body))
+  assert.notEqual(other.bindingId, privateBindingId(viewer))
+  assert.equal(other.bindingId, privateBindingId(peer))
+  assert.equal(requests.filter((r) => r.target.remote === 'jira').length, 1)
+})
+
+test('a private ticket cannot select teammates, issue data or a fixed workspace', async (t) => {
+  const { requests, invoke } = runtime(t)
+  const selection = { ticket: 'private' }
+  const state = { method: 'GET', path: '/api/state', selection }
+  for (const extra of [
+    { actor: peer },
+    { shortcut: 'READ-1' },
+    { role: 'maya' },
+  ])
+    await assert.rejects(
+      invoke('api', { ...state, selection: { ...selection, ...extra } }),
+      /Check Mesiteia access/,
+    )
+  for (const type of [
+    'share',
+    'withdraw',
+    'standup',
+    'decision',
+    'schedule',
+    'colleague',
+  ])
+    await assert.rejects(
+      invoke('api', { ...action, selection, body: { type } }),
+      /Check Mesiteia access/,
+    )
+  process.env.MESITEIA_JIRA_BINDING = JSON.stringify({
+    cloudId: 'site',
+    maya: peer,
+    sam: viewer,
+    search: 'READ-1',
+    adapter: 'READ-2',
+  })
+  await assert.rejects(invoke('api', state), /Check Mesiteia access/)
+  assert.equal(requests.length, 0)
+})
 
 test('the registered resolver discovers as the principal and signs only viewer fields after both Jira checks', async (t) => {
   const { requests, responses, choose, invoke, key } = runtime(t)
@@ -217,8 +302,27 @@ test('discovery preserves the SDK consent signal but hides Jira errors and rejec
     new Response('Private upstream error', { status: 503 }),
   )
   await assert.rejects(invoke('jiraWork'), NeedsAuthenticationError)
-  assert.deepEqual(await invoke('jiraWork'), { mode: 'unavailable' })
+  assert.deepEqual(await invoke('jiraWork'), {
+    mode: 'unavailable',
+    privateAvailable: true,
+  })
   assert.equal(requests.length, 2)
+  // Losing Jira search does not revoke the actor's private assistant. A
+  // normal private refusal should leave the chat open without force-refresh.
+  const message = 'The voice allowance is low.'
+  responses.push(Response.json({ statusCode: 422, message }, { status: 422 }))
+  assert.deepEqual(
+    await invoke('api', {
+      ...action,
+      selection: { ticket: 'private' },
+      body: { type: 'call', sdp: 'audio' },
+    }),
+    { message },
+  )
+  assert.equal(requests[2]!.target.remote, 'mesiteia-api')
+  process.env.FORGE_BRIDGE_SIGNING_KEY = ''
+  assert.deepEqual(await invoke('jiraWork'), { mode: 'unavailable' })
+  assert.equal(requests.length, 3)
 })
 
 function needsConsent() {
@@ -351,6 +455,7 @@ test('the issue action excludes closed, reassigned, inaccessible or replaced iss
     assert.deepEqual(await invoke('jiraWork'), {
       mode: 'select',
       focused: true,
+      privateAvailable: true,
       issues: [],
       pairs: [],
       more: false,
@@ -362,6 +467,7 @@ test('the issue action excludes closed, reassigned, inaccessible or replaced iss
   assert.deepEqual(await invoke('jiraWork'), {
     mode: 'unavailable',
     focused: true,
+    privateAvailable: true,
   })
   assert.ok(requests.every((r) => r.path.includes('/issue/READ-2?')))
 })
@@ -422,6 +528,7 @@ test('a malformed issue context cannot select a browser-supplied task or open a 
   assert.deepEqual(await invoke('jiraWork', { issue: adapter }), {
     mode: 'unavailable',
     focused: true,
+    privateAvailable: true,
   })
   process.env.MESITEIA_JIRA_BINDING = JSON.stringify({
     cloudId: 'site',
