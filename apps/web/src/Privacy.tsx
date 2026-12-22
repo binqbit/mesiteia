@@ -85,9 +85,9 @@ export function Privacy({ close, demo }: { close: () => void; demo: boolean }) {
       <p>
         <strong>Chat.</strong> Chat uses OpenAI when your workspace has a key and chat is enabled.
         Messages, excerpts, teammate names, recent agent replies, up to six recent notes, personal
-        summaries, task updates, work items, a plan and one previous exchange may go to OpenAI.
-        Rule-based chat runs locally. OpenAI features use the organizer’s paid allowance and are
-        subject to the provider’s data policies.
+        summaries, task updates, work items, a plan, one previous exchange and a short recap of this
+        chat’s topic may go to OpenAI. Rule-based chat runs locally. OpenAI features use the
+        organizer’s paid allowance and are subject to the provider’s data policies.
       </p>
     </Dialog>
   )

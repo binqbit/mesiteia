@@ -74,7 +74,12 @@ const command = z.discriminatedUnion('type', [
     language: language.optional(),
     useOpenAI: z.boolean().optional(),
     previous: z
-      .strictObject({ question: text, answer: text, context: z.hash('sha256') })
+      .strictObject({
+        question: text,
+        answer: text,
+        context: z.hash('sha256'),
+        topic: storedText.max(400).optional(),
+      })
       .optional(),
     text,
     excerpt: z.string().max(8000).optional(),

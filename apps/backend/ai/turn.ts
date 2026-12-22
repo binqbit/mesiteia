@@ -156,6 +156,12 @@ export async function completeText(
             await textMemory(q, allocation.space, updated, s, at),
             s.withdrawals?.[viewer.role],
           )
-    return { state: updated, reply: answer.reply, noteId, continuation }
+    return {
+      state: updated,
+      reply: answer.reply,
+      noteId,
+      continuation,
+      topic: continuation ? (answer.topic ?? undefined) : undefined,
+    }
   })
 }

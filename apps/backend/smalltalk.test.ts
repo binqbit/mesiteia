@@ -75,7 +75,16 @@ test('ordinary questions, creative requests and short follow-ups reach the conve
   }
   const first = await say(privateViewer, 'When should I call?')
   assert.ok(first.continuation)
-  for (const text of ['Today', 'Сьогодні', 'Цей тиждень', 'Вчера']) {
+  for (const text of [
+    'Today',
+    'Сьогодні',
+    'Цей тиждень',
+    'Вчера',
+    'На чому ми зупинились?',
+    'Where was I?',
+    'What did I say?',
+    'Where did we leave off?',
+  ]) {
     const result = await commands.execute(
       privateViewer.project,
       privateViewer,

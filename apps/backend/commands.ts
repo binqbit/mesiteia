@@ -364,7 +364,7 @@ export class Commands {
         }
       }
       if (a.type === 'message' && a.useOpenAI && this.config?.chat) {
-        const command = privacyCommand(s, v, a.text, at, a.source)
+        const command = privacyCommand(s, v, a.text, at, a.source, !!a.previous)
         if (command) {
           await persist(q, space, s)
           return {

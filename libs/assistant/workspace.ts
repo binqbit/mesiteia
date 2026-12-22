@@ -189,6 +189,7 @@ export function privacyCommand(
   text: string,
   at: number,
   source?: Note['source'],
+  followUp = false,
 ): Change | undefined {
   const q = text
     .toLowerCase()
@@ -237,6 +238,11 @@ export function privacyCommand(
       reply:
         'I share confirmed project updates automatically. You can review the wording and time limit in My notes.',
     }
+  if (
+    followUp &&
+    /^(?:what did i say|where (?:did (?:i|we) leave off|was i))$/.test(q)
+  )
+    return
   if (
     /^(?:what do you (?:remember|know)(?: about me)?|what did i say|where (?:did (?:i|we) leave off|was i)|(?:daily|weekly|monthly) summary)$/.test(
       q,

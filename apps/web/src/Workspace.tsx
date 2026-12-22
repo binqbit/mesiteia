@@ -84,7 +84,12 @@ export function Workspace({
   const screen = { state, go: navigate, run, busy }
   const updateNotes: ScreenProps['run'] = async (action, success) => {
     const result = await run(action, success)
-    if (result && (action.type === 'forgetChat' || action.type === 'forgetPersonal'))
+    if (
+      result &&
+      ['forgetChat', 'forgetPersonal', 'forget', 'forgetTask', 'deleteConversation'].includes(
+        action.type,
+      )
+    )
       markCleared((n) => n + 1)
     return result
   }
@@ -206,7 +211,7 @@ export function Workspace({
               </button>
             )}
             {!!(state.tasks?.length || state.history?.length) && (
-              <History {...screen} refresh={refresh} />
+              <History {...screen} run={updateNotes} refresh={refresh} />
             )}
             <ThemeToggle />
             {visible && !callMode && (
@@ -438,7 +443,8 @@ export function Workspace({
             <p>
               OpenAI can receive your message, a file excerpt, up to six notes, personal summaries,{' '}
               {privateOnly ? 'and task updates.' : 'task updates, linked work and your plan.'} A
-              follow-up can include one previous typed exchange.
+              follow-up can include one previous typed exchange and a short recap of this chat’s
+              topic.
             </p>
           )}
           {!state.openai && (

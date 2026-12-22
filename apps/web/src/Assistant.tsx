@@ -41,7 +41,6 @@ type Turn = {
   noteId?: string
   planId?: string
   exchangeId?: string
-  continuation?: string
 }
 export type CallMode = 'realtime' | 'device' | null
 type AssistantProps = ScreenProps & {
@@ -125,6 +124,7 @@ export function Assistant({
 }: AssistantProps) {
   const [text, setText] = useState('')
   const [turns, setTurns] = useState<Turn[]>([])
+  const previous = useRef<Extract<Action, { type: 'message' }>['previous']>()
   const [language, setLanguage] = useState<LanguageState>()
   const [thinking, setThinking] = useState(false)
   const [file, setFile] = useState<Attachment>()
@@ -147,6 +147,7 @@ export function Assistant({
   // Removing memory also drops the previous-turn payload. Preserve unsent drafts.
   useEffect(() => {
     if (cleared) {
+      previous.current = undefined
       setTurns([])
       setLanguage(undefined)
     }
@@ -160,17 +161,11 @@ export function Assistant({
       text: question,
       source,
       useOpenAI: state.openai,
-      language,
+      ...(language && { language }),
     }
     if (source === 'chat' && file) action.excerpt = file.text
-    const previous = turns.at(-1)
-    if (source === 'chat' && !file && state.openai && previous?.continuation) {
-      action.previous = {
-        question: previous.question,
-        answer: previous.answer,
-        context: previous.continuation,
-      }
-    }
+    if (source === 'chat' && !file && state.openai && previous.current)
+      action.previous = previous.current
     setThinking(true)
     const result = await run(action)
     setThinking(false)
@@ -183,6 +178,17 @@ export function Assistant({
     const answer =
       result.reply ||
       localReply('I could not prepare a reply. Please review your notes.', responseLanguage)
+    // A standalone language change is about delivery, not a new subject.
+    if (!result.languageChangedOnly)
+      previous.current =
+        source === 'chat' && !file && !result.exchangeId && result.continuation
+          ? {
+              question,
+              answer,
+              ...(result.topic && { topic: result.topic }),
+              context: result.continuation,
+            }
+          : undefined
     const latest = result.state.standups[0]
     const planId = latest?.plan?.id
     setTurns((items) => [
@@ -195,7 +201,6 @@ export function Assistant({
         source,
         noteId: result.noteId,
         planId,
-        continuation: result.exchangeId ? undefined : result.continuation,
       },
     ])
     if (source === 'chat') {

@@ -353,3 +353,96 @@ test('only current private context can carry a previous typed exchange', async (
     /Unique previous/,
   )
 })
+
+test('a private topic carries choices through follow-ups without becoming a note, shared fact or stored memory', async (t) => {
+  const db = await openDatabase('memory://')
+  await migrate(db, 'LIVE')
+  t.after(() => db.close())
+  const privateViewer = {
+    role: 'maya' as const,
+    mode: 'LIVE' as const,
+    project: 'Private',
+    names: { maya: 'You' },
+    issues: [],
+    privateOnly: true as const,
+  }
+  const topic =
+    'Обговорюємо відпочинок на вихідних. Варіанти по порядку — гори або море.'
+  const inputs: Array<{ previous?: { topic?: string } }> = []
+  const commands = new Commands(db, config, async (_, init) => {
+    const body = JSON.parse(String(init?.body))
+    assert.equal(body.store, false)
+    assert.doesNotMatch(body.instructions, /Decide for the owner|# Project/)
+    const schema = body.text.format.schema
+    assert.equal(schema.properties.updates, undefined)
+    assert.ok(schema.required.includes('topic'))
+    inputs.push(JSON.parse(body.input))
+    return Response.json({
+      id: crypto.randomUUID(),
+      status: 'completed',
+      usage: { input_tokens: 100, output_tokens: 20 },
+      output: [
+        {
+          type: 'message',
+          content: [
+            {
+              type: 'output_text',
+              text: JSON.stringify({
+                reply: 'Що тобі ближче?',
+                note: null,
+                memory: null,
+                topic,
+              }),
+            },
+          ],
+        },
+      ],
+    })
+  })
+  const send = (text: string, rest: object = {}) =>
+    commands.execute(
+      'private',
+      privateViewer,
+      parseCommand({
+        type: 'message',
+        source: 'chat',
+        requestId: crypto.randomUUID(),
+        useOpenAI: true,
+        text,
+        ...rest,
+      }),
+    )
+  const result = await send('Гори чи море на вихідні?')
+  assert.equal(result.topic, topic)
+  assert.ok(result.continuation)
+  assert.doesNotMatch(JSON.stringify(result.state), /відпочинок/)
+  assert.deepEqual(result.state.notes, [])
+  const previous = {
+    topic,
+    context: result.continuation,
+    question: 'Не знаю.',
+    answer: result.reply,
+  }
+  const next = await send('Мабуть, другий варіант.', { previous })
+  assert.equal(inputs[1].previous?.topic, topic)
+  assert.deepEqual(next.state.context?.chat, [])
+  const file = await send('Поясни текст.', { previous, excerpt: 'File text' })
+  assert.equal(inputs[2].previous, undefined)
+  assert.equal(file.topic, undefined)
+  assert.equal(file.continuation, undefined)
+  await send('Уточни.', { previous: { ...previous, context: '0'.repeat(64) } })
+  assert.equal(inputs[3].previous, undefined)
+  const declined = await send('Do not remember this conversation.', {
+    previous,
+  })
+  assert.equal(declined.continuation, undefined)
+  assert.equal(declined.topic, undefined)
+  assert.throws(() =>
+    parseCommand({
+      type: 'message',
+      requestId: crypto.randomUUID(),
+      text: 'One more',
+      previous: { ...previous, topic: 'x'.repeat(401) },
+    }),
+  )
+})

@@ -144,7 +144,13 @@ export function periodReply(
   followUp = false,
 ) {
   const value = text.trim().toLowerCase()
-  if (followUp && /^morning[.!? ]*$/.test(value)) return
+  if (
+    followUp &&
+    /^(?:morning|where did we leave off|на чому ми зупинились|на чём мы остановились)[.!? ]*$/u.test(
+      value,
+    )
+  )
+    return
   if (
     /^(?:good morning|morning|доброго ранку|добрий ранок|доброе утро|что (?:там )?(?:было )?на дейлике|what happened (?:at|in) (?:the )?standup|що (?:там )?(?:було )?на дейліку)[!.? ]*$/u.test(
       value,

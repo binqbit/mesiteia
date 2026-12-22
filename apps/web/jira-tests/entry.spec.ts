@@ -989,3 +989,48 @@ for (const microphone of ['*', "'none'"]) {
     },
   )
 }
+
+test('a language correction leaves the active topic intact and New chat clears it', async ({
+  page,
+}) => {
+  const topic = 'Weekend options in order — mountains or sea.'
+  const continuation = '1'.repeat(64)
+  const { commands } = await frame(
+    page,
+    () => noTasks,
+    ({ body }) => {
+      if (body?.type !== 'message') return { state: privateState }
+      if (body.text === 'Українською, будь ласка.')
+        return {
+          state: privateState,
+          languageChangedOnly: true,
+          language: { language: 'uk' },
+          reply: 'Добре.',
+        }
+      return { state: privateState, continuation, topic, reply: 'Which do you prefer?' }
+    },
+  )
+  await button(page, 'Open private assistant').click()
+  const send = async (text: string) => {
+    await page.getByLabel('Message your assistant').fill(text)
+    await button(page, 'Send message').click()
+    await expect(page.getByLabel('Message your assistant')).toHaveValue('')
+  }
+  await send('Mountains or sea?')
+  await send('Українською, будь ласка.')
+  await send('Другий варіант.')
+  expect(commands.at(-1)?.body).toMatchObject({
+    text: 'Другий варіант.',
+    language: { language: 'uk' },
+    previous: {
+      question: 'Mountains or sea?',
+      answer: 'Which do you prefer?',
+      context: continuation,
+      topic,
+    },
+  })
+  await button(page, 'New chat').click()
+  await send('Привіт!')
+  expect(commands.at(-1)?.body).not.toHaveProperty('previous')
+  expect(commands.at(-1)?.body).not.toHaveProperty('language')
+})
