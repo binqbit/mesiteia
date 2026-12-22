@@ -5,6 +5,7 @@ import {
   playbackLanguage,
   languageEvidence,
   languageInstructions,
+  switchOnly,
   type LanguageState,
 } from './language'
 
@@ -16,6 +17,104 @@ function trace(...turns: string[]) {
 const uk = 'Привіт, допоможи мені спланувати завдання на цей тиждень.'
 const en = 'We need to talk about the current plan for this week.'
 const ru = 'Я хочу поговорить с тобой про мои задачи на сегодня.'
+
+test('short conversation can settle the language after a borrowed greeting', () => {
+  const hello = advanceLanguage(undefined, 'Hello!')
+  const check = advanceLanguage(hello, 'Чуєш мене?')
+  assert.deepEqual(check, { language: 'uk', tentative: true })
+  assert.deepEqual(advanceLanguage(check, 'А ти?'), { language: 'uk' })
+  assert.deepEqual(
+    trace('Привіт!', 'Как ты?', 'А у тебя?', 'Дуже добре', 'Thanks!'),
+    ['uk', 'ru', 'ru', 'ru', 'ru'],
+  )
+  for (const noise of [
+    'Алло',
+    'Yo',
+    'Ем…',
+    'Ясно',
+    'Ну, угу',
+    'Lol',
+    'Я тут',
+  ]) {
+    assert.equal(advanceLanguage(undefined, noise).language, undefined, noise)
+    assert.deepEqual(advanceLanguage(hello, noise), hello, noise)
+  }
+})
+
+test('Ukrainian and Russian small talk follow sentence cues instead of shared words and product names', () => {
+  for (const [text, code] of [
+    ['Я тебе чую', 'uk'],
+    ['А у тебе?', 'uk'],
+    ['А в тебе?', 'uk'],
+    ['А у тебя?', 'ru'],
+    ['Як у тебе?', 'uk'],
+    ['Слухай', 'uk'],
+    ['Ну шо там?', 'uk'],
+    ['Добре', 'uk'],
+    ['Слухай, я тестую new search interface for application', 'uk'],
+    ['У мене bug в single sign on', 'uk'],
+    ['Я тебе добре чую', 'uk'],
+    ['Алло, чутно?', 'uk'],
+    ['Как тебя слышно?', 'ru'],
+    ['Я тебя слышу', 'ru'],
+    ['Ну, в общем, я хочу просто побалакати', 'uk'],
+    ['Давай поговоримо', 'uk'],
+    ['Мне просто скучно', 'ru'],
+    ['Не знам как си днес', 'bg'],
+    ['Я размаўляю па-беларуску', 'be'],
+  ])
+    assert.equal(languageEvidence(text).language, code, text)
+})
+
+test('a spoken correction applies right away without consuming a follow-up question', () => {
+  for (const [turn, code] of [
+    ['Ні, українською!', 'uk'],
+    ['Ні, давай краще українською.', 'uk'],
+    ['Я хочу, щоб ти розмовляв українською.', 'uk'],
+    ['Перемкни мову на українську.', 'uk'],
+    ['Давай спілкуватись українською мовою.', 'uk'],
+    ['Розмовляй українською, а не російською.', 'uk'],
+    ['Я ж просив говорити українською.', 'uk'],
+    ['Не російською, а українською!', 'uk'],
+    ['Не на русском, а на украинском.', 'uk'],
+    ['По-русски, пожалуйста.', 'ru'],
+    ['На английском!', 'en'],
+    ['No, English please.', 'en'],
+    ['Speak Ukrainian, not Russian.', 'uk'],
+  ]) {
+    assert.equal(switchOnly(turn), code, turn)
+    assert.deepEqual(
+      advanceLanguage({ language: 'es' }, turn),
+      { language: code },
+      turn,
+    )
+  }
+  for (const turn of [
+    'Відповідай, будь ласка, українською, як у тебе справи?',
+    'Ні, українською! Що ти робиш?',
+    'Please speak Ukrainian and tell me about the weather.',
+    'Давай українською і розкажи мені щось цікаве.',
+  ]) {
+    assert.equal(switchOnly(turn), undefined, turn)
+    assert.deepEqual(
+      advanceLanguage({ language: 'ru' }, turn),
+      { language: 'uk' },
+      turn,
+    )
+  }
+  for (const turn of [
+    'Не на русском.',
+    'No English!',
+    'Не говори українською.',
+    'Він каже, давай українською.',
+    'Speak Russian, if someone else joins.',
+    'Please translate “Говори українською” into French.',
+    'Я вчуся розмовляти українською.',
+  ]) {
+    assert.equal(languageEvidence(turn).explicit, false, turn)
+    assert.equal(switchOnly(turn), undefined, turn)
+  }
+})
 
 test('the first substantive turn outweighs a greeting, even after mixed technical terminology', () => {
   assert.deepEqual(
@@ -97,6 +196,9 @@ test('a direct request applies immediately and only the final explicit request w
     ['Говори зі мною на українській мові.', 'uk'],
     ['Добре, давай англійською.', 'en'],
     ['Давай поговорим на русском.', 'ru'],
+    ['Давай пообщаемся на русском.', 'ru'],
+    ['Добре, тоді українською.', 'uk'],
+    ['Давай поспілкуємось англійською.', 'en'],
     ['Please reply in Ukrainian.', 'uk'],
     ['Відповідай мені англійською, будь ласка.', 'en'],
     ['Говори со мной по-русски.', 'ru'],

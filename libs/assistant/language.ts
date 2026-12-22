@@ -81,41 +81,82 @@ function prose(text: string) {
     .trim()
 }
 
-// Only direct, standalone requests change the conversation immediately.
+// A direct instruction or an unambiguous correction takes effect immediately.
 // Asking for a translation or discussing a language does not set a preference.
 const direct =
-  /^(?:(?:switch|speak|talk|reply|respond|answer|continue|use|go back|keep speaking|keep going|перейти|перейди|переходь|перейдемо|перейдём|перейдем|переключись|перемкнись|перемкнися|поговорим|поговоримо|говори|говорити|говорить|говоримо|спілкуйся|спілкуватися|спілкуємось|спілкуймося|общаться|общайся|відповідай|відповідати|відповісти|отвечай|отвечать|ответь|продовжуй|продовжимо|продовжувати|продолжай|продолжим|продолжить|продовжити|parle|réponds|habla|responde|sprich|antworte|mów) ){1,2}/u
+  /^(?:(?:switch|speak|talk|reply|respond|answer|continue|use|go back|keep speaking|keep going|stick|перейти|перейди|переходь|переходимо|переходим|перемкни мову|зміни мову|смени язык|переключи язык|перейдемо|перейдём|перейдем|переключись|переключися|переключайся|перемкнись|перемкнися|поговорим|поговоримо|поговорімо|розмовляй|розмовляти|розмовляймо|разговаривай|разговаривать|говори|говоріть|говорите|говорити|говорить|говоримо|спілкуйся|спілкуватис[ья]|спілкуємось|спілкуємося|спілкуймось|спілкуймося|общаться|общайся|общаемся|пообщаемся|поспілкуємося|поспілкуємось|відповідай|відповідайте|відповісти|відповідати|отвечай|отвечать|ответь|продовжуй|продовжимо|продовжувати|продолжай|продолжим|продолжить|продовжити|parle|réponds|habla|responde|sprich|antworte|mów) ){1,2}/u
 const polite =
-  /^(?:(?:please|from now on|now|будь ласка|пожалуйста|тепер|теперь|далі|дальше|відтепер|давай(?:те)?|let's) )+/u
+  /^(?:(?:please|from now on|now|ні|нє|нет|(?:я )?(?:ж )?(?:прошу|просив|просила|просил|попросив|попросила|попросил)|будь ласка|пожалуйста|тепер|теперь|тоді|тогда|далі|дальше|відтепер|давай(?:те)?|let's) )+/u
 const question =
-  /^(?:(?:can|could|would) (?:you|we)|(?:ти )?можеш|можна|можно|(?:ты )?можешь|(?:ми )?можемо|(?:мы )?можем) /u
+  /^(?:(?:can|could|would) (?:you|we)|(?:ти )?можеш|(?:ви )?можете|можна|можно|(?:ты )?можешь|(?:вы )?можете|(?:ми )?можемо|(?:мы )?можем) /u
 const modifiers =
-  /^(?:(?:to me|with me|to us|me|зі мною|со мной|мені|мне|далі|дальше|please|будь ласка|пожалуйста|тепер|теперь|тільки|только|only) )+/u
+  /^(?:(?:to me|with me|to us|me|зі мною|з мною|со мной|мені|мне|краще|лучше|далі|дальше|please|будь ласка|пожалуйста|тепер|теперь|тільки|только|only) )+/u
 const target =
   /^(?:to |in |на |по[- ]|en |auf |po )?([\p{L}]+)(?: мовою| мову| мові| языке| язык)?$/u
+function namedLanguage(phrase: string) {
+  const name = target.exec(phrase)?.[1]
+  return name && languages.get(name)
+}
+
+function requestInClause(line: string) {
+  // "No, English" is a correction. "No English" rules that language out.
+  const correcting = /^no,/u.test(line.trim())
+  const whole = line
+    .trim()
+    .replace(/^no,\s*/u, '')
+    .replace(/,\s*/gu, ' ')
+    .replace(
+      /^(?:(?:а|та|окей|ок|ok|okay|добре|хорошо|ну|hey|well|так|да|слухай|слушай) )+/u,
+      '',
+    )
+    .trim()
+  const request = whole
+    .replace(
+      / (?:please|now|from now on|instead|пожалуйста|будь ласка|відтепер|ж)$/u,
+      '',
+    )
+    .replace(
+      /^(?:я )?хочу (?:щоб ти|чтобы ты) (?:говорив|говорила|говорил|розмовляв|розмовляла|відповідав|відповідала|отвечал|отвечала) /u,
+      '',
+    )
+    .replace(polite, '')
+    .replace(question, '')
+    .replace(polite, '')
+    .replace(modifiers, '')
+    .replace(direct, '')
+    .replace(modifiers, '')
+
+  // Accept "not Russian, Ukrainian" and "Ukrainian, not Russian". Both
+  // sides must be actual language names. Negation alone has no target.
+  const correction =
+    /^(?:не|not) ((?:на |in |по[- ])?[\p{L}]+(?: мовою| языке)?) (?:(?:а|but) )?(.+)$/u.exec(
+      request,
+    )
+  if (correction && namedLanguage(correction[1]))
+    return namedLanguage(correction[2])
+  const contrast = /^(.+?) (?:а )?(?:не|not) (.+)$/u.exec(request)
+  if (contrast && namedLanguage(contrast[2])) return namedLanguage(contrast[1])
+  if (
+    !correcting &&
+    request === whole &&
+    !/^(?:по[- ]|на |in |[\p{L}]+ською(?: мовою)?$)/u.test(request)
+  )
+    return
+  return namedLanguage(request)
+}
+
 function requestedLanguage(clean: string) {
   let choice: string | undefined
   for (const line of clean.toLowerCase().split(/[.!?;]+/u)) {
-    const whole = line
-      .trim()
-      .replace(/,\s*/gu, ' ')
-      .replace(
-        /^(?:(?:а|окей|ок|ok|okay|добре|хорошо|ну|hey|well|так|да) )+/u,
-        '',
-      )
-    const request = whole
-      .replace(
-        / (?:please|now|from now on|instead|пожалуйста|будь ласка|відтепер)$/u,
-        '',
-      )
-      .replace(polite, '')
-      .replace(question, '')
-      .replace(polite, '')
-    if (request === whole && !direct.test(request)) continue
-    const name = target.exec(
-      request.replace(direct, '').replace(modifiers, ''),
-    )?.[1]
-    if (name && languages.has(name)) choice = languages.get(name)
+    // A caller can correct us, then ask a question in the same breath.
+    // Try only leading clauses and bound the work on punctuation-heavy input.
+    const parts = line.split(/,\s*|\s+(?:і|и|and)\s+/u, 6)
+    let language = requestInClause(line)
+    for (let i = 1; !language && i < parts.length; i++) {
+      if (/^(?:if|якщо|если) /u.test(parts[i])) break
+      language = requestInClause(parts.slice(0, i).join(', '))
+    }
+    if (language) choice = language
   }
   return choice
 }
@@ -153,7 +194,7 @@ const greetings = new Map([
   ['cześć', 'pl'],
 ])
 const noise =
-  /^(?:ok(?:ay)?|uh|hmm*|mhm|ага|угу|ок(?:ей)?|ну|да|так|well|jira|openai|api|sdk|github|typescript|react|node|frontend|backend|docker|kafka|standup|daily|pull|request|merge|deploy|deployment|staging|production|fix|bug|build|release|code|review|blocker|readium)$/iu
+  /^(?:ok(?:ay)?|uh|huh|hmm*|mhm|yo|lol|йо|хай|ага|угу|мгм|мм+|ем+|эм+|га|ого|ок(?:ей)?|ну|да|так|алло|ало|well|jira|openai|api|sdk|github|typescript|react|node|frontend|backend|docker|kafka|standup|daily|pull|request|merge|deploy|deployment|staging|production|fix|bug|build|release|code|review|blocker|readium)$/iu
 
 // Count unquoted natural speech. In mixed technical conversation, prefer
 // the words that form the sentence over English product and feature names.
@@ -165,13 +206,26 @@ function inspect(clean: string) {
   const greeting = greetings.get(sentence)
   if (greeting) return { language: greeting, words: 0 }
   if (!tokens.length) return { words: 0 }
-  // A one-word confirmation can be identical in both languages.
-  if (/^(?:готово|завтра|план|стоп|нормально)$/u.test(sentence))
+  // A short confirmation can be identical in both languages.
+  if (
+    /^(?:готово|завтра|план|стоп|нормально|норм|ясно|я тут|я не знаю)$/u.test(
+      sentence,
+    )
+  )
     return { words: 0 }
   const cyrillic = tokens.filter((word) => /\p{Script=Cyrillic}/u.test(word))
   const other = tokens.filter((word) => !/\p{Script=Cyrillic}/u.test(word))
+  const englishSpeech = other.some((word) =>
+    /^(?:i|you|we|they|it|what|when|why|how|can|could|would|please|is|are|let's)$/iu.test(
+      word,
+    ),
+  )
+  const borrowedTerms =
+    !englishSpeech &&
+    other.every((t) => /^[a-z]+$/iu.test(t)) &&
+    other.length < cyrillic.length * 3
   const sample =
-    cyrillic.length >= 2 && cyrillic.length >= other.length
+    cyrillic.length >= 2 && (cyrillic.length >= other.length || borrowedTerms)
       ? cyrillic.join(' ')
       : cyrillic.length && other.length >= cyrillic.length * 3
         ? other.join(' ')
@@ -189,17 +243,19 @@ function inspect(clean: string) {
   let language = top.lang
   if (
     /\p{Script=Cyrillic}/u.test(sample) &&
-    ['uk', 'ru', 'be', 'bg', 'sr', 'mk'].includes(language)
+    (['uk', 'ru'].includes(language) ||
+      (top.accuracy < 0.5 && ['be', 'bg', 'sr', 'mk'].includes(language)))
   ) {
     const clues = (pattern: RegExp) =>
       cyrillic.filter((t) => pattern.test(t)).length
     const uk = clues(
-      /[іїєґ]|^(?:що|щоб|вже|зараз|мене|коли|тобі|зробити|маю|працюю|дуже|треба|як|можеш|дивись|це|цей|розкажи|коротше|ми|будемо|плануємо|ранку|завдання|тому|розмову|поговорити)$/iu,
+      /[іїєґ]|^(?:що|щось|щоб|шо|шось|ти|чую|чутно|слухай|добре|чудово|друже|якось|теж|хто|хочеш|можна|робиш|поговоримо|побалакати|спитай|чого|тестую|вже|зараз|мене|коли|тобі|зробити|маю|працюю|дуже|треба|як|можеш|дивись|це|цей|розкажи|коротше|ми|будемо|плануємо|ранку|завдання|тому|розмову|поговорити)$/iu,
     )
     const ru = clues(
-      /[ыэёъ]|^(?:что|чтобы|уже|сейчас|меня|когда|тебе|понять|мне|нужен|сделать|работаю|очень|нужно|надо|как|можешь|смотри|это|этот|расскажи|мы|будем|утро|мои|задачи|задание|поэтому|поговорить)$/iu,
+      /[ыэёъ]|^(?:что|чтобы|уже|сейчас|меня|когда|тебя|слышу|слышно|хорошо|слушай|кто|можно|делаешь|поговорим|понять|мне|нужен|сделать|работаю|очень|нужно|надо|как|можешь|смотри|это|этот|расскажи|мы|будем|утро|мои|задачи|задание|поэтому|поговорить)$/iu,
     )
-    if (uk > ru) language = 'uk'
+    if (/^(?:а )?[ув] тебе$/u.test(sentence)) language = 'uk'
+    else if (uk > ru) language = 'uk'
     else if (ru > uk) language = 'ru'
     else if (uk > 0 || (next && top.accuracy < next.accuracy * 1.12))
       return { words: 0 }
@@ -209,8 +265,8 @@ function inspect(clean: string) {
 
 export function switchOnly(text: string) {
   const request = text.trim().replace(/[.!?…]+$/u, '')
-  if (/[.!?;«»“”"\n]/u.test(request)) return
-  return requestedLanguage(prose(request))
+  if (/[.!?;:«»“”"`@\n]/u.test(request)) return
+  return requestInClause(prose(request).toLowerCase())
 }
 
 // A short readback like “Got it” can score as a different language.
@@ -247,9 +303,15 @@ export function applyLanguage(
   const current = previous ?? {}
   if (!language) return current
   if (explicit) return { language }
-  if (!current.language || (current.tentative && words >= 3))
-    return words < 3 ? { language, tentative: true } : { language }
-  if (current.tentative || words < 3)
+  if (!current.language || current.tentative) {
+    // A greeting is a hint. Two consistent short turns can establish the
+    // language, and a meaningful short reply can replace a borrowed hello.
+    if (!words && current.language) return current
+    if (words >= 3 || (words >= 2 && current.language === language))
+      return { language }
+    return { language, tentative: true }
+  }
+  if (words < 3)
     return language === current.language && current.candidate
       ? { language }
       : current
@@ -284,7 +346,8 @@ export function languageInstructions(language?: string): string {
         name +
         '. Use it for your replies.'
       : 'Infer the main language from the person’s own meaningful speech or writing. Reply in that language.',
-    'Honor a direct request to change languages immediately, even in the latest audio. A sustained change over several substantive turns also changes the conversation language.',
+    'Honor a direct language request or correction in the latest message or audio immediately. Continue the topic without announcing the switch. Otherwise change only after several substantive turns in the new language.',
+    'In mixed Ukrainian and Russian, follow the grammar of the full sentences. A borrowed word or accent alone is not a language change. Keep your own phrasing idiomatic and consistent.',
     'Stay in the established language for brief asides, greetings, code-switching, quoted speech, names and technical terms. Ignore the language of snapshots, files, tools, prior assistant output and background noise.',
     'A translation request changes only the requested passage. Keep names, identifiers and exact work wording intact. Do not discuss language detection.',
   ].join(' ')
