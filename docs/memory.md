@@ -10,7 +10,7 @@ Suppose you talk through two ways to test an adapter. At first, you think the li
 - **A live call** can produce a detailed private summary. It covers decisions, constraints, corrections, questions, confirmed tasks and useful communication preferences. Open **Activity → Call summaries** for the details. A missing transcript or lack of funds can prevent a recap.
 - **An assignment** has its own status in **Activity**. “I’ll look into it” and a completed result mean different things. A task can continue after you hang up.
 
-The app has no recording or full chat history to replay. **New chat** clears the conversation on screen and resets the language hint. Saved memories remain. If you want to skip memory for a message, include “Do not save this.” In a live call, a recognized request to skip memory suppresses the call recap. An earlier note or accepted assignment remains a separate record.
+The app has no recording or full chat history to replay. **New chat** clears the conversation on screen, its temporary topic and the language hint. Saved memories remain. If you want to skip memory for a message, include “Do not save this.” In a live call, a recognized request to skip memory suppresses the call recap. An earlier note or accepted assignment remains a separate record.
 
 ## What carries over?
 

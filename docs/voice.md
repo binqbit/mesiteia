@@ -10,11 +10,15 @@ Wait for **Mic on** and speak first. Try saying “Remember that I still need to
 
 **In a handoff, your agent can automatically share a short work update for 48 hours.** In this example, teammates can learn that the staging check is pending. The detailed call summary stays private. Say “Keep this private” in the same update to withhold it. Review the exact wording under **My notes → Shared details**. Choose **Review sharing → Withdraw sharing** to stop future use.
 
+## Try a casual conversation
+
+Say “I’m deciding between a walk by the sea and a hike. Which sounds better for a rainy day?” Then try “What about the second one?” The assistant should follow the options you gave it. You can also chat about something unrelated to work without asking for a note or a briefing.
+
 ## Which language will I hear?
 
 Start in the language you normally use. For example, you can plan your day in Ukrainian, mention a “pull request” and say “sounds good” without switching to English. You can ask for a translation and carry on in Ukrainian. Say “Let's switch to English” to change right away, or keep speaking English for a few turns.
 
-A live call starts with the main language of the current chat, if one is clear. The assistant listens for a change as you speak. Recognition can lag behind the audio. If a reply comes back in the wrong language, ask the assistant to switch. After a normal hangup, chat can follow the language you settled on during the call. **New chat** starts fresh.
+A live call starts with the main language of the current chat, if one is clear. The assistant listens for a change as you speak. Recognition can lag behind the audio. If a reply comes back in the wrong language, try “Давай українською” or “Please continue in English.” You can correct the language and ask a question in the same turn. If a name matters, check what the assistant heard. After a normal hangup, chat can follow the language you settled on during the call. **New chat** starts fresh.
 
 Local chat has built-in replies for common requests in English, Ukrainian and Russian. OpenAI handles open-ended conversation. Names, quoted notes, Jira titles and the exact wording of team updates can stay in their original language.
 
@@ -112,6 +116,8 @@ A Linux [Electron](desktop.md) session also connected to the real OpenAI Realtim
 A Chrome test on December 22 used the separate HTTPS tab, an isolated test identity and a synthetic microphone with the real OpenAI Realtime service. It confirmed two-way audio, playback, hangup and a saved recap. A separate short text request received a correct Ukrainian reply. The [clean Jira installation check](jira.md#clean-site-smoke-test) remains pending.
 
 An earlier live OpenAI Realtime check outside Jira used two synthetic spoken prompts in an isolated session. Chromium received and played both replies with a mute and unmute between prompts. This check did not use a physical microphone or speakers. A later check used a synthetic voice over a low hum. The assistant set reply volume to 40%, the browser opened the slider and the app saved a private summary. A spoken web request reached the worker. The live lookup had no confirmed result. A separate test with a simulated provider verified a cited result and a follow-up at a pause.
+
+A follow-up Realtime check used two synthesized Ukrainian questions about a cat and unrelated work context. The completed reply stayed in Ukrainian and on topic, but the service misheard the cat’s name. The first response hit the 320-token limit. The new 640-token limit and unchanged workspace reservation have automated coverage. The larger limit has not been tested in a live call.
 
 Mixed-language checks used simulated speech recognition, voices and OpenAI responses. They covered brief asides, translations, requests to switch, late transcripts and returning to chat. Live language switching, recognition quality, interruption timing and calls inside Jira still need testing with real devices.
 

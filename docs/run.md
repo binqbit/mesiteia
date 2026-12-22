@@ -93,7 +93,7 @@ Each [Realtime call](voice.md) needs $1.3312 in available allowance before conne
 
 The app estimates spending from reported usage and [provider prices](https://developers.openai.com/api/docs/pricing), valuing voice tokens at conservative audio rates. Check actual charges with the organizer. If a paid request has an uncertain outcome, Mesiteia keeps the reservation for review and does not automatically repeat the request.
 
-Paid chat can send a selected file excerpt, your first name, teammate names, issue keys, statuses, short issue summaries, the latest plan, snippets of six recent notes and highlights from calls, tasks, calendar summaries and recent agent replies. A follow-up can include one previous typed exchange while the relevant context still matches. The server sets `store: false` on Responses requests. See [OpenAI data controls](https://developers.openai.com/api/docs/guides/your-data).
+Paid chat can send a selected file excerpt, your first name, teammate names, issue keys, statuses, short issue summaries, the latest plan, snippets of six recent notes and highlights from calls, tasks, calendar summaries and recent agent replies. A follow-up can include one previous typed exchange and a short recap of the active topic while the relevant context still matches. The server sets `store: false` on Responses requests. See [OpenAI data controls](https://developers.openai.com/api/docs/guides/your-data).
 
 ### Follow a task after a call
 

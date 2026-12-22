@@ -32,7 +32,7 @@ The update leaves out the cause. People may still infer who was involved from th
 
 Guests in the [demo](run.md) can switch identities. Use fictional information. Alder and Birch keep separate notebooks, messages and standups. The session cookie restores your selected workspace. The browser keeps your theme preference. The [desktop app](desktop.md) starts a fresh guest session each launch and stores its notebook under the local OS account. It has its own allowance and history.
 
-Mesiteia uses your messages and recognized speech to follow your language. The current chat holds a language hint and counts for a possible switch. **New chat** resets them. The detector runs on the Mesiteia server without sending a separate request to a language service.
+Mesiteia uses your messages and recognized speech to follow your language. Your browser holds a language hint, counts for a possible switch and a short description of the active chat topic. **New chat** clears them. The topic description stays out of the saved notebook. The detector runs on the Mesiteia server without sending a separate request to a language service.
 
 In [Jira](jira.md), Forge reads your recent assignments and their blocking links with your Atlassian permissions. Opening a pair sends the selected keys, issue IDs, summaries, statuses, display names, your account ID and participant identifiers to Mesiteia. Only the integrator sees their optional backup. Each site, installation and handoff has separate notebooks. In a solo rehearsal, both roles belong to you and their memories stay separate.
 
@@ -54,7 +54,7 @@ With paid chat enabled, private notes, call summaries, task details and short ch
 
 ## What goes to OpenAI during a conversation?
 
-Paid chat can include your message, a selected file excerpt, teammate names, relevant work, recent notes and assignments, calendar highlights, your private cross-project preferences and availability, team answers, a plan and one previous exchange. On-device speech recognition sends text to the selected chat service.
+Paid chat can include your message, a selected file excerpt, teammate names, relevant work, recent notes and assignments, calendar highlights, your private cross-project preferences and availability, team answers, a plan, one previous typed exchange and a short description of the active topic. On-device speech recognition sends text to the selected chat service.
 
 A [Realtime call](voice.md) sends audio and a compact work and memory summary to OpenAI. The agent can look up more context as needed. Mesiteia holds turn text temporarily to prepare a private recap. It stores useful summaries, notes, tasks, team records and usage information. It does not archive audio, raw transcripts, original files or complete chats.
 
