@@ -58,7 +58,7 @@ function Call({ actions }: { actions: LiveActions }) {
           <small className="call-info" id="call-details">
             Audio goes to OpenAI · Private call summary · Workspace pays
             <br />
-            Your team may see work updates for 48 hours.
+            Only calls about linked Jira work can share updates with your team for 48 hours.
           </small>
         </>
       ) : (

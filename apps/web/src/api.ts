@@ -24,6 +24,13 @@ export type RequestScope = {
 
 const accessMessage =
   'Could not open this handoff. Check Jira permissions and the Mesiteia connection, then try again.'
+function accessFailure(selection?: JiraSelection) {
+  return new AccessError(
+    selection?.ticket === 'private'
+      ? 'Could not open your private assistant. Check the Mesiteia connection and try again.'
+      : accessMessage,
+  )
+}
 type Command = Action & { requestId: string }
 type ErrorResponse = { message: string }
 
@@ -88,6 +95,7 @@ function isPair(pair: JiraPair) {
     (pair.role === 'maya' || pair.role === 'sam') &&
     typeof pair.ticket === 'string' &&
     !!pair.ticket &&
+    pair.ticket !== 'private' &&
     (pair.solo === undefined || pair.solo === true)
   )
 }
@@ -98,11 +106,12 @@ export async function jiraWork(assigned: boolean): Promise<JiraPicker> {
     const work = await invoke<JiraPicker>('jiraWork', assigned ? { scope: 'assigned' } : {})
     if (!work || !('mode' in work)) return { mode: 'unavailable' }
     if (work.mode === 'fixed' || work.mode === 'configured') return work
-    if (work.mode === 'unavailable' && work.focused === true) return work
+    if (work.mode === 'unavailable') return work
     if (
       !assigned &&
       work.mode === 'direct' &&
       typeof work.ticket === 'string' &&
+      work.ticket !== 'private' &&
       /^[\w-]{1,8192}$/.test(work.ticket)
     )
       return { mode: 'direct', ticket: work.ticket }
@@ -136,7 +145,7 @@ async function forge(operation: Operation, selection?: JiraSelection): Promise<u
     result = await invoke<unknown>('api', selection ? { ...operation, selection } : operation)
   } catch {
     // Bridge diagnostics may contain information unsuitable for display.
-    throw new AccessError(accessMessage)
+    throw accessFailure(selection)
   }
   if (isErrorResponse(result) && 'refresh' in result && result.refresh === true)
     throw new RefreshRequired(result.message)
@@ -170,7 +179,7 @@ export async function openCallTab(
   if (!signal.aborted) await router.open(result.voiceLink)
 }
 
-function isResult(value: unknown): value is Result {
+function isResult(value: unknown, privateOnly: boolean): value is Result {
   if (!value || typeof value !== 'object' || !('state' in value)) return false
   const state = value.state as Result['state'] | undefined
   return (
@@ -183,13 +192,26 @@ function isResult(value: unknown): value is Result {
         /^(maya|sam|member-\d+)$/.test(key) && typeof value === 'string' && !!value.trim(),
     ) &&
     typeof state.names?.maya === 'string' &&
-    typeof state.names.sam === 'string' &&
-    typeof state.project === 'string' &&
-    typeof state.openai === 'boolean' &&
-    typeof state.realtime === 'boolean' &&
     Array.isArray(state.issues) &&
     Array.isArray(state.notes) &&
     Array.isArray(state.standups) &&
+    (privateOnly
+      ? state.privateOnly === true &&
+        state.role === 'maya' &&
+        state.project === 'Private' &&
+        state.names.maya === 'You' &&
+        Object.keys(state.names).length === 1 &&
+        state.issues.length === 0 &&
+        state.standups.length === 0 &&
+        !state.exchanges?.length &&
+        !state.preparation &&
+        !state.context?.briefing &&
+        !state.context?.personal?.length &&
+        !state.notes.some((note) => note?.sharedUntil)
+      : !state.privateOnly && typeof state.names.sam === 'string') &&
+    typeof state.project === 'string' &&
+    typeof state.openai === 'boolean' &&
+    typeof state.realtime === 'boolean' &&
     state.issues.every(
       (issue) => typeof issue?.key === 'string' && typeof issue.summary === 'string',
     ) &&
@@ -225,12 +247,11 @@ export async function request(
     : await local(body ? '/api/action' : '/api/state', body ? 'POST' : 'GET', body, scope)
   if (isErrorResponse(result)) throw new Error(result.message)
   if (
-    !isResult(result) ||
+    !isResult(result, hosted && scope.selection?.ticket === 'private') ||
     (hosted ? result.state.mode !== 'LIVE' : !['DEMO', 'TEST'].includes(result.state.mode))
   ) {
-    throw new AccessError(
-      hosted ? accessMessage : 'Open the local demo or use the Mesiteia app in Jira.',
-    )
+    if (hosted) throw accessFailure(scope.selection)
+    throw new AccessError('Open the local demo or use the Mesiteia app in Jira.')
   }
   if (
     !hosted &&

@@ -5,12 +5,14 @@ export function Privacy({ close, demo }: { close: () => void; demo: boolean }) {
     <Dialog title="Privacy policy" close={close}>
       {!demo && (
         <p>
-          <strong>Jira Cloud.</strong> Mesiteia reads linked work with Jira permissions. The
-          Mesiteia service receives selected issue keys, titles, statuses and participant
-          identities. Each participant’s access can be checked when a teammate opens the handoff.
-          Mesiteia never writes to Jira. If the embedded page blocks your microphone, you can open a
-          separate call tab. Keep the one-time link private. The tab asks for your microphone only
-          when you start the call.
+          <strong>Jira Cloud.</strong> The private assistant uses your Jira account and site to keep
+          a separate notebook. It does not receive task details or share updates with your team.
+          When you choose a handoff, Mesiteia reads linked work with Jira permissions. The Mesiteia
+          service receives selected issue keys, titles, statuses and participant identities. Each
+          participant’s access can be checked when a teammate opens the handoff. Mesiteia never
+          writes to Jira. If the embedded page blocks your microphone, you can open a separate call
+          tab. Keep the one-time link private. The tab asks for your microphone only when you start
+          the call.
         </p>
       )}
       {demo && (
@@ -59,8 +61,8 @@ export function Privacy({ close, demo }: { close: () => void; demo: boolean }) {
         </p>
       )}
       <p>
-        <strong>Team coordination.</strong> Your assistant can automatically prepare clear work
-        updates, blockers and availability for this handoff. Teammates’ agents can use these facts
+        <strong>Team coordination.</strong> In a Jira handoff, your assistant can automatically
+        prepare clear work updates, blockers and availability. Teammates’ agents can use these facts
         for up to 48 hours. They cannot search your private notes. Messages to other agents use
         short, standard questions and updates. Say “Keep this private” to keep an update out of team
         discussions. Review and withdraw shared facts in My notes. Withdrawal stops future use.

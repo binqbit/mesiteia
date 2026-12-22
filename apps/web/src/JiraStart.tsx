@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { ArrowRight, ChevronDown, Link2, LoaderCircle, RefreshCw } from 'lucide-react'
+import { ArrowRight, ChevronDown, Link2, LoaderCircle, LockKeyhole, RefreshCw } from 'lucide-react'
 import type {
   JiraChoice,
   JiraPair,
@@ -73,6 +73,7 @@ function Handoff({
 type Choices = Extract<JiraPicker, { mode: 'select' }>
 function ChooseWork({ work, open }: { work: Choices; open: Open }) {
   const { issues, pairs, more, focused } = work
+  const Heading = work.privateAvailable ? 'h2' : 'h1'
   const solo = pairs.some((pair) => pair.solo)
   const team = pairs.some((pair) => !pair.solo)
 
@@ -93,7 +94,7 @@ function ChooseWork({ work, open }: { work: Choices; open: Open }) {
     <>
       {pairs.length > 0 ? (
         <>
-          <h1>{focused ? 'Choose a handoff for this task' : 'Choose a Jira handoff'}</h1>
+          <Heading>{focused ? 'Choose a handoff for this task' : 'Choose a Jira handoff'}</Heading>
           {solo ? (
             <p>
               For a solo rehearsal, you play both sides. Start with the task that blocks the other,
@@ -118,20 +119,24 @@ function ChooseWork({ work, open }: { work: Choices; open: Open }) {
         </>
       ) : (
         <>
-          <h1>
+          <Heading>
             {focused
               ? 'No handoff for this task'
-              : issues.length
-                ? 'No matching handoff yet'
-                : 'No open tasks found'}
-          </h1>
+              : work.privateAvailable
+                ? 'Jira handoffs'
+                : issues.length
+                  ? 'No matching handoff yet'
+                  : 'No open tasks found'}
+          </Heading>
           <p>
             {focused
               ? 'Check that this task is open, assigned to you and linked to work both people can access.'
-              : 'Mesiteia looks for two open tasks linked by “blocks” in the same Jira project.'}
+              : 'To coordinate with another assistant, link two open tasks with “blocks” in the same Jira project.'}
           </p>
-          <section className="panel">
-            <h2>Set up a handoff in Jira</h2>
+          <details open={!work.privateAvailable}>
+            <summary>
+              Set up a handoff in Jira <ChevronDown />
+            </summary>
             <ol className="steps">
               <li>
                 Use two open tasks. Assign one to yourself and the other to a teammate, or assign
@@ -143,7 +148,7 @@ function ChooseWork({ work, open }: { work: Choices; open: Open }) {
               </li>
               <li>Check that each assignee can read both tasks. Then refresh here.</li>
             </ol>
-          </section>
+          </details>
         </>
       )}
       {more && (
@@ -154,7 +159,7 @@ function ChooseWork({ work, open }: { work: Choices; open: Open }) {
         </p>
       )}
       {issues.length > 0 && (
-        <details open={!pairs.length}>
+        <details open={!pairs.length && !work.privateAvailable}>
           <summary>
             Open tasks assigned to you ({issues.length}) <ChevronDown />
           </summary>
@@ -171,6 +176,7 @@ export function JiraStart({ open, showAssigned }: { open: Open; showAssigned: bo
   const [assigned, showRecent] = useState(showAssigned)
   const [work, setWork] = useState<JiraPicker>()
   const [privacy, setPrivacy] = useState(false)
+  const privateAvailable = work && 'privateAvailable' in work && work.privateAvailable === true
   const [attempt, retry] = useState(0)
   useEffect(() => {
     // A stale response must not restore work after the tab loses visibility.
@@ -228,9 +234,30 @@ export function JiraStart({ open, showAssigned }: { open: Open; showAssigned: bo
             <LoaderCircle className="spin" /> Checking your Jira work…
           </p>
         )}
+        {privateAvailable && (
+          <section className="private-entry">
+            <div>
+              <h1>Just you and Mesiteia</h1>
+              <p id="private-details">
+                Chat or call without linking tasks. Your notes stay separate from team updates.
+              </p>
+            </div>
+            <button
+              className="primary"
+              aria-describedby="private-details"
+              onClick={() => open({ selection: { ticket: 'private' } })}
+            >
+              <LockKeyhole /> Open private assistant
+            </button>
+          </section>
+        )}
         {work?.mode === 'unavailable' && (
           <>
-            <h1>Jira work is unavailable</h1>
+            {privateAvailable ? (
+              <h2>Jira work is unavailable</h2>
+            ) : (
+              <h1>Jira work is unavailable</h1>
+            )}
             <p role="alert">
               Check your connection and Jira project access, then try again. If this continues, ask
               your site administrator to check the Mesiteia installation and permissions.

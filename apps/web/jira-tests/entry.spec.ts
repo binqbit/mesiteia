@@ -552,6 +552,136 @@ test('call setup, controls and hangup use the selected Jira handoff', async ({ p
 const startToken = 'L'.repeat(43)
 const controlToken = 'C'.repeat(43)
 const link = 'https://calls.invalid/voice/#' + startToken
+const privateState: State = {
+  ...state,
+  project: 'Private',
+  role: 'maya',
+  names: { maya: 'You' },
+  privateOnly: true,
+  issues: [],
+  openai: true,
+  realtime: true,
+}
+const noTasks: JiraPicker = {
+  mode: 'select',
+  privateAvailable: true,
+  issues: [],
+  pairs: [],
+  more: false,
+}
+
+test('the private assistant keeps chat, notes and calls separate without any Jira issues', async ({
+  page,
+}, info) => {
+  await mockPeer(page)
+  const { commands, unexpected } = await frame(
+    page,
+    () => noTasks,
+    (command) => {
+      if (command.path === '/api/call-controls') return { controls: [] }
+      return {
+        state: {
+          ...privateState,
+          notes: [
+            {
+              id: 'a',
+              source: 'chat',
+              text: 'Bring a notebook.',
+              updatedAt: new Date().toISOString(),
+              preview: [],
+            },
+          ],
+        },
+        reply: 'Of course.',
+        ...(command.body?.type === 'call' && {
+          call: { id: 'private-call', sdp: 'mock-answer', seconds: 60, controls: true },
+        }),
+      }
+    },
+  )
+  const open = button(page, 'Open private assistant')
+  await expect(open).toBeInViewport()
+  await expect(open).toHaveAccessibleDescription(/stay separate/)
+  expect(commands).toEqual([])
+  await page.screenshot({ path: info.outputPath('private-entry.png') })
+  await open.click()
+  await expect(page.getByRole('heading', { name: 'Hello.' })).toBeVisible()
+  await expect(page.getByRole('navigation').getByRole('button')).toHaveCount(2)
+  await expect(page.locator('body')).not.toContainText(
+    /handoff|standup|team may see|access is unavailable/i,
+  )
+  await page.screenshot({ path: info.outputPath('private-chat.png') })
+  await page.getByLabel('Message your assistant').fill('Help me plan my day.')
+  await button(page, 'Send message').click()
+  await expect(page.getByRole('log')).toContainText('Of course.')
+  await button(page, 'Start a call').click()
+  await page.waitForFunction(() => !!window.voiceFixture.ready)
+  await page.evaluate(() => window.voiceFixture.ready?.())
+  await expect.poll(() => commands.some((c) => c.path === '/api/call-controls')).toBe(true)
+  await button(page, 'End call').click()
+  await expect.poll(() => commands.some((c) => c.body?.type === 'end')).toBe(true)
+  await page.getByRole('button', { name: /^My notes/ }).click()
+  await expect(page.getByText('Bring a notebook.')).toBeVisible()
+  await expect(button(page, 'Edit')).toBeVisible()
+  await expect(page.getByRole('button', { name: /share/i })).toHaveCount(0)
+  expect(commands.every((c) => c.selection?.ticket === 'private')).toBe(true)
+  await button(page, 'Change Jira work').click()
+  await button(page, 'Choose Jira work').click()
+  await expect(open).toBeVisible()
+  expect(unexpected).toEqual([])
+})
+
+test('private calls offer a separate tab after a denied mic even if policy detection is missing', async ({
+  page,
+}, info) => {
+  await page.setViewportSize({ width: 340, height: 640 })
+  await page.emulateMedia({ colorScheme: 'dark' })
+  await mockPeer(page, 'NotAllowedError')
+  await page.addInitScript(() => {
+    for (const name of ['permissionsPolicy', 'featurePolicy'])
+      Object.defineProperty(document, name, { value: undefined })
+  })
+  const tabs: unknown[] = []
+  const { commands, unexpected } = await frame(
+    page,
+    () => ({ mode: 'unavailable', privateAvailable: true }),
+    (c) => (c.path === '/api/voice-link' ? { voiceLink: link } : { state: privateState }),
+    (location) => tabs.push(location),
+  )
+  await button(page, 'Open private assistant').click()
+  await button(page, 'Start a call').click()
+  await expect(page.getByText(/Allow microphone access/)).toBeVisible()
+  expect(tabs).toEqual([])
+  expect(commands).toEqual([
+    { method: 'GET', path: '/api/state', selection: { ticket: 'private' } },
+  ])
+  await expect(button(page, 'Call in a new tab')).toBeInViewport()
+  expect(await page.evaluate(() => document.body.scrollWidth <= innerWidth)).toBe(true)
+  await page.screenshot({ path: info.outputPath('private-retry.png') })
+  await button(page, 'Call in a new tab').click()
+  await expect.poll(() => tabs).toEqual([{ url: link, type: 'new-tab' }])
+  expect(commands.at(-1)).toMatchObject({
+    path: '/api/voice-link',
+    selection: { ticket: 'private' },
+  })
+  expect(unexpected).toEqual([])
+})
+
+test('private and team responses cannot be substituted for each other', async ({ page }) => {
+  const { unexpected } = await frame(
+    page,
+    () => ({ ...choices, privateAvailable: true }),
+    (c) => ({ state: c.selection?.ticket === 'private' ? state : privateState }),
+  )
+  await button(page, 'Open private assistant').click()
+  await expect(page.getByRole('status')).toContainText('Could not open your private assistant')
+  await expect(page.getByText('Search API')).toHaveCount(0)
+  await button(page, 'Change Jira work').click()
+  await button(page, 'Open assistant').click()
+  await expect(page.getByRole('status')).toContainText('Check Jira permissions')
+  await expect(page.getByLabel('Message your assistant')).toHaveCount(0)
+  expect(unexpected).toEqual([])
+})
 
 test('a host policy block offers a new tab only after a click and refreshes on return', async ({
   page,

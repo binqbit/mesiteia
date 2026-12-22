@@ -65,7 +65,11 @@ export function Notes({ state, run, busy }: ScreenProps) {
         <header className="page-head">
           <div>
             <h1>My notes</h1>
-            <p>Review what stays private and what your agent can share.</p>
+            <p>
+              {state.privateOnly
+                ? 'Only you can view these notes.'
+                : 'Review what stays private and what your agent can share.'}
+            </p>
           </div>
           <button className="primary" onClick={() => setEdit({ kind: 'create' })}>
             <Plus />
@@ -77,9 +81,11 @@ export function Notes({ state, run, busy }: ScreenProps) {
             <button aria-pressed={tab === 'all'} onClick={() => setTab('all')}>
               All notes
             </button>
-            <button aria-pressed={tab === 'shared'} onClick={() => setTab('shared')}>
-              Shared details
-            </button>
+            {!state.privateOnly && (
+              <button aria-pressed={tab === 'shared'} onClick={() => setTab('shared')}>
+                Shared details
+              </button>
+            )}
             {state.context && (
               <button aria-pressed={tab === 'memory'} onClick={() => setTab('memory')}>
                 Memory
@@ -161,10 +167,12 @@ export function Notes({ state, run, busy }: ScreenProps) {
                     </button>
                   </>
                 )}
-                <button className="plain accent" onClick={() => start('share', note)}>
-                  <Share2 />
-                  {shared(note) ? 'Review sharing' : 'Preview & share'}
-                </button>
+                {!state.privateOnly && (
+                  <button className="plain accent" onClick={() => start('share', note)}>
+                    <Share2 />
+                    {shared(note) ? 'Review sharing' : 'Preview & share'}
+                  </button>
+                )}
               </footer>
             </article>
           ))}
@@ -249,7 +257,7 @@ export function Notes({ state, run, busy }: ScreenProps) {
                   {shared(found)
                     ? 'Deleting this note withdraws its shared details and invalidates affected plans. '
                     : 'This removes the note and updates your summaries. '}
-                  Information someone already saw cannot be recalled.
+                  {!state.privateOnly && 'Information someone already saw cannot be recalled.'}
                 </p>
                 <footer>
                   <button className="secondary" onClick={close}>

@@ -59,6 +59,7 @@ export function Workspace({
   const [chatKey, setChatKey] = useState(0)
   const [cleared, markCleared] = useState(0)
   const demo = state.mode !== 'LIVE'
+  const privateOnly = state.privateOnly
   const api = state.issues.find((task) => task.kind === 'search')
   const adapter = state.issues.find((task) => task.kind === 'adapter')
   const soloTask = state.role === 'maya' ? api : adapter
@@ -77,7 +78,8 @@ export function Workspace({
   const notice =
     state.notice ??
     (state.allowanceLow && callMode !== 'realtime'
-      ? 'Your allowance is low. Keep messages short or save a note directly. Standup still works.'
+      ? 'Your allowance is low. Keep messages short or save a note directly.' +
+        (privateOnly ? '' : ' Standup still works.')
       : undefined)
   const screen = { state, go: navigate, run, busy }
   const updateNotes: ScreenProps['run'] = async (action, success) => {
@@ -126,22 +128,24 @@ export function Workspace({
         </button>
       )}
       <nav aria-label="Workspace">
-        {Object.entries(pages).map(([key, { label, Icon }]) => (
-          <button
-            key={key}
-            onClick={() => navigate(key as Page)}
-            aria-current={page === key ? 'page' : undefined}
-          >
-            <Icon />
-            {label}
-            {key === 'notes' && state.notes.length > 0 && (
-              <span className="count">{state.notes.length}</span>
-            )}
-            {key === 'standup' && state.standups[0]?.status === 'pending' && (
-              <LoaderCircle className="spin" />
-            )}
-          </button>
-        ))}
+        {Object.entries(pages)
+          .filter(([key]) => !privateOnly || key === 'assistant' || key === 'notes')
+          .map(([key, { label, Icon }]) => (
+            <button
+              key={key}
+              onClick={() => navigate(key as Page)}
+              aria-current={page === key ? 'page' : undefined}
+            >
+              <Icon />
+              {label}
+              {key === 'notes' && state.notes.length > 0 && (
+                <span className="count">{state.notes.length}</span>
+              )}
+              {key === 'standup' && state.standups[0]?.status === 'pending' && (
+                <LoaderCircle className="spin" />
+              )}
+            </button>
+          ))}
       </nav>
       <div className="side-footer">
         {demo && (
@@ -276,8 +280,8 @@ export function Workspace({
       {popup === 'handoff' && access.chooseJira && (
         <Dialog title="Change Jira work?" close={close}>
           <p>
-            Changing work clears this chat and any unsent draft. Your saved notes and plans stay
-            available when you return.
+            Changing work clears this chat and any unsent draft. Your saved notes stay available
+            when you return.
           </p>
           {access.switchSolo && otherTask && (
             <button className="primary" onClick={access.switchSolo} disabled={busy || !!callMode}>
@@ -292,7 +296,7 @@ export function Workspace({
               className={access.switchSolo && otherTask ? 'secondary' : 'primary'}
               onClick={access.chooseJira}
             >
-              Choose another handoff
+              {privateOnly ? 'Choose Jira work' : 'Choose another handoff'}
             </button>
           </footer>
         </Dialog>
@@ -418,27 +422,35 @@ export function Workspace({
       {popup === 'policy' && <Privacy demo={demo} close={close} />}
       {popup === 'privacy' && (
         <Dialog title="Personal memory" close={close}>
-          <p>
-            <LockKeyhole /> Your agent can share clear work updates, blockers and availability for
-            48 hours. My notes shows the exact wording. Withdraw sharing there at any time. Activity
-            holds private call summaries and tasks.
-          </p>
+          {privateOnly ? (
+            <p>
+              <LockKeyhole /> Only you can access this notebook. Chat, call summaries and notes stay
+              separate from your Jira projects. Review call summaries and tasks in Activity.
+            </p>
+          ) : (
+            <p>
+              <LockKeyhole /> Your agent can share clear work updates, blockers and availability for
+              48 hours. My notes shows the exact wording. Withdraw sharing there at any time.
+              Activity holds private call summaries and tasks.
+            </p>
+          )}
           {state.openai && (
             <p>
-              OpenAI can receive your message, a file excerpt, up to six notes, personal summaries,
-              task updates, linked work and your plan. A follow-up can include one previous typed
-              exchange.
+              OpenAI can receive your message, a file excerpt, up to six notes, personal summaries,{' '}
+              {privateOnly ? 'and task updates.' : 'task updates, linked work and your plan.'} A
+              follow-up can include one previous typed exchange.
             </p>
           )}
           {!state.openai && (
             <p>
               Rule-based chat understands a few work updates. To save a note, try “Remember I’m away
-              on Friday.” Your team can see that you’re unavailable that day.
+              on Friday.”{!privateOnly && ' Your team can see that you’re unavailable that day.'}
             </p>
           )}
           <p>
             A new chat clears the screen. Review summaries by date or remove chat memory in My notes
-            → Memory. Say “Keep this private” to keep an update out of team discussions.
+            → Memory.
+            {!privateOnly && ' Say “Keep this private” to keep an update out of team discussions.'}
           </p>
           <footer>
             <button className="plain" onClick={() => setPopup('policy')}>

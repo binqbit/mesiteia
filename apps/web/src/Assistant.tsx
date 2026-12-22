@@ -299,6 +299,9 @@ export function Assistant({
   async function start() {
     if (!available) return setSetup(true)
     if (!separateTab) return voice.start()
+    return startInTab()
+  }
+  async function startInTab() {
     if (pendingTab.current) return
     const opening = new AbortController()
     pendingTab.current = opening
@@ -349,7 +352,7 @@ export function Assistant({
       {welcome ? (
         <div className="welcome">
           {visible && <Orb active={false} />}
-          <h1>{solo ? 'Hello.' : 'Hello, ' + name + '.'}</h1>
+          <h1>{solo || state.privateOnly ? 'Hello.' : 'Hello, ' + name + '.'}</h1>
           <p>What’s on your mind?</p>
           <button
             key={showCall ? 'voice' : 'text'}
@@ -378,7 +381,9 @@ export function Assistant({
                 <br />
               </>
             )}
-            Your team may see work updates for 48 hours.
+            {state.privateOnly
+              ? 'Only you can access this notebook.'
+              : 'Your team may see work updates for 48 hours.'}
           </small>
         </div>
       ) : (
@@ -456,10 +461,25 @@ export function Assistant({
       <div className="chat-bottom">
         {!voice.active && (voice.message || tabError) && (
           <div className="voice-status" role="status">
-            {tabError ? 'Could not open the call tab. Try again or keep chatting.' : voice.message}
+            <span>
+              {tabError
+                ? 'Could not open the call tab. Try again or keep chatting.'
+                : voice.message}
+            </span>
+            {hosted && state.realtime && !separateTab && voice.state === 'error' && (
+              <button
+                className="plain"
+                onClick={startInTab}
+                disabled={busy || ending || openingTab}
+              >
+                <ArrowUpRight />
+                {openingTab ? 'Opening tab…' : 'Call in a new tab'}
+              </button>
+            )}
             <button
               className="plain"
               onClick={() => {
+                pendingTab.current?.abort()
                 voice.stop()
                 setTabError(false)
                 input.current?.focus()
@@ -469,7 +489,7 @@ export function Assistant({
             </button>
           </div>
         )}
-        {welcome && !available && (
+        {welcome && !available && !state.privateOnly && (
           <div className="suggestions">
             <button onClick={() => prompt('What should I work on next?')}>
               <Route />
@@ -601,7 +621,7 @@ export function Assistant({
       )}
       {setup && visible && !available && (
         <Dialog title="Voice setup" close={() => setSetup(false)}>
-          <p>No voice service is ready. You can still chat, save notes and run a standup.</p>
+          <p>No voice service is ready. You can still chat and save notes.</p>
           <p>
             {state.voiceBudgetLow
               ? 'The remaining workspace allowance cannot cover another OpenAI call. End any active call or check the budget with the organizer.'
