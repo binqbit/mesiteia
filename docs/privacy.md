@@ -4,7 +4,9 @@ You can tell your agent why a handoff is difficult. Your teammates usually need 
 
 ## What teammates can hear
 
-In chat or on a call, a clear work update can become available to the project’s assistants automatically for **48 hours**. They can use it to answer a teammate or take part in standup. The agent chooses from a limited set of sentences about progress, blockers, weekday availability, deployment checks and the linked work. A teammate’s question can use only work facts your assistant has already prepared for this project. Before standup, the app makes a separate agenda from the facts still available. The discussion gets that agenda without the notebook, private summaries or original messages.
+**Open private assistant** in Jira keeps your notes and call summaries separate from every handoff. The task picker can still show your assignments. The private conversation receives no issue details. It cannot send updates to the team, contact a colleague’s assistant or join a standup. The OpenAI processing described below still applies.
+
+In a team chat or call, a clear work update can become available to the project’s assistants automatically for **48 hours**. They can use it to answer a teammate or take part in standup. The agent chooses from a limited set of sentences about progress, blockers, weekday availability, deployment checks and the linked work. A teammate’s question can use only work facts your assistant has already prepared for this project. Before standup, the app makes a separate agenda from the facts still available. The discussion gets that agenda without the notebook, private summaries or original messages.
 
 | What you tell your agent | What the project could hear |
 | --- | --- |

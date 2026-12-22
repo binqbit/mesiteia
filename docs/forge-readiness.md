@@ -1,6 +1,6 @@
 # Jira review readiness
 
-**December 17, 2026** · Mesiteia has a locally validated Forge package. An external Jira administrator has yet to install it. The [installation guide](jira.md) describes the release and the [entry draft](codegeist.md) gives the walkthrough and recording script.
+**December 22, 2026** · Forge Development version 4 is installed on one Jira Cloud test site. A production installation by an external administrator remains pending. The [installation guide](jira.md) describes the release and the [entry draft](codegeist.md) gives the walkthrough and recording script.
 
 ## What the integration reused
 
@@ -23,8 +23,14 @@ At `2af8dbb` the global page already supported discovering a handoff, issuing a 
 1. **Discover and bind the work.** The [picker](../apps/forge/src/picker.ts) depends on the signed-in user's [Jira issue search](https://developer.atlassian.com/cloud/jira/platform/rest/v3/api-group-issue-search/) and the directed blocking link. [Resolver tests](../apps/forge/test/handler.test.ts) use the installed Forge libraries and simulated platform hooks. They exercise delegated reads and the actual Remote request construction.
 2. **Open a private workspace.** The [backend integration test](../apps/backend/installed.test.ts) uses locally signed test tokens, simulated Jira issues, the LIVE-mode Nest route, an embedded database and the standup job runner. It checks changed assignees, another site, another installation, a denied issue, repeated requests, note correction, withdrawal and both planning outcomes. The API receives no real Atlassian token in this test.
 3. **Exercise the reviewer journey.** Run `npm run test:handoff` after the [Forge build](jira.md#build-and-check-the-source). In two Chrome profiles, Alex used the global picker and Dana opened the adapter from its issue action. Both plans, the staging question, private wording, unchanged statuses and withdrawal passed. The test uses the compiled UI, actual resolver, signed command, local Nest LIVE route, database and queue. Jira, its container and invocation issuer are simulated. The [browser suite](../apps/web/jira-tests/entry.spec.ts) also covers a cross-origin iframe with microphone access allowed and blocked, service loss and stale work.
-4. **Build and rehearse.** The [release checks](../.github/workflows/release-checks.yml) are defined in the repository. The results below come from local runs. Hosted GitHub Actions, authenticated Forge lint and Atlassian server checks remain pending.
+4. **Build and rehearse.** The [release checks](../.github/workflows/release-checks.yml) are defined in the repository. The results below come from local runs. The development deploy passed authenticated Forge lint and manifest validation. Hosted GitHub Actions remain unverified.
 5. **Release and observe.** A registered app, an authorized Forge account, a reachable HTTPS deployment, matching secrets and a second Jira Cloud test site are required to [deploy and enable Sharing](jira.md#deploy-and-share-the-link). Run the [clean-site smoke test](jira.md#clean-site-smoke-test) before claiming installation, effective scopes, real account isolation or live audio. Keep the app release, observed results, external link and any remaining issues together. A video and a Devpost submission are separate steps.
+
+## December 22 development checks
+
+- Forge reported a successful development deployment and an up-to-date Jira installation. The only Jira permission remains `read:jira-work`. The temporary HTTPS service answered the browser and rejected an invalid call link.
+- The personal entry opened on an empty simulated board. A second account and the original account’s linked handoff had separate notebooks. The compiled UI, resolver and LIVE backend ran together with a simulated Jira host and invocation issuer.
+- The [voice check](voice.md#what-has-been-checked) used real OpenAI audio in a local HTTPS tab. A signed-in call from the installed Jira page and a clean installation from a production sharing link are still unverified.
 
 ## What passed locally on December 17
 

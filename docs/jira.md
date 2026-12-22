@@ -1,12 +1,18 @@
 # Install Mesiteia in Jira Cloud
 
-**Review status** · The Forge package can be built locally. Production deployment, the installation link and the clean-site trial are pending. [See the evidence and outstanding checks](forge-readiness.md). If you only want to try the product with fictional data, [run the local demo](run.md).
+**Review status** · Mesiteia is installed on a Jira Cloud test site in Forge Development. Production deployment, the installation link and the clean-site trial are pending. [See the evidence and outstanding checks](forge-readiness.md). If you only want to try the product with fictional data, [run the local demo](run.md).
+
+## Start a private conversation
+
+On a site using discovery, open **Apps → Mesiteia → Open private assistant**. You can start with an empty project. Type in **Send a message** or select **Start a call** and allow the microphone. Wait for **Mic on**, then speak. If the browser blocks the embedded call, use [Call in a new tab](voice.md#calling-from-jira).
+
+Try “Remember that I prefer to test changes in the morning.” Check **My notes** and edit the wording. After a call, look in **Activity** for the recap. This notebook belongs to your account on this installation. It has no linked tasks, standup or team sharing. Use **Change Jira work → Choose Jira work** to start a separate conversation about a pair of tasks.
 
 ## For judges
 
-You need a Jira Cloud test site, an administrator who can install apps and a project where you can create, assign and link two tasks. Use fictional content. The organizer supplies one **production installation link**. You need no source checkout, Forge CLI, API key or configuration file.
+For the team walkthrough, use a Jira Cloud test site with an administrator who can install apps and a project where you can create, assign and link two tasks. Use fictional content. The organizer supplies one **production installation link**. You need no source checkout, Forge CLI, API key or configuration file.
 
-1. Open the organizer's link. Verify the app name, permission to read Jira work and external processing disclosure. Choose your test site and Jira, then install. Open **Apps → Mesiteia**. Sign in as yourself and allow the requested access. An empty project should show instructions for setting up a handoff.
+1. Open the organizer's link. Verify the app name, permission to read Jira work and external processing disclosure. Choose your test site and Jira, then install. Open **Apps → Mesiteia**. Sign in as yourself and allow the requested access. An empty project should offer **Open private assistant** and instructions for setting up a handoff.
 2. Create **Search API** and **Search adapter** in the same project. Put both **In Progress**. From **Search API**, add the default **blocks** link to **Search adapter**. The adapter should show the inverse relationship. Leave both statuses unchanged for the rest of the test.
 3. For a team test, assign the API to Alex and the adapter to Dana. Both people need app access, Browse Projects and permission to see both tasks. Use separate signed-in browser profiles. For a solo rehearsal, assign both tasks to yourself. The two role cards will be labeled **Solo rehearsal**. Both represent your account.
 4. In Mesiteia, refresh the list and select the pair under **Choose a Jira handoff**. Open the API role first. Leave **Backup task** empty for the first pass. Choose **Open assistant**. For a solo rehearsal, use **Change Jira work** and select **Open … assistant** with the other task’s key. Use **Choose another handoff** to return to the full list.

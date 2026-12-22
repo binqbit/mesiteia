@@ -8,6 +8,8 @@ Mesiteia gives each person a private notebook and an assistant. The agents turn 
 
 **For Codegeist reviewers** · [Install in Jira Cloud](docs/jira.md#for-judges) · [Try the two-issue walkthrough](docs/codegeist.md#reviewer-walkthrough) · [See verification status](docs/forge-readiness.md). The production installation link is pending.
 
+**Already in Jira?** Open [Apps → Mesiteia → Open private assistant](docs/jira.md#start-a-private-conversation) to call or chat without linking tasks.
+
 **For a quick call** · Run `npm run desktop` to go straight to the [desktop assistant](docs/desktop.md). With an OpenAI key in your environment or root `.env`, press **Start a call**. Paid usage applies. Use `npm run desktop:offline` for a local chat rehearsal. In the Forge app, open your assigned Jira issue and choose **••• → Open Mesiteia assistant**. A single matching handoff opens directly.
 
 ## Try it in two minutes

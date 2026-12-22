@@ -8,7 +8,7 @@ Set `OPENAI_CHAT=false` to keep chat replies, calendar summaries and standup pla
 
 Wait for **Mic on** and speak first. Try saying “Remember that I still need to test build 184 in staging.” Pause for a reply, then ask “What do you remember?” Choose **End call** and check **My notes**. Correct the build number there if the assistant misheard it.
 
-**Your agent can automatically share a short work update for 48 hours.** In this example, teammates can learn that the staging check is pending. The detailed call summary stays private. Say “Keep this private” in the same update to withhold it. Review the exact wording under **My notes → Shared details**. Choose **Review sharing → Withdraw sharing** to stop future use.
+**In a handoff, your agent can automatically share a short work update for 48 hours.** In this example, teammates can learn that the staging check is pending. The detailed call summary stays private. Say “Keep this private” in the same update to withhold it. Review the exact wording under **My notes → Shared details**. Choose **Review sharing → Withdraw sharing** to stop future use.
 
 ## Which language will I hear?
 
@@ -97,11 +97,11 @@ If **Start a call** appears but connection fails, read the message above the com
 
 ## Calling from Jira
 
-Start inside the installed app. [Forge allows microphone requests](https://developer.atlassian.com/platform/forge/custom-ui/iframe/), but your browser and administrator also control access. Grant permission only when you want a call. If you decline it, continue in chat or change the browser setting yourself.
+Choose [Open private assistant](jira.md#start-a-private-conversation) to talk without a task or choose a handoff for project coordination. [Forge allows microphone requests](https://developer.atlassian.com/platform/forge/custom-ui/iframe/), but your browser and administrator also control access. Grant permission only when you want a call. If you decline it, continue in chat or change the browser setting yourself.
 
-If the embedded page explicitly reports a blocked microphone policy, choose **Call in a new tab**. Approve the [external destination](https://developer.atlassian.com/platform/forge/apis-reference/ui-api-bridge/router/) and choose **Start a call** within 45 seconds. Use a fresh link after a timeout or reload. Return to Jira for tasks, private summaries and results. If the browser cannot identify why the microphone failed, chat remains available.
+If Jira blocks the microphone or a call fails to start, choose **Call in a new tab**. Approve the [external destination](https://developer.atlassian.com/platform/forge/apis-reference/ui-api-bridge/router/) and choose **Start a call** within 45 seconds. Use a fresh link after a timeout or reload. Return to Jira for tasks, private summaries and results. If the browser cannot identify why the microphone failed, chat remains available.
 
-The server checks the handoff before issuing the link. The new page removes the link fragment and exchanges the single-use grant for control of one call. It cannot browse your workspace. Media goes directly between the browser and OpenAI over WebRTC. The backend holds the provider key and connects to the event channel. Forge Remote carries commands and never proxies audio or a WebSocket.
+Before issuing the link the server checks your signed-in account and, for a team call, access to the handoff. The new page removes the link fragment and exchanges the single-use grant for control of one call. It cannot browse your workspace. Media goes directly between the browser and OpenAI over WebRTC. The backend holds the provider key and connects to the event channel. Forge Remote carries commands and never proxies audio or a WebSocket.
 
 ## What has been checked?
 
@@ -109,7 +109,7 @@ The browser tests use generated sound and simulated services. A local Chromium t
 
 A Linux [Electron](desktop.md) session also connected to the real OpenAI Realtime service with one short generated utterance. The client sent audio, received a non-silent reply and started playback. The app saved a private summary after hangup. The output device was muted for this check. Physical audio quality and a Jira call remain unverified.
 
-A separate local HTTPS check connected the new tab to a second browser peer with synthetic sound and confirmed hangup. The [clean Jira installation check](jira.md#clean-site-smoke-test) remains pending.
+A Chrome test on December 22 used the separate HTTPS tab, an isolated test identity and a synthetic microphone with the real OpenAI Realtime service. It confirmed two-way audio, playback, hangup and a saved recap. A separate short text request received a correct Ukrainian reply. The [clean Jira installation check](jira.md#clean-site-smoke-test) remains pending.
 
 An earlier live OpenAI Realtime check outside Jira used two synthetic spoken prompts in an isolated session. Chromium received and played both replies with a mute and unmute between prompts. This check did not use a physical microphone or speakers. A later check used a synthetic voice over a low hum. The assistant set reply volume to 40%, the browser opened the slider and the app saved a private summary. A spoken web request reached the worker. The live lookup had no confirmed result. A separate test with a simulated provider verified a cited result and a follow-up at a pause.
 
